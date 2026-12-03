@@ -14,6 +14,19 @@ The plugin fetches public post data using FxTwitter, with vxTwitter as a fallbac
 
 New filenames include the post ID. Saving the same post again keeps the existing note, including your edits, and does not download its media again. Old notes are also recognized when their post_url metadata identifies the post. Existing notes and attachments are never bulk-renamed or migrated.
 
+### Clip from other apps
+
+Open `obsidian://x-clipper?url=<encoded post URL>` to save a post without the dialog, for example from an Android share-sheet automation (Tasker, MacroDroid, HTTP Shortcuts) or an iOS Shortcut. Optional parameters:
+
+| Parameter | Meaning |
+|---|---|
+| `url` | The post URL (URL-encoded). |
+| `text` | Shared text containing a post URL; used when `url` is missing or invalid. |
+| `tags` | Space- or comma-separated tags, e.g. `tags=reading%20tools`. |
+| `open` | `true` or `false` to override **Open saved note after saving**. |
+
+Example: `obsidian://x-clipper?url=https%3A%2F%2Fx.com%2Fuser%2Fstatus%2F123&tags=inbox`
+
 ## Installation
 
 Install X Clipper from Community plugins, or copy main.js, manifest.json and styles.css from a release into `.obsidian/plugins/x-clipper/` and enable it. After replacing a running plugin, disable and re-enable it or restart Obsidian.

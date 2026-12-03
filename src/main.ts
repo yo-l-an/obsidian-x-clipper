@@ -11,6 +11,7 @@ import { errorMessage } from "./types";
 import type { PostData } from "./types";
 import { TEMPLATE_EDITOR_VIEW, TemplateEditorModal, TemplateEditorView } from "./template-editor";
 import { registerMediaSizing } from "./media-size";
+import { parseProtocolClip } from "./protocol";
 
 export default class XClipperPlugin extends Plugin {
 	settings = normalizeSettings(undefined);
@@ -27,7 +28,15 @@ export default class XClipperPlugin extends Plugin {
 		this.addRibbonIcon(X_ICON_ID, "Clip post", () => this.openClipPostModal());
 		this.addCommand({ id: "clip-post", name: "Clip post", callback: () => this.openClipPostModal() });
 		this.addCommand({ id: "edit-note-template", name: "Edit note template", callback: () => { void this.openTemplateEditor(); } });
+		this.registerObsidianProtocolHandler("x-clipper", (params) => { void this.clipFromProtocol(params); });
 		this.addSettingTab(new XClipperSettingTab(this.app, this));
+	}
+
+	async clipFromProtocol(params: Record<string, string | undefined>): Promise<void> {
+		const clip = parseProtocolClip(params);
+		if (!clip) { new Notice("X Clipper: no valid X post URL was provided."); return; }
+		try { await this.clipPost(clip.url, clip.open ?? this.settings.openAfterSave, clip.tags); }
+		catch (error) { new Notice(`Could not save post: ${errorMessage(error)}`); }
 	}
 
 	async openTemplateEditor(): Promise<void> {

@@ -12,6 +12,10 @@ Xの記事（Articles）は全文を保存します。見出し・リスト・�
 
 新しいファイル名はポストIDを含みます。同じポストを再保存した場合は既存ノートと手編集を保持し、画像・動画を再取得しません。旧ノートもpost_urlプロパティから同じIDを確認できれば利用します。既存のノート・添付ファイルの一括変更や名前変更は行いません。
 
+### 他のアプリから保存
+
+`obsidian://x-clipper?url=<エンコード済みポストURL>` を開くと、ダイアログなしで保存します（Androidの共有メニュー自動化やiOSショートカット向け）。`text`（URLを含む共有テキスト）、`tags`（スペースまたはカンマ区切り）、`open`（`true`／`false`で保存後に開くかを上書き）も指定できます。
+
 ## インストールと更新
 
 Community pluginsからインストールするか、リリースのmain.js、manifest.json、styles.cssを `.obsidian/plugins/x-clipper/` に配置して有効にしてください。起動中にファイルを更新した場合は、プラグインを無効化して再度有効化するか、Obsidianを再起動します。
@@ -82,7 +86,7 @@ rating: 0
 
 | 変数 | 内容 |
 |---|---|
-| title、post_text | 生成タイトル、投稿本文。 |
+| title、post_text | 生成タイトル（記事では記事タイトル）、投稿本文（記事では全文Markdown）。 |
 | post_id、post_url | 文字列のID、正規化した元投稿URL。 |
 | author_name、author_screen_name、author_url | 著者名、ハンドル、URL。 |
 | tags、manual_tags、auto_tags | #なしの結合・手入力・自動抽出タグ配列。 |
