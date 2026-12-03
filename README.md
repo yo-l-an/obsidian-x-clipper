@@ -4,11 +4,41 @@ Save X (Twitter) posts as Obsidian notes, with optional local images and videos.
 
 [日本語](README.ja.md)
 
+## Changes from the original project
+
+This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper), based on its commit [`c311a71`](https://github.com/RyotaUnzai/x-clipper/commit/c311a71) (version 1.2.0). To see every change, compare this branch with that commit. Changes so far, with their commits:
+
+**English and dates**
+- Saved and posted dates use a configurable [Moment.js format](https://momentjs.com/docs/#/displaying/format/) (default `YYYY-MM-DD HH:mm`) instead of a fixed Japanese format. (`b39c230`)
+- `date_posted` / `date_saved` properties are stored as `YYYY-MM-DDTHH:mm:ss` local time, which Obsidian recognizes as Date & time properties. (`e835190`)
+
+**Default note**
+- The note body contains only the post, laid out like on X: profile picture, name and @handle, reply line, text, media, poll, quoted post and community note. No title heading or Author / Saved / Original lines. (`e835190`)
+- Technical and filterable data moves to Properties: author, handle, URLs, post ID, dates, language, reply and quote links, engagement counts, media counts, community note and tags. (`e835190`)
+
+**Content and media**
+- X Articles (long-form posts) are saved in full as Markdown, with their cover and inline media. (`a1b0642`, ported from [lucassynnott/x-clipper](https://github.com/lucassynnott/x-clipper))
+- Images download at original resolution; videos at the highest-bitrate MP4. (`5872cdd`, `b29e3be`)
+- Quoted posts keep their images and videos; polls are saved with results. (`5872cdd`)
+- Links and @mentions in the text stay clickable; URLs containing `_` are no longer broken. (`5872cdd`)
+- Optional, approval-based expansion of leftover t.co short links. (`ffe7101`)
+- New post data: posted time, likes, reposts, replies, quotes, bookmarks, views, language, reply and quote details, community note, author bio, followers and profile picture. (`3bca198`)
+
+**Templates and editor**
+- Editable title, file name and line labels ("Post by…", "Author", "Saved", …) with live preview. (`2b86b81`)
+- An **Available variables** list in the editor documents every variable; selecting one inserts it. (`9c0be27`)
+- X-style author header (`[author_header]`) with a remote profile picture. (`b29e3be`)
+- Fixed the template editor panes overlapping on phones. (`dc82c5e`)
+
+**Other**
+- Clip from other apps with `obsidian://x-clipper?url=…` (share sheets, Shortcuts). (`cb28026`, ported from [lucassynnott/x-clipper](https://github.com/lucassynnott/x-clipper))
+- yo-l-an added as co-author in the manifest. (`e39d22b`)
+
 ![](./assets/post_page.png)
 
 Paste a post URL using the ribbon's X icon or the **Clip post** command. Add space-separated tags, choose whether to open the note, then select **Clip post**. A failed save keeps the dialog's input. Closing the dialog does not cancel an active save.
 
-X Articles (long-form posts) are saved in full: headings, lists, quotes, links, bold/italic, code blocks, LaTeX and embedded posts are converted to Markdown, the article headline becomes the note title, and the cover image and inline images/videos are treated like post media.
+X Articles (long-form posts) are saved in full: headings, lists, quotes, links, bold/italic, code blocks, LaTeX and embedded posts are converted to Markdown, the article headline appears above the text and in the file name, and the cover image and inline images/videos are treated like post media.
 
 The plugin fetches public post data using FxTwitter, with vxTwitter as a fallback. It does not require your X credentials or an API key. These third-party services receive the requested post identifier. Private, deleted or unavailable posts may not be retrievable.
 

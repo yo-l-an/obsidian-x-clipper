@@ -2,6 +2,8 @@
 
 X（Twitter）のポストをObsidianのノートとして保存するプラグインです。画像・動画をローカル保存するか、それぞれ個別に指定できます。[English](README.md)
 
+このリポジトリは [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper) のフォークです。元のプロジェクトからの変更点は英語版READMEの「Changes from the original project」にまとめています。
+
 ![](./assets/post_page.png)
 
 リボンのXアイコンまたはコマンドパレットの **Clip post** からURLを入力し、必要ならタグと保存後に開く設定を指定します。保存に失敗しても入力内容を保持します。保存中にダイアログを閉じても処理は継続します。
