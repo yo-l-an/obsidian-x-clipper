@@ -25,7 +25,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - New post data: posted time, likes, reposts, replies, quotes, bookmarks, views, language, reply and quote details, community note, author bio, followers and profile picture. (`3bca198`)
 
 **Templates and editor**
-- Note title template (the file name), default `[post_text:48]`, with `[name:N]` shortening and an ellipsis. (`PENDING`)
+- Note title template (the file name), default `[post_text:48]`, with `[name:N]` shortening and an ellipsis. (`b674e5a`)
 - Editable line labels ("Post by…", "Author", "Saved", …) with live preview. (`2b86b81`)
 - An **Available variables** list in the editor documents every variable; selecting one inserts it. (`9c0be27`)
 - X-style author header (`[author_header]`) with a remote profile picture. (`b29e3be`)
