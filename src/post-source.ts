@@ -29,6 +29,65 @@ function mediaItem(value: unknown, kind?: SourceMedia["kind"]): SourceMedia {
 		...(dimension(width) && dimension(height) ? { width, height } : {}),
 	};
 }
+function count(value: unknown): number | undefined {
+	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
+}
+function text(value: unknown): string | undefined {
+	return typeof value === "string" && value.trim() ? value.trim() : undefined;
+}
+function handle(value: unknown): string | undefined {
+	return typeof value === "string" && /^[A-Za-z0-9_]{1,50}$/.test(value) ? value : undefined;
+}
+function httpsUrl(value: unknown): string | undefined {
+	if (typeof value !== "string") return undefined;
+	try { const url = new URL(value); return url.protocol === "https:" && !url.username && !url.password ? url.href : undefined; }
+	catch { return undefined; }
+}
+function postedAt(epochSeconds: unknown, display: unknown): Date | undefined {
+	const date = typeof epochSeconds === "number" && Number.isFinite(epochSeconds) && epochSeconds > 0 ? new Date(epochSeconds * 1000)
+		: typeof display === "string" ? new Date(display) : undefined;
+	return date && !Number.isNaN(date.getTime()) ? date : undefined;
+}
+function canonicalPostUrl(value: unknown): string | undefined {
+	const url = typeof value === "string" ? value : undefined;
+	const ref = url ? parsePostUrl(url) : null;
+	return ref ? `https://x.com/${ref.screenName || "i"}/status/${ref.statusId}` : undefined;
+}
+// Drop undefined entries so absent metadata never appears as an explicit key.
+function defined<T extends object>(value: T): Partial<T> {
+	return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as Partial<T>;
+}
+
+// Optional fields that FxTwitter and vxTwitter return beyond the post text.
+function postMetadata(post: Record<string, unknown>, provider: "fx" | "vx"): Partial<PostData> {
+	if (provider === "vx") {
+		const quote = canonicalPostUrl(post.qrtURL);
+		const replyTo = handle(post.replyingTo);
+		const replyId = typeof post.replyingToID === "string" && /^\d+$/.test(post.replyingToID) ? post.replyingToID : undefined;
+		return defined({
+			postedAt: postedAt(post.date_epoch, post.date), likes: count(post.likes), reposts: count(post.retweets), replies: count(post.replies),
+			lang: text(post.lang), replyTo, replyToUrl: replyId ? `https://x.com/${replyTo || "i"}/status/${replyId}` : undefined,
+			quoteUrl: quote, communityNote: text(post.communityNote), authorAvatarUrl: httpsUrl(post.user_profile_image_url),
+		});
+	}
+	const author = record(post.author);
+	const quote = post.quote && typeof post.quote === "object" ? record(post.quote) : undefined;
+	const quoteAuthor = record(quote?.author);
+	const replyTo = handle(post.replying_to);
+	const replyId = typeof post.replying_to_status === "string" && /^\d+$/.test(post.replying_to_status) ? post.replying_to_status : undefined;
+	const note = post.community_note;
+	return defined({
+		postedAt: postedAt(post.created_timestamp, post.created_at),
+		likes: count(post.likes), reposts: count(post.retweets ?? post.reposts), replies: count(post.replies), quotes: count(post.quotes),
+		bookmarks: count(post.bookmarks), views: count(post.views), lang: text(post.lang),
+		replyTo, replyToUrl: replyId ? `https://x.com/${replyTo || "i"}/status/${replyId}` : undefined,
+		quoteUrl: quote ? canonicalPostUrl(quote.url) ?? (typeof quote.id === "string" && /^\d+$/.test(quote.id) ? `https://x.com/${handle(quoteAuthor.screen_name) || "i"}/status/${quote.id}` : undefined) : undefined,
+		quoteAuthorName: text(quoteAuthor.name), quoteAuthorScreenName: handle(quoteAuthor.screen_name), quoteText: quote ? text(quote.text) : undefined,
+		communityNote: typeof note === "string" ? text(note) : text(record(note).text),
+		authorAvatarUrl: httpsUrl(author.avatar_url), authorDescription: text(author.description), authorFollowers: count(author.followers),
+	});
+}
+
 export function normalizePostResponse(value: unknown, provider: "fx" | "vx", reference: PostReference): PostData {
 	const root = record(value);
 	if (typeof root.code === "number" && root.code >= 400) throw new Error(`API error ${root.code}`);
@@ -56,6 +115,7 @@ export function normalizePostResponse(value: unknown, provider: "fx" | "vx", ref
 		media: items.map((item, index) => ({ ...item, index: index + 1 })),
 		...(articleText ? { textIsMarkdown: true } : {}),
 		...(article && articleTitle(article) ? { articleTitle: articleTitle(article) } : {}),
+		...postMetadata(post, provider),
 	};
 }
 export type PostRequest = (url: string) => Promise<{ status: number; json: unknown }>;

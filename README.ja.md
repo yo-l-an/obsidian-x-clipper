@@ -41,7 +41,7 @@ URLリンク方式ではクリックするまでメディアを取得しませ�
 
 ## ノートとテンプレート
 
-デフォルト本文の順序は **Title → Tags → Images / Videos → Post Content → Author → Original Tweet → Saved** です。末尾にPropertiesの要約は追加しません。データがない項目は省略します。タイトルは取得APIの専用タイトルではなく、Post by 著者名から生成します。
+デフォルト本文の順序は **Title → Tags → Replying to → Images / Videos → Post Content → Quoted post → Community note → Author → Posted → Original Tweet → Saved** です。デフォルトのYAMLには投稿日時 `date_posted` も含みます。末尾にPropertiesの要約は追加しません。データがない項目は省略します。タイトルは取得APIの専用タイトルではなく、Post by 著者名から生成します。
 
 Propertiesの正本はObsidianの仕様に従ってファイル先頭のYAMLへ保存します。上部の標準Properties UIを隠したい場合は、Obsidian側のProperties in documentをHiddenにしてください。プラグインはその全体設定を変更しません。`[properties]` 変数は独自テンプレート向けに残していますが、デフォルトでは使いません。既存ノートの本文は書き換えません。
 
@@ -96,11 +96,19 @@ rating: 0
 | image_paths、video_paths | 保存成功ファイルのVault相対パス配列。 |
 | image_count、video_count | ダウンロードしないものも含む元の件数。 |
 | downloaded_media_count | 保存成功件数。 |
-| date_saved、saved_display | 保存時刻のISO形式、Saved date formatによる表示。投稿日時ではありません。 |
+| date_saved、saved_display | 保存時刻のISO形式、Saved date formatによる表示。 |
+| date_posted、posted_display | 投稿日時のISO形式と表示（同じ形式）。 |
+| likes、reposts、replies、quotes、bookmarks、views | 保存時点の反応数（数値）。一部はFxTwitterのみ。 |
+| lang | Xが判定した言語コード。 |
+| reply_to、reply_to_url | 返信先のユーザー名とURL。 |
+| quote_url、quote_author_name、quote_author_screen_name、quote_text | 引用ポスト。 |
+| community_note | コミュニティノート本文。 |
+| author_avatar_url、author_description、author_followers | 著者のアイコンURL、自己紹介、フォロワー数。 |
 | tags_inline | #付きの本文表示タグ。 |
 | media、images、videos | 取得設定・結果を反映した表示。 |
 | image_links、video_links | 明示的な元URLリンク。omit設定でも出力します。 |
-| author_line、original_line、saved_line | ラベル・リンク付きの表示行。 |
+| author_line、original_line、saved_line、posted_line、reply_line | ラベル付きの表示行。 |
+| quote_block、community_note_block、stats_line | 引用（引用ブロック）、コミュニティノート（`[!note]`コールアウト）、反応数（Stats format）。 |
 | properties | 最終Frontmatterの静的要約表。 |
 
 YAMLではデータ変数を使い、本文用の表示変数は使用できません。本文に配列を直接置かず、tags_inlineやmedia等を使ってください。テンプレートがダウンロードを発生させることはありません。取得を有効にしたままメディア・パス変数を削除すると未参照の添付が生じるため、保存時に案内を表示します。不要なら取得設定も無効にします。

@@ -39,7 +39,7 @@ export class XClipperSettingTab extends PluginSettingTab {
 				await this.persist();
 			}));
 		const dateSetting = new Setting(containerEl).setName("Saved date format");
-		const describeDate = (format: string): void => { dateSetting.setDesc(`Moment.js format used by [saved_display] and the Saved line. Preview: ${formatSavedDate(new Date(), format)}`); };
+		const describeDate = (format: string): void => { dateSetting.setDesc(`Moment.js format used for the saved and posted dates ([saved_display], [posted_display], Saved and Posted lines). Preview: ${formatSavedDate(new Date(), format)}`); };
 		describeDate(this.plugin.settings.dateFormat);
 		dateSetting.addText((text) => text.setPlaceholder(DEFAULT_DATE_FORMAT).setValue(this.plugin.settings.dateFormat).onChange(async (value) => {
 			this.plugin.settings.dateFormat = value.trim() ? value : DEFAULT_DATE_FORMAT;

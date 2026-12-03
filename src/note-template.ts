@@ -10,8 +10,12 @@ export const DATA_VARIABLES = [
 	"title", "article_title", "post_id", "post_url", "author_name", "author_screen_name", "author_url", "post_text",
 	"tags", "manual_tags", "auto_tags", "image_urls", "video_urls", "image_paths", "video_paths",
 	"image_count", "video_count", "downloaded_media_count", "date_saved", "saved_display",
+	"date_posted", "posted_display", "likes", "reposts", "replies", "quotes", "bookmarks", "views", "lang",
+	"reply_to", "reply_to_url", "quote_url", "quote_author_name", "quote_author_screen_name", "quote_text", "community_note",
+	"author_avatar_url", "author_description", "author_followers",
 ] as const;
-export const DISPLAY_VARIABLES = ["tags_inline", "media", "images", "videos", "image_links", "video_links", "author_line", "original_line", "saved_line", "properties"] as const;
+export const DISPLAY_VARIABLES = ["tags_inline", "media", "images", "videos", "image_links", "video_links", "author_line", "original_line", "saved_line", "properties",
+	"posted_line", "reply_line", "quote_block", "community_note_block", "stats_line"] as const;
 const knownVariables = new Set<string>([...DATA_VARIABLES, ...DISPLAY_VARIABLES]);
 type Value = string | number | boolean | null | string[];
 type Values = Map<string, Value>;
@@ -260,12 +264,38 @@ export function fillFormat(format: string, values: ReadonlyMap<string, unknown>)
 	}).replace(/\s+/g, " ").trim();
 }
 
+// Post metadata variables; missing values are null so YAML omits them and [if] hides them.
+function metadataValues(post: PostData, settings: XClipperSettings): Array<[string, Value]> {
+	const optional = <T extends string | number>(value: T | undefined): T | null => value === undefined ? null : value;
+	return [
+		["date_posted", post.postedAt ? post.postedAt.toISOString() : null],
+		["posted_display", post.postedAt ? formatSavedDate(post.postedAt, settings.dateFormat) : null],
+		["likes", optional(post.likes)], ["reposts", optional(post.reposts)], ["replies", optional(post.replies)], ["quotes", optional(post.quotes)],
+		["bookmarks", optional(post.bookmarks)], ["views", optional(post.views)], ["lang", optional(post.lang)],
+		["reply_to", optional(post.replyTo)], ["reply_to_url", optional(post.replyToUrl)],
+		["quote_url", optional(post.quoteUrl)], ["quote_author_name", optional(post.quoteAuthorName)],
+		["quote_author_screen_name", optional(post.quoteAuthorScreenName)], ["quote_text", optional(post.quoteText)],
+		["community_note", optional(post.communityNote)], ["author_avatar_url", optional(post.authorAvatarUrl)],
+		["author_description", optional(post.authorDescription)], ["author_followers", optional(post.authorFollowers)],
+	];
+}
+
 function formatValues(post: PostData, savedAt: Date, settings: XClipperSettings): Map<string, unknown> {
 	return new Map<string, unknown>([
 		["author_name", post.authorName], ["author_screen_name", post.authorScreenName], ["post_id", post.id], ["post_url", post.url],
 		["article_title", post.articleTitle || ""], ["post_text", post.text],
 		["date_saved", savedAt.toISOString()], ["saved_display", formatSavedDate(savedAt, settings.dateFormat)],
+		...metadataValues(post, settings),
 	]);
+}
+
+// Join " · "-separated segments, dropping any segment whose variable is missing.
+function renderStats(format: string, values: ReadonlyMap<string, unknown>): string {
+	return format.split(/\s+·\s+/).filter((segment) => [...segment.matchAll(/\[([a-z_]+)\]/g)].every(([, name]) => {
+		const value = values.get(name);
+		return value !== null && value !== undefined && value !== "";
+	})).map((segment) => fillFormat(segment, new Map([...values].map(([key, value]) => [key, typeof value === "number" ? value.toLocaleString("en-US") : value]))))
+		.filter(Boolean).join(" · ");
 }
 
 export function renderTitle(post: PostData, savedAt: Date, settings: XClipperSettings): string {
@@ -302,6 +332,7 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 		["tags", tags], ["manual_tags", normalizeTags(data.manualTags)], ["auto_tags", normalizeTags(data.autoTags)],
 		["date_saved", data.savedAt.toISOString()], ["saved_display", saved],
 		["downloaded_media_count", data.media.filter((item) => item.status === "downloaded").length],
+		...metadataValues(post, settings),
 	]);
 	for (const kind of ["image", "video"] as const) {
 		values.set(`${kind}_urls`, post.media.filter((item) => item.kind === kind).map((item) => item.sourceUrl));
@@ -322,6 +353,17 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 	body.set("author_line", post.authorName ? labeled(labels.author, post.authorUrl ? link(post.authorName.replace(/[\r\n]+/g, " "), post.authorUrl) : escapeMarkdown(post.authorName)) : "");
 	body.set("original_line", labeled(labels.original, link(labels.originalLink, post.url)));
 	body.set("saved_line", labeled(labels.saved, escapeMarkdown(saved)));
+	body.set("posted_line", post.postedAt ? labeled(labels.posted, escapeMarkdown(formatSavedDate(post.postedAt, settings.dateFormat))) : "");
+	const replyName = post.replyTo ? `@${post.replyTo}` : "";
+	body.set("reply_line", post.replyTo || post.replyToUrl ? labeled(labels.replyingTo, post.replyToUrl ? link(replyName || "post", post.replyToUrl) : escapeMarkdown(replyName)) : "");
+	if (post.quoteUrl || post.quoteText) {
+		const who = post.quoteAuthorName ? `${post.quoteAuthorName.replace(/[\r\n]+/g, " ")}${post.quoteAuthorScreenName ? ` (@${post.quoteAuthorScreenName})` : ""}` : post.quoteAuthorScreenName ? `@${post.quoteAuthorScreenName}` : "post";
+		const heading = labeled(labels.quoting, post.quoteUrl ? link(who, post.quoteUrl) : escapeMarkdown(who));
+		body.set("quote_block", [heading, ...(post.quoteText ? escapeMarkdown(post.quoteText).split(/\r?\n/) : [])].map((line) => `> ${line}`.trimEnd()).join("\n"));
+	} else body.set("quote_block", "");
+	body.set("community_note_block", post.communityNote
+		? [`> [!note] ${escapeMarkdown(labels.communityNote.trim() || DEFAULT_LABELS.communityNote)}`, ...escapeMarkdown(post.communityNote).split(/\r?\n/).map((line) => `> ${line}`.trimEnd())].join("\n") : "");
+	body.set("stats_line", escapeMarkdown(renderStats(labels.stats, values)));
 	const rows = Object.entries(frontmatter).map(([key, value]) => `| ${escapeMarkdown(key)} | ${escapeMarkdown((Array.isArray(value) ? value.join(", ") : String(value)).replace(/[\r\n]+/g, " "))} |`);
 	body.set("properties", rows.length ? ["| Property | Value |", "| --- | --- |", ...rows].join("\n") : "");
 	const render = (tokens: Token[]): string => tokens.map((token): string => {
@@ -349,7 +391,9 @@ export function previewData(settings: XClipperSettings, variant = "media"): Note
 		{ kind: "image", sourceUrl: "https://pbs.twimg.com/media/example.jpg", index: 2, ...(shared ? { width: 720, height: 1280 } : dimensions) },
 	];
 	return {
-		post: { id: "123456789", url: "https://x.com/example/status/123456789", authorName: variant === "quotes" ? 'Example "Artist"' : "Example Author", authorScreenName: "example", authorUrl: "https://x.com/example", text: "Example post content.\nA second line with #tools.", media },
+		post: { id: "123456789", url: "https://x.com/example/status/123456789", authorName: variant === "quotes" ? 'Example "Artist"' : "Example Author", authorScreenName: "example", authorUrl: "https://x.com/example", text: "Example post content.\nA second line with #tools.", media,
+			postedAt: new Date("2025-12-31T09:30:00.000Z"), likes: 1234, reposts: 56, replies: 7, views: 89012, lang: "en",
+			...(variant === "media" ? { quoteUrl: "https://x.com/someone/status/987654321", quoteAuthorName: "Someone", quoteAuthorScreenName: "someone", quoteText: "The quoted post." } : {}) },
 		media: media.map((item) => (item.kind === "image" ? settings.downloadImages : settings.downloadVideos)
 			? { ...item, status: "downloaded", localPath: `X_Posts/attachments/example.${item.kind === "image" ? "jpg" : "mp4"}` }
 			: { ...item, status: "skipped" }),

@@ -18,6 +18,25 @@ export interface PostData {
 	articleTitle?: string;
 	/** True when text is already safe Markdown (converted X Article content). */
 	textIsMarkdown?: boolean;
+	/** Optional metadata; absent when the API does not provide it. */
+	postedAt?: Date;
+	likes?: number;
+	reposts?: number;
+	replies?: number;
+	quotes?: number;
+	bookmarks?: number;
+	views?: number;
+	lang?: string;
+	replyTo?: string;
+	replyToUrl?: string;
+	quoteUrl?: string;
+	quoteAuthorName?: string;
+	quoteAuthorScreenName?: string;
+	quoteText?: string;
+	communityNote?: string;
+	authorAvatarUrl?: string;
+	authorDescription?: string;
+	authorFollowers?: number;
 }
 export interface MediaResult extends SourceMedia {
 	status: "downloaded" | "skipped" | "failed";

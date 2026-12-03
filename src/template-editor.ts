@@ -10,7 +10,7 @@ import type { NoteData } from "./types";
 export const TEMPLATE_EDITOR_VIEW = "x-clipper-template-editor";
 
 const LABEL_FIELDS: ReadonlyArray<[keyof NoteLabels, string, string]> = [
-	["title", "Title", "Value of [title] for regular posts. Variables: [author_name], [author_screen_name], [post_id], [saved_display], [post_text]."],
+	["title", "Title", "Value of [title] for regular posts. Variables: [author_name], [author_screen_name], [post_id], [posted_display], [saved_display], [post_text], [lang] and more."],
 	["articleTitle", "Article title", "Value of [title] for X Articles. [article_title] is the headline; leave as is to use it."],
 	["fileName", "File name", "New note file names. Also accepts [title] and [article_title]. The post ID is always appended, e.g. \"… (123).md\", so re-clipping finds the note."],
 	["author", "Author label", "Prefix of [author_line]. Leave empty for the author link alone."],
@@ -20,6 +20,11 @@ const LABEL_FIELDS: ReadonlyArray<[keyof NoteLabels, string, string]> = [
 	["image", "Image link label", "Images shown as links are named \"<label> <number>\"."],
 	["video", "Video link label", "Videos shown as links are named \"<label> <number>\"."],
 	["downloadFailed", "Download failed note", "Added in parentheses to links of media that could not be downloaded. Leave empty to omit."],
+	["posted", "Posted label", "Prefix of [posted_line], the time the post was published."],
+	["replyingTo", "Replying to label", "Prefix of [reply_line], shown when the post is a reply."],
+	["quoting", "Quoting label", "First line of [quote_block], shown when the post quotes another post."],
+	["communityNote", "Community note title", "Callout title of [community_note_block]."],
+	["stats", "Stats format", "Value of [stats_line]. Segments separated by \" · \" are dropped when their number is unavailable. Variables: [likes], [reposts], [replies], [quotes], [bookmarks], [views]."],
 ];
 
 // Preview the layout without requesting remote images or opening local embeds.

@@ -3,6 +3,29 @@ export const X_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 
 
 export const DEFAULT_NOTE_TEMPLATE = `# [title][if tags_inline]
 
+[tags_inline][/if][if reply_line]
+
+[reply_line][/if][if media]
+
+[media][/if][if post_text]
+
+[post_text][/if][if quote_block]
+
+[quote_block][/if][if community_note_block]
+
+[community_note_block][/if][if author_line]
+
+[author_line][/if][if posted_line]
+
+[posted_line][/if]
+
+[original_line]
+
+[saved_line]`;
+
+// Default body of 1.1.x–1.2.x, kept to recognize templates saved from older defaults.
+const V1_DEFAULT_NOTE_TEMPLATE = `# [title][if tags_inline]
+
 [tags_inline][/if][if media]
 
 [media][/if][if post_text]
@@ -14,8 +37,7 @@ export const DEFAULT_NOTE_TEMPLATE = `# [title][if tags_inline]
 [original_line]
 
 [saved_line]`;
-
-const LEGACY_DEFAULT_NOTE_TEMPLATE = DEFAULT_NOTE_TEMPLATE
+const LEGACY_DEFAULT_NOTE_TEMPLATE = V1_DEFAULT_NOTE_TEMPLATE
 	.replace(/\[if (\w+)\]/g, "{{#if $1}}")
 	.replace(/\[\/if\]/g, "{{/if}}")
 	.replace(/\[(\w+)\]/g, "{{$1}}");
@@ -28,9 +50,15 @@ const PREVIOUS_DEFAULT_NOTE_TEMPLATE = LEGACY_DEFAULT_NOTE_TEMPLATE + `{{#if pro
 export const DEFAULT_FRONTMATTER_TEMPLATE = `author: "[author_name]"
 author_url: "[author_url]"
 post_url: "[post_url]"
+date_posted: "[date_posted]"
 date_saved: "[date_saved]"
 tags: "[tags]"`;
-const LEGACY_DEFAULT_FRONTMATTER_TEMPLATE = DEFAULT_FRONTMATTER_TEMPLATE.replace(/\[(\w+)\]/g, "{{$1}}");
+const V1_DEFAULT_FRONTMATTER_TEMPLATE = `author: "[author_name]"
+author_url: "[author_url]"
+post_url: "[post_url]"
+date_saved: "[date_saved]"
+tags: "[tags]"`;
+const LEGACY_DEFAULT_FRONTMATTER_TEMPLATE = V1_DEFAULT_FRONTMATTER_TEMPLATE.replace(/\[(\w+)\]/g, "{{$1}}");
 
 // Text that the plugin writes around template variables. Formats accept [variable]
 // placeholders; empty line labels drop the "**Label:**" prefix.
@@ -45,14 +73,21 @@ export interface NoteLabels {
 	image: string;
 	video: string;
 	downloadFailed: string;
+	posted: string;
+	replyingTo: string;
+	quoting: string;
+	communityNote: string;
+	stats: string;
 }
 export const DEFAULT_LABELS: NoteLabels = {
 	title: "Post by [author_name]", articleTitle: "[article_title]", fileName: "[author_name] - [post_text]",
 	author: "Author", original: "Original Tweet", originalLink: "View on X", saved: "Saved",
 	image: "Image", video: "Video", downloadFailed: "download failed",
+	posted: "Posted", replyingTo: "Replying to", quoting: "Quoting", communityNote: "Community note",
+	stats: "[likes] likes · [reposts] reposts · [replies] replies · [views] views",
 };
 // Labels that must never be empty, because they name the note or a link.
-const REQUIRED_LABELS: ReadonlyArray<keyof NoteLabels> = ["title", "articleTitle", "fileName", "originalLink", "image", "video"];
+const REQUIRED_LABELS: ReadonlyArray<keyof NoteLabels> = ["title", "articleTitle", "fileName", "originalLink", "image", "video", "communityNote"];
 export const DEFAULT_FILE_NAME_TEXT_LENGTH = 20;
 export function normalizeLabels(value: unknown): NoteLabels {
 	const raw = record(value);

@@ -1,0 +1,60 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { harness, plain, post, note } = require('./helpers.cjs');
+
+const ref = { screenName: 'alice', statusId: '42' };
+const fxTweet = {
+	id: '42', text: 'Replying with a quote', created_at: 'Wed Dec 31 09:30:00 +0000 2025', created_timestamp: 1767173400,
+	likes: 1234, retweets: 5, replies: 6, quotes: 1, bookmarks: 2, views: 98765, lang: 'en',
+	replying_to: 'bob', replying_to_status: '41',
+	quote: { id: '40', url: 'https://x.com/carol/status/40', text: 'Original *idea*\nsecond line', author: { name: 'Carol', screen_name: 'carol' } },
+	community_note: { text: 'Needs context.' },
+	author: { name: 'Alice', screen_name: 'alice', avatar_url: 'https://pbs.twimg.com/profile_images/a.jpg', description: 'Bio', followers: 10 },
+};
+
+test('FxTwitter metadata is extracted, validated and optional', () => {
+	const h = harness();
+	const p = h.normalizePostResponse({ tweet: fxTweet }, 'fx', ref);
+	assert.equal(p.postedAt.toISOString(), '2025-12-31T09:30:00.000Z');
+	assert.deepEqual(plain({ ...p, postedAt: undefined, media: undefined }), {
+		id: '42', url: 'https://x.com/alice/status/42', authorName: 'Alice', authorScreenName: 'alice', authorUrl: 'https://x.com/alice', text: 'Replying with a quote',
+		likes: 1234, reposts: 5, replies: 6, quotes: 1, bookmarks: 2, views: 98765, lang: 'en', replyTo: 'bob', replyToUrl: 'https://x.com/bob/status/41',
+		quoteUrl: 'https://x.com/carol/status/40', quoteAuthorName: 'Carol', quoteAuthorScreenName: 'carol', quoteText: 'Original *idea*\nsecond line',
+		communityNote: 'Needs context.', authorAvatarUrl: 'https://pbs.twimg.com/profile_images/a.jpg', authorDescription: 'Bio', authorFollowers: 10,
+	});
+	const bare = h.normalizePostResponse({ tweet: { id: '42', text: 'x', likes: -1, views: null, replying_to: 'bad name', author: { avatar_url: 'javascript:x' } } }, 'fx', ref);
+	for (const key of ['postedAt', 'likes', 'views', 'replyTo', 'authorAvatarUrl']) assert(!(key in bare), key);
+});
+
+test('vxTwitter metadata maps onto the same fields', () => {
+	const h = harness();
+	const p = h.normalizePostResponse({ tweetID: '42', text: 'x', user_name: 'Alice', user_screen_name: 'alice', date_epoch: 1767173400, likes: 3, retweets: 2, replies: 1, lang: 'fr', qrtURL: 'https://twitter.com/carol/status/40', replyingTo: 'bob', replyingToID: '41', communityNote: 'Note' }, 'vx', ref);
+	assert.equal(p.postedAt.toISOString(), '2025-12-31T09:30:00.000Z');
+	assert.deepEqual([p.likes, p.reposts, p.replies, p.lang, p.quoteUrl, p.replyToUrl, p.communityNote], [3, 2, 1, 'fr', 'https://x.com/carol/status/40', 'https://x.com/bob/status/41', 'Note']);
+});
+
+test('default template shows reply, quote, note and posted time; YAML gets typed metadata', () => {
+	const h = harness(), settings = h.normalizeSettings();
+	const p = h.normalizePostResponse({ tweet: fxTweet }, 'fx', ref);
+	const output = h.renderNote(note(p), settings), fm = h.frontmatter(output);
+	assert.equal(fm.date_posted, '2025-12-31T09:30:00.000Z');
+	const order = ['# Post by Alice', '**Replying to:** [@bob](<https://x.com/bob/status/41>)', 'Replying with a quote', '> **Quoting:** [Carol (@carol)](<https://x.com/carol/status/40>)\n> Original \\*idea\\*\n> second line', '> [!note] Community note\n> Needs context.', '**Author:**', '**Posted:** 2025-12-31', '**Original Tweet:**', '**Saved:**'];
+	let index = -1; for (const part of order) { const next = output.indexOf(part); assert(next > index, part); index = next; }
+	const custom = h.normalizeSettings({ templateMode: 'custom', noteTemplate: '[stats_line]|[lang]|[if views]v[/if]', frontmatterTemplate: 'likes: "[likes]"\nviews: "[views]"\nfollowers: "[author_followers]"' });
+	const out = h.renderNote(note(p), custom);
+	assert(out.includes('1,234 likes · 5 reposts · 6 replies · 98,765 views|en|v'));
+	assert.deepEqual(plain(h.frontmatter(out)), { likes: 1234, views: 98765, followers: 10 });
+	const bodyOnly = { ...custom, frontmatterTemplate: '' };
+	assert.equal(h.renderNote(note(post()), bodyOnly), '||\n');
+	assert.equal(h.renderNote(note(post({ likes: 3 })), { ...bodyOnly, labels: { ...custom.labels, stats: '♥ [likes] · [views] views' } }), '♥ 3||\n');
+	const plainPost = h.renderNote(note(post()), settings);
+	for (const absent of ['Replying to', 'Quoting', '[!note]', '**Posted:**', 'date_posted']) assert(!plainPost.includes(absent), absent);
+});
+
+test('title and file name formats can use the posted date; old default templates migrate', () => {
+	const h = harness(), p = post({ postedAt: new Date('2025-12-31T09:30:00Z') });
+	const settings = h.normalizeSettings({ dateFormat: 'YYYY', labels: { title: '[author_name] on [posted_display]', fileName: '[posted_display] [author_screen_name]' } });
+	assert(h.renderNote(note(p), settings).includes('# Alice on 2025')); assert.equal(h.renderFileName(p, new Date(), settings), '2025 alice (123456789).md');
+	const legacy = h.normalizeSettings({ noteTemplate: '# {{title}}', frontmatterTemplate: 'author: "{{author_name}}"\nauthor_url: "{{author_url}}"\npost_url: "{{post_url}}"\ndate_saved: "{{date_saved}}"\ntags: "{{tags}}"' });
+	assert.equal(legacy.frontmatterTemplate, h.DEFAULT_FRONTMATTER_TEMPLATE); assert(legacy.frontmatterTemplate.includes('date_posted'));
+});

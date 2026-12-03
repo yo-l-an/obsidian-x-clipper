@@ -50,7 +50,7 @@ Downloaded media is fetched sequentially. Only HTTPS media on twimg.com hosts is
 
 ## Templates
 
-The default body is ordered **Title → Tags → Images / Videos → Post Content → Author → Original Tweet → Saved**. It does not append a Properties summary. Empty sections are omitted. A post does not have a dedicated title field here: the default title is Post by Author.
+The default body is ordered **Title → Tags → Replying to → Images / Videos → Post Content → Quoted post → Community note → Author → Posted → Original Tweet → Saved**. It does not append a Properties summary. Empty sections are omitted. The default title is Post by Author; change it in the template editor. The default frontmatter also stores `date_posted`. Notes saved earlier are not rewritten.
 
 Properties remain YAML frontmatter at the start of the file, as required by Obsidian. Obsidian can still show its native Properties panel at the top; configure Properties in document in Obsidian if you want to hide it. The plugin does not change that global setting. The optional `[properties]` variable remains available for custom templates, but it is not included in the default. Existing saved notes are not rewritten.
 
@@ -75,6 +75,9 @@ The template editor's **Title, labels and file name** section changes the text t
 | Saved label | Saved | Prefix of `[saved_line]` |
 | Image / Video link label | Image / Video | Media shown as links, e.g. "Image 1" |
 | Download failed note | download failed | Appended to links of media that failed to download |
+| Posted / Replying to / Quoting label | Posted / Replying to / Quoting | `[posted_line]`, `[reply_line]`, `[quote_block]` |
+| Community note title | Community note | Callout title of `[community_note_block]` |
+| Stats format | `[likes] likes · [reposts] reposts · [replies] replies · [views] views` | `[stats_line]`; a ` · ` segment is dropped when its number is unavailable |
 
 Title and file name formats accept data variables such as `[author_name]`, `[author_screen_name]`, `[post_id]`, `[saved_display]` and `[post_text]`; unknown brackets stay as typed. Leave a line label empty to drop its `**Label:**` prefix. **Reset draft to default** also resets these fields.
 
@@ -100,6 +103,7 @@ Keep YAML in the separate frontmatter editor, without `---` delimiters:
 author: "[author_name]"
 author_url: "[author_url]"
 post_url: "[post_url]"
+date_posted: "[date_posted]"
 date_saved: "[date_saved]"
 tags: "[tags]"
 category: research
@@ -121,11 +125,20 @@ Use plain property names and flat scalar values/lists. Quote literal dates. Nest
 | image_paths, video_paths | Vault-relative paths of successful downloads only. |
 | image_count, video_count | Original media counts, including skipped files. |
 | downloaded_media_count | Number of successfully saved media files. |
-| date_saved, saved_display | ISO saving timestamp and display date in the configured Saved date format. Not the posting time. |
+| date_saved, saved_display | ISO saving timestamp and display date in the configured Saved date format. |
+| date_posted, posted_display | ISO publishing timestamp of the post and its display date (same format). |
+| likes, reposts, replies, quotes, bookmarks, views | Engagement counts at clipping time, as numbers. Some are only available from FxTwitter. |
+| lang | Language code reported by X, e.g. en. |
+| reply_to, reply_to_url | Handle and URL of the post being replied to. |
+| quote_url, quote_author_name, quote_author_screen_name, quote_text | The quoted post, if any. |
+| community_note | Community note text, if any. |
+| author_avatar_url, author_description, author_followers | Author profile picture URL, bio and follower count. |
 | tags_inline | Markdown tags with #. |
 | media, images, videos | Media display respecting download results and skip settings. |
 | image_links, video_links | Explicit safe URL links, even when skip mode is omit. |
-| author_line, original_line, saved_line | Complete Markdown metadata lines. |
+| author_line, original_line, saved_line, posted_line, reply_line | Complete Markdown lines using the configured labels. |
+| quote_block, community_note_block | Quoted post as a blockquote; community note as a `[!note]` callout. |
+| stats_line | Engagement counts using the Stats format. |
 | properties | Static table of final frontmatter values. |
 
 Data variables above are available in YAML. Markdown display variables are body-only. Use display variables instead of directly printing lists in Markdown. Templates never trigger downloads. If downloads are enabled while a custom template omits all media/path variables, disable downloads to avoid unused attachments; Save displays a reminder.
