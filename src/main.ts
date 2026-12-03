@@ -6,7 +6,7 @@ import { XClipperSettingTab } from "./settings-tab";
 import { ClipPostModal } from "./modal";
 import { parsePostUrl, fetchPostData } from "./post-source";
 import { downloadMedia } from "./media";
-import { compileTemplates, renderNote, previewData } from "./note-template";
+import { compileTemplates, renderFileName, renderNote, previewData } from "./note-template";
 import { errorMessage } from "./types";
 import type { PostData } from "./types";
 import { TEMPLATE_EDITOR_VIEW, TemplateEditorModal, TemplateEditorView } from "./template-editor";
@@ -136,11 +136,6 @@ export default class XClipperPlugin extends Plugin {
 		if (failures) new Notice("Some newly created attachments or empty folders could not be cleaned up.");
 	}
 
-	private fileName(post: PostData): string {
-		const clean = (value: string, limit: number): string => [...value.replace(/[\u0000-\u001f/\\:*?"<>|#\[\]^]/g, "").replace(/\s+/g, " ").trim()].slice(0, limit).join("").replace(/[. ]+$/, "");
-		return `${clean(post.authorName, 60) || "Unknown"} - ${clean(post.articleTitle || post.text, post.articleTitle ? 60 : 20) || "post"} (${post.id}).md`;
-	}
-
 	private async findExisting(post: PostData, folder: string): Promise<TFile | undefined> {
 		const legacyClean = (value: string): string => value.replace(/[\r\n]+/g, " ").replace(/\p{Extended_Pictographic}[\uFE00-\uFE0F\u20E3]?(?:\u200D\p{Extended_Pictographic}[\uFE00-\uFE0F\u20E3]?)*/gu, "");
 		const legacySafe = (value: string): string => value.replace(/[^a-zA-Z0-9\u3000-\u303F\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF ]/g, "").replace(/\s+/g, " ").trim();
@@ -162,8 +157,7 @@ export default class XClipperPlugin extends Plugin {
 		return undefined;
 	}
 
-	private async savePostAsNote(post: PostData, folder: string, content: string): Promise<TFile> {
-		const name = this.fileName(post);
+	private async savePostAsNote(name: string, folder: string, content: string): Promise<TFile> {
 		for (let suffix = 0; suffix < 100; suffix++) {
 			const fileName = suffix ? `${name.slice(0, -3)} ${suffix}.md` : name;
 			const path = folder ? `${folder}/${fileName}` : fileName;
@@ -217,8 +211,9 @@ export default class XClipperPlugin extends Plugin {
 			const batch = await downloadMedia(post, settings, this.app.vault, (path) => this.ensureFolderExists(path, folders));
 			createdFiles = batch.createdFiles;
 			const autoTags = extractTags(post.text);
-			const content = renderNote({ post, media: batch.items, manualTags, autoTags, savedAt: new Date() }, settings, compiled);
-			const file = await this.savePostAsNote(post, settings.postsFolder, content);
+			const savedAt = new Date();
+			const content = renderNote({ post, media: batch.items, manualTags, autoTags, savedAt }, settings, compiled);
+			const file = await this.savePostAsNote(renderFileName(post, savedAt, settings), settings.postsFolder, content);
 			committed = true;
 			const count = (status: "downloaded" | "skipped" | "failed"): number => batch.items.filter((item) => item.status === status).length;
 			new Notice(`Post saved. Media: ${count("downloaded")} downloaded, ${count("skipped")} skipped, ${count("failed")} failed.`);

@@ -1,13 +1,26 @@
-import { App, ButtonComponent, Component, DropdownComponent, ItemView, MarkdownRenderer, Modal, Notice, Setting, TextAreaComponent } from "obsidian";
+import { App, ButtonComponent, Component, DropdownComponent, ItemView, MarkdownRenderer, Modal, Notice, Setting, TextAreaComponent, TextComponent } from "obsidian";
 import type { WorkspaceLeaf } from "obsidian";
 import type XClipperPlugin from "./main";
-import { DEFAULT_FRONTMATTER_TEMPLATE, DEFAULT_NOTE_TEMPLATE } from "./constants";
-import type { XClipperSettings } from "./constants";
-import { compileTemplates, DATA_VARIABLES, DISPLAY_VARIABLES, previewData, renderNote } from "./note-template";
+import { DEFAULT_FILE_NAME_TEXT_LENGTH, DEFAULT_FRONTMATTER_TEMPLATE, DEFAULT_LABELS, DEFAULT_NOTE_TEMPLATE, normalizeFileNameTextLength, normalizeLabels } from "./constants";
+import type { NoteLabels, XClipperSettings } from "./constants";
+import { compileTemplates, DATA_VARIABLES, DISPLAY_VARIABLES, previewData, renderFileName, renderNote } from "./note-template";
 import { errorMessage } from "./types";
 import type { NoteData } from "./types";
 
 export const TEMPLATE_EDITOR_VIEW = "x-clipper-template-editor";
+
+const LABEL_FIELDS: ReadonlyArray<[keyof NoteLabels, string, string]> = [
+	["title", "Title", "Value of [title] for regular posts. Variables: [author_name], [author_screen_name], [post_id], [saved_display], [post_text]."],
+	["articleTitle", "Article title", "Value of [title] for X Articles. [article_title] is the headline; leave as is to use it."],
+	["fileName", "File name", "New note file names. Also accepts [title] and [article_title]. The post ID is always appended, e.g. \"… (123).md\", so re-clipping finds the note."],
+	["author", "Author label", "Prefix of [author_line]. Leave empty for the author link alone."],
+	["original", "Original post label", "Prefix of [original_line]. Leave empty for the link alone."],
+	["originalLink", "Original post link text", "Text of the link to the post in [original_line]."],
+	["saved", "Saved label", "Prefix of [saved_line]. The date format is set in the plugin settings."],
+	["image", "Image link label", "Images shown as links are named \"<label> <number>\"."],
+	["video", "Video link label", "Videos shown as links are named \"<label> <number>\"."],
+	["downloadFailed", "Download failed note", "Added in parentheses to links of media that could not be downloaded. Leave empty to omit."],
+];
 
 // Preview the layout without requesting remote images or opening local embeds.
 // The source tab still shows the exact output that would be saved.
@@ -48,6 +61,11 @@ function sizePreviewPlaceholders(element: HTMLElement): void {
 export class TemplateEditor extends Component {
 	private body: string;
 	private yaml: string;
+	private labels: NoteLabels;
+	private fileNameTextLength: number;
+	private labelInputs = new Map<keyof NoteLabels, TextComponent>();
+	private lengthInput!: TextComponent;
+	private fileNamePreview!: HTMLElement;
 	private savedSignature: string;
 	private previewMode = "rendered";
 	private sequence = 0;
@@ -68,15 +86,21 @@ export class TemplateEditor extends Component {
 		super();
 		this.body = plugin.settings.templateMode === "default" ? DEFAULT_NOTE_TEMPLATE : plugin.settings.noteTemplate;
 		this.yaml = plugin.settings.templateMode === "default" ? DEFAULT_FRONTMATTER_TEMPLATE : plugin.settings.frontmatterTemplate;
+		this.labels = normalizeLabels(plugin.settings.labels);
+		this.fileNameTextLength = normalizeFileNameTextLength(plugin.settings.fileNameTextLength);
 		this.savedSignature = this.signature();
 	}
 
-	private signature(): string { return JSON.stringify([this.body, this.yaml]); }
+	private signature(settings?: XClipperSettings): string {
+		return settings ? JSON.stringify([settings.noteTemplate, settings.frontmatterTemplate, settings.labels, settings.fileNameTextLength])
+			: JSON.stringify([this.body, this.yaml, normalizeLabels(this.labels), this.fileNameTextLength]);
+	}
 	private draft(): XClipperSettings {
 		return {
 			...this.plugin.settings,
 			templateMode: this.body === DEFAULT_NOTE_TEMPLATE && this.yaml === DEFAULT_FRONTMATTER_TEMPLATE ? "default" : "custom",
 			noteTemplate: this.body, frontmatterTemplate: this.yaml,
+			labels: normalizeLabels(this.labels), fileNameTextLength: this.fileNameTextLength,
 		};
 	}
 	private validate(settings = this.draft()): ReturnType<typeof compileTemplates> {
@@ -108,6 +132,24 @@ export class TemplateEditor extends Component {
 			input.inputEl.setAttribute("aria-label", "YAML frontmatter template");
 			input.inputEl.spellcheck = false;
 		});
+		const texts = editor.createEl("details", { cls: "x-clipper-template-help x-clipper-template-labels" });
+		texts.open = true;
+		texts.createEl("summary", { text: "Title, labels and file name" });
+		for (const [key, name, description] of LABEL_FIELDS) {
+			new Setting(texts).setName(name).setDesc(description).addText((input) => {
+				this.labelInputs.set(key, input);
+				input.setPlaceholder(DEFAULT_LABELS[key]).setValue(this.labels[key]).onChange((value) => { this.labels = { ...this.labels, [key]: value }; this.schedulePreview(); });
+				input.inputEl.setAttribute("aria-label", name);
+			});
+		}
+		new Setting(texts).setName("Post text length in file name").setDesc("Maximum characters of [post_text] in the file name (0–200).").addText((input) => {
+			this.lengthInput = input;
+			input.setPlaceholder(String(DEFAULT_FILE_NAME_TEXT_LENGTH)).setValue(String(this.fileNameTextLength)).onChange((value) => {
+				this.fileNameTextLength = normalizeFileNameTextLength(value.trim() === "" ? undefined : Number(value));
+				this.schedulePreview();
+			});
+			input.inputEl.setAttribute("aria-label", "Post text length in file name");
+		});
 		const help = editor.createEl("details", { cls: "x-clipper-template-help" });
 		help.createEl("summary", { text: "Variables and syntax" });
 		help.createEl("p", { text: "Data variables (Markdown and YAML): " + DATA_VARIABLES.join(", ") });
@@ -125,6 +167,7 @@ export class TemplateEditor extends Component {
 		const viewSelect = new DropdownComponent(viewField).addOption("rendered", "Rendered note").addOption("source", "Markdown source").setValue(this.previewMode).onChange((value) => { this.previewMode = value; this.schedulePreview(); });
 		viewSelect.selectEl.setAttribute("aria-label", "Preview display mode");
 		preview.createEl("p", { text: "One sample note with shared landscape and portrait media placeholders. Adjacent samples are shown side by side for comparison. HTML is displayed as text. No note or attachment is created.", cls: "x-clipper-template-preview-hint" });
+		this.fileNamePreview = preview.createEl("p", { cls: "x-clipper-template-file-name" });
 		this.yamlPreview = preview.createDiv({ cls: "x-clipper-template-yaml-preview" });
 		this.previewEl = preview.createDiv({ cls: "x-clipper-template-rendered markdown-rendered" });
 		const footer = this.container.createDiv({ cls: "x-clipper-template-footer" });
@@ -136,8 +179,12 @@ export class TemplateEditor extends Component {
 					if (this.saving) return;
 					this.body = DEFAULT_NOTE_TEMPLATE;
 					this.yaml = DEFAULT_FRONTMATTER_TEMPLATE;
+					this.labels = { ...DEFAULT_LABELS };
+					this.fileNameTextLength = DEFAULT_FILE_NAME_TEXT_LENGTH;
 					this.bodyInput.setValue(this.body);
 					this.yamlInput.setValue(this.yaml);
+					for (const [key, input] of this.labelInputs) input.setValue(this.labels[key]);
+					this.lengthInput.setValue(String(this.fileNameTextLength));
 					this.schedulePreview();
 				});
 			}).addButton((button) => {
@@ -166,6 +213,7 @@ export class TemplateEditor extends Component {
 			const compiled = this.validate(settings);
 			const sample = previewData(settings);
 			const output = renderNote(sample, settings, compiled);
+			const fileName = renderFileName(sample.post, sample.savedAt, settings);
 			const match = output.match(/^---\n([\s\S]*?)\n---\n\n/);
 			const content = match ? output.slice(match[0].length) : output;
 			const stage = this.container.ownerDocument.createElement("div");
@@ -181,6 +229,7 @@ export class TemplateEditor extends Component {
 			this.previewOwner?.unload();
 			this.previewOwner = owner;
 			this.previewEl.replaceChildren(stage);
+			this.fileNamePreview.setText(`File name: ${fileName}`);
 			this.yamlPreview.empty();
 			if (match && this.previewMode === "rendered") {
 				const details = this.yamlPreview.createEl("details");
@@ -196,6 +245,7 @@ export class TemplateEditor extends Component {
 			this.previewOwner = undefined;
 			this.previewEl.empty();
 			this.yamlPreview.empty();
+			this.fileNamePreview.setText("");
 			this.valid = false;
 			this.feedback.setText(`Invalid template: ${errorMessage(error)}`);
 		} finally {
@@ -205,7 +255,8 @@ export class TemplateEditor extends Component {
 
 	async save(): Promise<void> {
 		if (this.saving || this.closed) return;
-		const previous = { templateMode: this.plugin.settings.templateMode, noteTemplate: this.plugin.settings.noteTemplate, frontmatterTemplate: this.plugin.settings.frontmatterTemplate };
+		const { templateMode, noteTemplate, frontmatterTemplate, labels, fileNameTextLength } = this.plugin.settings;
+		const previous = { templateMode, noteTemplate, frontmatterTemplate, labels, fileNameTextLength };
 		try {
 			const settings = this.draft();
 			this.validate(settings);
@@ -214,11 +265,14 @@ export class TemplateEditor extends Component {
 			this.resetButton.setDisabled(true);
 			this.bodyInput.setDisabled(true);
 			this.yamlInput.setDisabled(true);
+			for (const input of [...this.labelInputs.values(), this.lengthInput]) input.setDisabled(true);
 			this.plugin.settings.templateMode = settings.templateMode;
 			this.plugin.settings.noteTemplate = settings.noteTemplate;
 			this.plugin.settings.frontmatterTemplate = settings.frontmatterTemplate;
+			this.plugin.settings.labels = settings.labels;
+			this.plugin.settings.fileNameTextLength = settings.fileNameTextLength;
 			await this.plugin.saveSettings();
-			this.savedSignature = JSON.stringify([settings.noteTemplate, settings.frontmatterTemplate]);
+			this.savedSignature = this.signature(settings);
 			if (!this.closed) {
 				const unusedMedia = (settings.downloadImages || settings.downloadVideos) && !/(?:\{\{\s*(?:media|images|videos|image_paths|video_paths)(?:\s+[^{}]*)?\s*\}\}|\[\s*(?:media|images|videos|image_paths|video_paths)(?:\s+[^\]\r\n]*)?\s*\])/.test(settings.noteTemplate + "\n" + settings.frontmatterTemplate);
 				if (unusedMedia) new Notice("Template saved. Downloads are enabled but the template has no media/path variable. Disable downloads if attachments are unnecessary.");
@@ -236,6 +290,7 @@ export class TemplateEditor extends Component {
 				this.resetButton.setDisabled(false);
 				this.bodyInput.setDisabled(false);
 				this.yamlInput.setDisabled(false);
+				for (const input of [...this.labelInputs.values(), this.lengthInput]) input.setDisabled(false);
 			}
 		}
 	}

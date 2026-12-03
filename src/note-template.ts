@@ -1,13 +1,13 @@
 import { moment, parseYaml, stringifyYaml } from "obsidian";
-import { DEFAULT_DATE_FORMAT, DEFAULT_FRONTMATTER_TEMPLATE, DEFAULT_NOTE_TEMPLATE, normalizeTags, record, isValidTag } from "./constants";
+import { DEFAULT_DATE_FORMAT, DEFAULT_LABELS, DEFAULT_FRONTMATTER_TEMPLATE, DEFAULT_NOTE_TEMPLATE, normalizeTags, record, isValidTag } from "./constants";
 import type { XClipperSettings } from "./constants";
 import { mediaUrl } from "./media";
-import type { MediaResult, NoteData, SourceMedia } from "./types";
+import type { MediaResult, NoteData, PostData, SourceMedia } from "./types";
 import { isMediaVariable, mediaDisplayWidth, parseMediaSizeOptions } from "./media-size";
 import type { MediaSizeOptions } from "./media-size";
 
 export const DATA_VARIABLES = [
-	"title", "post_id", "post_url", "author_name", "author_screen_name", "author_url", "post_text",
+	"title", "article_title", "post_id", "post_url", "author_name", "author_screen_name", "author_url", "post_text",
 	"tags", "manual_tags", "auto_tags", "image_urls", "video_urls", "image_paths", "video_paths",
 	"image_count", "video_count", "downloaded_media_count", "date_saved", "saved_display",
 ] as const;
@@ -190,16 +190,22 @@ export function escapeMarkdown(value: string): string {
 }
 function destination(url: string): string { return url.replace(/>/g, "%3E").replace(/</g, "%3C"); }
 function link(label: string, url: string): string { return `[${escapeMarkdown(label)}](<${destination(url)}>)`; }
-function mediaLink(item: MediaResult): string {
-	try { return link(`${item.kind === "image" ? "Image" : "Video"} ${item.index}${item.status === "failed" ? " (download failed)" : ""}`, mediaUrl(item.sourceUrl)); }
+function mediaLink(item: MediaResult, settings: XClipperSettings): string {
+	const labels = settings.labels || DEFAULT_LABELS;
+	const failed = item.status === "failed" ? labels.downloadFailed.trim() ? ` (${labels.downloadFailed.trim()})` : "" : "";
+	try { return link(`${item.kind === "image" ? labels.image : labels.video} ${item.index}${failed}`, mediaUrl(item.sourceUrl)); }
 	catch { return ""; }
+}
+// "**Label:** value", or just the value when the label is empty.
+function labeled(label: string, value: string): string {
+	return label.trim() ? `**${escapeMarkdown(label.trim())}:** ${value}` : value;
 }
 function renderMedia(item: MediaResult, settings: XClipperSettings, size?: MediaSizeOptions): string {
 	const width = size ? mediaDisplayWidth(item, size) : undefined;
 	if (item.status === "downloaded" && item.localPath) return `![[${item.localPath}${width ? `|${width}` : ""}]]`;
-	if (item.status === "failed") return mediaLink(item);
+	if (item.status === "failed") return mediaLink(item, settings);
 	if (settings.skippedMediaMode === "omit") return "";
-	const remote = mediaLink(item);
+	const remote = mediaLink(item, settings);
 	if (settings.skippedMediaMode === "remote" && item.kind === "image" && remote) {
 		return `!${width ? remote.replace(/^\[([^\]]*)\]/, `[$1|${width}]`) : remote}`;
 	}
@@ -244,6 +250,43 @@ function frontmatterValues(template: Properties, values: Values): Properties {
 	return result;
 }
 
+// Fill a one-line format such as "Post by [author_name]". Only known scalar data
+// variables are replaced (lists are joined with spaces); other brackets stay literal.
+export function fillFormat(format: string, values: ReadonlyMap<string, unknown>): string {
+	return format.replace(/\[([a-z_]+)\]/g, (match, name: string) => {
+		if (!values.has(name)) return match;
+		const value = values.get(name);
+		return (Array.isArray(value) ? value.join(" ") : value === null || value === undefined ? "" : String(value)).replace(/[\r\n]+/g, " ");
+	}).replace(/\s+/g, " ").trim();
+}
+
+function formatValues(post: PostData, savedAt: Date, settings: XClipperSettings): Map<string, unknown> {
+	return new Map<string, unknown>([
+		["author_name", post.authorName], ["author_screen_name", post.authorScreenName], ["post_id", post.id], ["post_url", post.url],
+		["article_title", post.articleTitle || ""], ["post_text", post.text],
+		["date_saved", savedAt.toISOString()], ["saved_display", formatSavedDate(savedAt, settings.dateFormat)],
+	]);
+}
+
+export function renderTitle(post: PostData, savedAt: Date, settings: XClipperSettings): string {
+	const labels = settings.labels || DEFAULT_LABELS;
+	const values = formatValues(post, savedAt, settings);
+	const title = post.articleTitle ? fillFormat(labels.articleTitle, values) : "";
+	return title || fillFormat(labels.title, values) || fillFormat(DEFAULT_LABELS.title, values);
+}
+
+// The post ID is always appended so the same post is recognized when clipped again.
+export function renderFileName(post: PostData, savedAt: Date, settings: XClipperSettings): string {
+	const clean = (value: string, limit = Infinity): string => [...value.replace(/[\u0000-\u001f/\\:*?"<>|#\[\]^]/g, "").replace(/\s+/g, " ").trim()].slice(0, limit).join("").replace(/[. ]+$/, "");
+	const values = formatValues(post, savedAt, settings);
+	values.set("author_name", clean(post.authorName, 60) || "Unknown");
+	values.set("post_text", clean(post.articleTitle || post.text, settings.fileNameTextLength ?? 20) || "post");
+	values.set("title", clean(renderTitle(post, savedAt, settings), 100));
+	values.set("article_title", clean(post.articleTitle || "", 100));
+	const name = clean(fillFormat((settings.labels || DEFAULT_LABELS).fileName, values), 150);
+	return `${name || "post"} (${post.id}).md`;
+}
+
 // Uses Obsidian's bundled moment, which follows the app's display language.
 export function formatSavedDate(date: Date, format = DEFAULT_DATE_FORMAT): string {
 	return moment(date).format(format.trim() || DEFAULT_DATE_FORMAT);
@@ -254,7 +297,7 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 	const tags = normalizeTags([...data.manualTags, ...data.autoTags]);
 	const saved = formatSavedDate(data.savedAt, settings.dateFormat);
 	const values: Values = new Map<string, Value>([
-		["title", post.articleTitle || `Post by ${post.authorName.replace(/[\r\n]+/g, " ")}`], ["post_id", post.id], ["post_url", post.url],
+		["title", renderTitle(post, data.savedAt, settings)], ["article_title", post.articleTitle || ""], ["post_id", post.id], ["post_url", post.url],
 		["author_name", post.authorName], ["author_screen_name", post.authorScreenName], ["author_url", post.authorUrl], ["post_text", post.text],
 		["tags", tags], ["manual_tags", normalizeTags(data.manualTags)], ["auto_tags", normalizeTags(data.autoTags)],
 		["date_saved", data.savedAt.toISOString()], ["saved_display", saved],
@@ -273,11 +316,12 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 	for (const kind of ["image", "video"] as const) {
 		const items = data.media.filter((item) => item.kind === kind);
 		body.set(kind === "image" ? "images" : "videos", items.map((item) => renderMedia(item, settings)).filter(Boolean).join("\n\n"));
-		body.set(`${kind}_links`, items.map(mediaLink).filter(Boolean).join("\n\n"));
+		body.set(`${kind}_links`, items.map((item) => mediaLink(item, settings)).filter(Boolean).join("\n\n"));
 	}
-	body.set("author_line", post.authorName ? `**Author:** ${post.authorUrl ? link(post.authorName.replace(/[\r\n]+/g, " "), post.authorUrl) : escapeMarkdown(post.authorName)}` : "");
-	body.set("original_line", `**Original Tweet:** ${link("View on X", post.url)}`);
-	body.set("saved_line", `**Saved:** ${saved}`);
+	const labels = settings.labels || DEFAULT_LABELS;
+	body.set("author_line", post.authorName ? labeled(labels.author, post.authorUrl ? link(post.authorName.replace(/[\r\n]+/g, " "), post.authorUrl) : escapeMarkdown(post.authorName)) : "");
+	body.set("original_line", labeled(labels.original, link(labels.originalLink, post.url)));
+	body.set("saved_line", labeled(labels.saved, escapeMarkdown(saved)));
 	const rows = Object.entries(frontmatter).map(([key, value]) => `| ${escapeMarkdown(key)} | ${escapeMarkdown((Array.isArray(value) ? value.join(", ") : String(value)).replace(/[\r\n]+/g, " "))} |`);
 	body.set("properties", rows.length ? ["| Property | Value |", "| --- | --- |", ...rows].join("\n") : "");
 	const render = (tokens: Token[]): string => tokens.map((token): string => {

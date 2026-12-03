@@ -60,6 +60,24 @@ Edit the Markdown body and YAML on the left; the right updates automatically aft
 
 Editing automatically creates a custom template. **Save template** applies valid changes and closes the editor after saving succeeds. Invalid drafts or save failures keep the editor open and retain the draft. The footer buttons are ordered Close, Reset draft to default, Save template. **Reset draft to default** changes only the draft, so select Save template to apply the reset. Closing the editor discards unsaved edits. Media settings and tag history are not changed. Saved invalid templates are preserved for correction and fall back to the default when clipping. Unmodified built-in templates from 1.1.0/1.1.1 are updated to bracket notation and the old Properties footer is removed; unrelated custom templates are preserved.
 
+### Title, labels and file name
+
+The template editor's **Title, labels and file name** section changes the text the plugin writes around your data. The preview updates as you type, and the preview shows the resulting file name.
+
+| Field | Default | Used for |
+|---|---|---|
+| Title | `Post by [author_name]` | `[title]` for regular posts |
+| Article title | `[article_title]` | `[title]` for X Articles |
+| File name | `[author_name] - [post_text]` | New note names; ` (post ID)` is always appended so re-clipping finds the note |
+| Post text length in file name | 20 | Characters of `[post_text]` kept in the file name |
+| Author label | Author | Prefix of `[author_line]` |
+| Original post label / link text | Original Tweet / View on X | `[original_line]` |
+| Saved label | Saved | Prefix of `[saved_line]` |
+| Image / Video link label | Image / Video | Media shown as links, e.g. "Image 1" |
+| Download failed note | download failed | Appended to links of media that failed to download |
+
+Title and file name formats accept data variables such as `[author_name]`, `[author_screen_name]`, `[post_id]`, `[saved_display]` and `[post_text]`; unknown brackets stay as typed. Leave a line label empty to drop its `**Label:**` prefix. **Reset draft to default** also resets these fields.
+
 Markdown uses `[variable]` and `[if variable]...[/if]`. There are no nested conditions, else branches, loops, expressions or executable scripts. In Markdown, `\[title]` displays a literal `[title]`. Only listed bracket names are variables: unrelated labels, normal Markdown links and `[[wiki links]]` remain literal. Reference-link labels remain intact. Legacy `{{variable}}` and `{{#if variable}}...{{/if}}` are still supported, including in custom templates. Values are inserted once, so brackets or braces inside post data are not evaluated. Text values are escaped for Markdown, preserving line breaks. Invalid conditions and unknown legacy variables are errors. Optional empty values/lists are false in conditions; zero and false are retained in YAML.
 
 For example, a compact custom body could be:
