@@ -115,7 +115,7 @@ rating: 0
 | media、images、videos | 取得設定・結果を反映した表示。 |
 | image_links、video_links | 明示的な元URLリンク。omit設定でも出力します。 |
 | author_line、original_line、saved_line、posted_line、reply_line | ラベル付きの表示行。 |
-| quote_block、community_note_block、stats_line | 引用（引用ブロック）、コミュニティノート（`[!note]`コールアウト）、反応数（Stats format）。 |
+| quote_block、community_note_block、stats_line | 引用（X風カード：プロフィール画像、名前、@ハンドル）、コミュニティノート（`[!note]`コールアウト）、反応数（Stats format）。 |
 | properties | 最終Frontmatterの静的要約表。 |
 
 YAMLではデータ変数を使い、本文用の表示変数は使用できません。本文に配列を直接置かず、tags_inlineやmedia等を使ってください。テンプレートがダウンロードを発生させることはありません。取得を有効にしたままメディア・パス変数を削除すると未参照の添付が生じるため、保存時に案内を表示します。不要なら取得設定も無効にします。

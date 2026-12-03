@@ -12,7 +12,7 @@ export const DATA_VARIABLES = [
 	"tags", "manual_tags", "auto_tags", "image_urls", "video_urls", "image_paths", "video_paths",
 	"image_count", "video_count", "downloaded_media_count", "date_saved", "saved_display", "post_type",
 	"date_posted", "posted_display", "likes", "reposts", "replies", "quotes", "bookmarks", "views", "lang",
-	"reply_to", "reply_to_url", "quote_url", "quote_author_name", "quote_author_screen_name", "quote_text", "community_note",
+	"reply_to", "reply_to_url", "quote_url", "quote_author_name", "quote_author_screen_name", "quote_author_avatar_url", "quote_text", "community_note",
 	"author_avatar_url", "author_description", "author_followers",
 ] as const;
 export const DISPLAY_VARIABLES = ["tags_inline", "media", "images", "videos", "image_links", "video_links", "author_line", "original_line", "saved_line", "properties",
@@ -40,7 +40,7 @@ export const VARIABLE_GROUPS: ReadonlyArray<{ name: string; variables: ReadonlyA
 	] },
 	{ name: "Replies, quotes and notes", variables: [
 		["reply_to", "Handle of the replied-to author"], ["reply_to_url", "Link to the replied-to post"],
-		["quote_url", "Link to the quoted post"], ["quote_author_name", "Quoted author's name"], ["quote_author_screen_name", "Quoted author's handle"],
+		["quote_url", "Link to the quoted post"], ["quote_author_name", "Quoted author's name"], ["quote_author_screen_name", "Quoted author's handle"], ["quote_author_avatar_url", "Quoted author's profile picture URL"],
 		["quote_text", "Quoted post text"], ["community_note", "Community note text"],
 	] },
 	{ name: "Tags", variables: [
@@ -289,21 +289,45 @@ export function formatPostText(text: string): string {
 }
 
 // Shown remotely from X's image host; never downloaded.
-function remoteAvatar(post: PostData): string {
-	if (!post.authorAvatarUrl) return "";
-	try { return `![${escapeMarkdown(post.authorScreenName || "avatar")}|48](<${destination(mediaUrl(post.authorAvatarUrl))}>)`; }
+function remoteAvatar(url: string | undefined, handle: string | undefined, size = 48): string {
+	if (!url) return "";
+	try { return `![${escapeMarkdown(handle || "avatar")}|${size}](<${destination(mediaUrl(url))}>)`; }
 	catch { return ""; }
+}
+
+type Author = { name?: string; screenName?: string; url?: string };
+
+// Picture and bold name on the first line, @handle (and extras) underneath, as on X.
+function authorLines(author: Author, avatar: string, extra = ""): string[] {
+	const name = (author.name || "").replace(/[\r\n]+/g, " ");
+	if (!name && !author.screenName) return extra ? [`${avatar ? `${avatar} ` : ""}${extra}`] : [];
+	const nameLink = author.url ? `**${link(name || `@${author.screenName}`, author.url)}**` : `**${escapeMarkdown(name || `@${author.screenName}`)}**`;
+	const handle = author.screenName && name ? (author.url ? link(`@${author.screenName}`, author.url) : escapeMarkdown(`@${author.screenName}`)) : "";
+	const second = [handle, extra].filter(Boolean).join(" · ");
+	return [`${avatar ? `${avatar} ` : ""}${nameLink}${second ? "  " : ""}`, ...(second ? [second] : [])];
 }
 
 // An "x-author" callout; the plugin's stylesheet lays it out like X (round
 // picture, name, @handle underneath). Without the stylesheet it is a plain callout.
 function renderAuthorHeader(post: PostData, avatar: string): string {
-	const name = post.authorName.replace(/[\r\n]+/g, " ");
-	if (!name && !post.authorScreenName) return "";
-	const nameLink = post.authorUrl ? `**${link(name || `@${post.authorScreenName}`, post.authorUrl)}**` : `**${escapeMarkdown(name)}**`;
-	const handle = post.authorScreenName ? (post.authorUrl ? link(`@${post.authorScreenName}`, post.authorUrl) : escapeMarkdown(`@${post.authorScreenName}`)) : "";
-	const lines = [`${avatar ? `${avatar} ` : ""}${nameLink}${handle ? "  " : ""}`, ...(handle ? [handle] : [])];
-	return ["> [!x-author]", ...lines.map((line) => `> ${line}`)].join("\n");
+	const lines = authorLines({ name: post.authorName, screenName: post.authorScreenName, url: post.authorUrl }, avatar);
+	return lines.length ? ["> [!x-author]", ...lines.map((line) => `> ${line}`)].join("\n") : "";
+}
+
+// An "x-quote" callout styled like X's quote card: author, then text and media.
+function renderQuote(post: PostData, media: string[], labels: typeof DEFAULT_LABELS): string {
+	const screenName = post.quoteAuthorScreenName;
+	const profile = screenName ? `https://x.com/${screenName}` : undefined;
+	const avatar = remoteAvatar(post.quoteAuthorAvatarUrl, screenName, 40);
+	const label = labels.quoteLink.trim() || DEFAULT_LABELS.quoteLink;
+	const viewPost = post.quoteUrl ? link(label, post.quoteUrl) : "";
+	const header = authorLines({ name: post.quoteAuthorName, screenName, url: profile }, avatar, viewPost);
+	const content = [
+		...(post.quoteArticleTitle ? [`**${escapeMarkdown(post.quoteArticleTitle)}**`] : []),
+		...(post.quoteText ? formatPostText(post.quoteText).split(/\r?\n/) : []),
+	];
+	const lines = [...header, ...(header.length && content.length ? [""] : []), ...content, ...media.flatMap((item) => ["", ...item.split("\n")])];
+	return ["> [!x-quote]", ...lines.map((line) => (line.trim() ? `> ${line}` : ">"))].join("\n");
 }
 
 function renderPoll(poll: NonNullable<PostData["poll"]>, labels: typeof DEFAULT_LABELS): string {
@@ -382,7 +406,7 @@ function metadataValues(post: PostData, settings: XClipperSettings): Array<[stri
 		["bookmarks", optional(post.bookmarks)], ["views", optional(post.views)], ["lang", optional(post.lang)],
 		["reply_to", optional(post.replyTo)], ["reply_to_url", optional(post.replyToUrl)],
 		["quote_url", optional(post.quoteUrl)], ["quote_author_name", optional(post.quoteAuthorName)],
-		["quote_author_screen_name", optional(post.quoteAuthorScreenName)], ["quote_text", optional(post.quoteText)],
+		["quote_author_screen_name", optional(post.quoteAuthorScreenName)], ["quote_author_avatar_url", optional(post.quoteAuthorAvatarUrl)], ["quote_text", optional(post.quoteText)],
 		["community_note", optional(post.communityNote)], ["author_avatar_url", optional(post.authorAvatarUrl)],
 		["author_description", optional(post.authorDescription)], ["author_followers", optional(post.authorFollowers)],
 	];
@@ -493,18 +517,13 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 	body.set("posted_line", post.postedAt ? labeled(labels.posted, escapeMarkdown(formatSavedDate(post.postedAt, settings.dateFormat))) : "");
 	const replyName = post.replyTo ? `@${post.replyTo}` : "";
 	body.set("reply_line", post.replyTo || post.replyToUrl ? labeled(labels.replyingTo, post.replyToUrl ? link(replyName || "post", post.replyToUrl) : escapeMarkdown(replyName)) : "");
-	if (post.quoteUrl || post.quoteText) {
-		const who = post.quoteAuthorName ? `${post.quoteAuthorName.replace(/[\r\n]+/g, " ")}${post.quoteAuthorScreenName ? ` (@${post.quoteAuthorScreenName})` : ""}` : post.quoteAuthorScreenName ? `@${post.quoteAuthorScreenName}` : "post";
-		const heading = labeled(labels.quoting, post.quoteUrl ? link(who, post.quoteUrl) : escapeMarkdown(who));
-		const quotedMedia = data.media.filter((item) => item.quoted).map((item) => renderMedia(item, settings)).filter(Boolean);
-		const lines = [heading, ...(post.quoteArticleTitle ? [`**${escapeMarkdown(post.quoteArticleTitle)}**`] : []), ...(post.quoteText ? formatPostText(post.quoteText).split(/\r?\n/) : []), ...quotedMedia.flatMap((media) => ["", ...media.split("\n")])];
-		body.set("quote_block", lines.map((line) => `> ${line}`.trimEnd()).join("\n"));
-	} else body.set("quote_block", "");
+	const quotedMedia = data.media.filter((item) => item.quoted).map((item) => renderMedia(item, settings)).filter(Boolean);
+	body.set("quote_block", post.quoteUrl || post.quoteText ? renderQuote(post, quotedMedia, labels) : "");
 	body.set("community_note_block", post.communityNote
 		? [`> [!note] ${escapeMarkdown(labels.communityNote.trim() || DEFAULT_LABELS.communityNote)}`, ...escapeMarkdown(post.communityNote).split(/\r?\n/).map((line) => `> ${line}`.trimEnd())].join("\n") : "");
 	body.set("stats_line", escapeMarkdown(renderStats(labels.stats, values)));
 	body.set("poll_block", post.poll ? renderPoll(post.poll, labels) : "");
-	const avatar = remoteAvatar(post);
+	const avatar = remoteAvatar(post.authorAvatarUrl, post.authorScreenName);
 	body.set("author_avatar", avatar);
 	body.set("author_header", renderAuthorHeader(post, avatar));
 	const rows = Object.entries(frontmatter).map(([key, value]) => `| ${escapeMarkdown(key)} | ${escapeMarkdown((Array.isArray(value) ? value.join(", ") : String(value)).replace(/[\r\n]+/g, " "))} |`);
@@ -536,7 +555,7 @@ export function previewData(settings: XClipperSettings, variant = "media"): Note
 	return {
 		post: { id: "123456789", url: "https://x.com/example/status/123456789", authorName: variant === "quotes" ? 'Example "Artist"' : "Example Author", authorScreenName: "example", authorUrl: "https://x.com/example", text: "Example post content.\nA second line with #tools.", media,
 			authorAvatarUrl: "https://pbs.twimg.com/profile_images/1/example_400x400.jpg", postedAt: new Date("2025-12-31T09:30:00.000Z"), likes: 1234, reposts: 56, replies: 7, views: 89012, lang: "en",
-			...(variant === "media" ? { quoteUrl: "https://x.com/someone/status/987654321", quoteAuthorName: "Someone", quoteAuthorScreenName: "someone", quoteText: "The quoted post." } : {}) },
+			...(variant === "media" ? { quoteUrl: "https://x.com/someone/status/987654321", quoteAuthorName: "Someone", quoteAuthorScreenName: "someone", quoteAuthorAvatarUrl: "https://pbs.twimg.com/profile_images/2/someone_400x400.jpg", quoteText: "The quoted post." } : {}) },
 		media: media.map((item) => (item.kind === "image" ? settings.downloadImages : settings.downloadVideos)
 			? { ...item, status: "downloaded", localPath: `X_Posts/attachments/example.${item.kind === "image" ? "jpg" : "mp4"}` }
 			: { ...item, status: "skipped" }),

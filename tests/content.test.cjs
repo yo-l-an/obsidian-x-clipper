@@ -35,7 +35,7 @@ test('quoted post media and polls are kept, outside the main media list', () => 
 	const quotedMedia = [{ ...p2.media[0], status: 'downloaded', localPath: 'X_Posts/attachments/q.mp4' }];
 	const settings = h.normalizeSettings({ templateMode: 'custom', frontmatterTemplate: '', noteTemplate: '[media]|[video_count]\n[quote_block]\n[poll_block]' });
 	const output = h.renderNote(note({ ...p2, poll: p.poll }, { media: quotedMedia }), settings);
-	assert(output.startsWith('|0\n> **Quoting:** [@carol](<https://x.com/carol/status/40>)\n>\n> ![[X_Posts/attachments/q.mp4]]\n'), output);
+	assert(output.startsWith('|0\n> [!x-quote]\n> **[@carol](<https://x.com/carol>)**  \n> [View post](<https://x.com/carol/status/40>)\n>\n> ![[X_Posts/attachments/q.mp4]]\n'), output);
 	assert(output.includes('**Poll** · 40 votes\n- Yes — 75%\n- No \\[x\\] — 25%'));
 });
 
@@ -61,4 +61,12 @@ test('videos use the highest-bitrate MP4 variant', () => {
 	] }] } } }, 'fx', ref);
 	assert.equal(p.media[0].sourceUrl, 'https://video.twimg.com/best.mp4');
 	assert.equal(h.bestVideoUrl('https://video.twimg.com/a.mp4', undefined), 'https://video.twimg.com/a.mp4');
+});
+
+test('quote card falls back to a link when the quoted author is unknown, and uses the link label', () => {
+	const h = harness();
+	const settings = h.normalizeSettings({ templateMode: 'custom', frontmatterTemplate: '', noteTemplate: '[quote_block]', labels: { quoteLink: 'Open quote' } });
+	const bare = h.renderNote(note({ ...h.normalizePostResponse({ tweet: { id: '42', text: 'x' } }, 'fx', ref), quoteUrl: 'https://x.com/i/status/40' }), settings);
+	assert.equal(bare.trim(), '> [!x-quote]\n> [Open quote](<https://x.com/i/status/40>)');
+	assert.equal(h.normalizeSettings({ labels: { quoting: 'Old' } }).labels.quoteLink, 'View post');
 });

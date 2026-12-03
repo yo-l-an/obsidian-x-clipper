@@ -127,6 +127,6 @@ test('a quoted X Article shows its headline, preview and cover', () => {
 	assert.deepEqual(plain(p.media.map(m => [m.sourceUrl.split('/').pop(), !!m.quoted])), [['cover.jpg', true]]);
 	const media = p.media.map(m => ({ ...m, status: 'skipped' }));
 	const output = h.renderNote({ post: p, media, manualTags: [], autoTags: [], savedAt: new Date() }, h.normalizeSettings({ downloadImages: false }));
-	assert(output.includes(`> **Quoting:** [Carol (@carol)](<https://x.com/carol/status/40>)\n> **${longHeadline}**\n> A short preview\n>\n> [Image 1](<https://pbs.twimg.com/media/cover.jpg>)`), output);
+	assert(output.includes(`> [!x-quote]\n> **[Carol](<https://x.com/carol>)**  \n> [@carol](<https://x.com/carol>) · [View post](<https://x.com/carol/status/40>)\n>\n> **${longHeadline}**\n> A short preview\n>\n> [Image 1](<https://pbs.twimg.com/media/cover.jpg>)`), output);
 	assert.equal(h.frontmatter(output).type, 'post');
 });

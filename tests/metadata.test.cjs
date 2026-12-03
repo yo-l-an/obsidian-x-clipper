@@ -7,7 +7,7 @@ const fxTweet = {
 	id: '42', text: 'Replying with a quote', created_at: 'Wed Dec 31 09:30:00 +0000 2025', created_timestamp: 1767173400,
 	likes: 1234, retweets: 5, replies: 6, quotes: 1, bookmarks: 2, views: 98765, lang: 'en',
 	replying_to: 'bob', replying_to_status: '41',
-	quote: { id: '40', url: 'https://x.com/carol/status/40', text: 'Original *idea*\nsecond line', author: { name: 'Carol', screen_name: 'carol' } },
+	quote: { id: '40', url: 'https://x.com/carol/status/40', text: 'Original *idea*\nsecond line', author: { name: 'Carol', screen_name: 'carol', avatar_url: 'https://pbs.twimg.com/profile_images/c_normal.jpg' } },
 	community_note: { text: 'Needs context.' },
 	author: { name: 'Alice', screen_name: 'alice', avatar_url: 'https://pbs.twimg.com/profile_images/a.jpg', description: 'Bio', followers: 10 },
 };
@@ -19,7 +19,7 @@ test('FxTwitter metadata is extracted, validated and optional', () => {
 	assert.deepEqual(plain({ ...p, postedAt: undefined, media: undefined }), {
 		id: '42', url: 'https://x.com/alice/status/42', authorName: 'Alice', authorScreenName: 'alice', authorUrl: 'https://x.com/alice', text: 'Replying with a quote',
 		likes: 1234, reposts: 5, replies: 6, quotes: 1, bookmarks: 2, views: 98765, lang: 'en', replyTo: 'bob', replyToUrl: 'https://x.com/bob/status/41',
-		quoteUrl: 'https://x.com/carol/status/40', quoteAuthorName: 'Carol', quoteAuthorScreenName: 'carol', quoteText: 'Original *idea*\nsecond line',
+		quoteUrl: 'https://x.com/carol/status/40', quoteAuthorName: 'Carol', quoteAuthorScreenName: 'carol', quoteAuthorAvatarUrl: 'https://pbs.twimg.com/profile_images/c_400x400.jpg', quoteText: 'Original *idea*\nsecond line',
 		communityNote: 'Needs context.', authorAvatarUrl: 'https://pbs.twimg.com/profile_images/a.jpg', authorDescription: 'Bio', authorFollowers: 10,
 	});
 	const bare = h.normalizePostResponse({ tweet: { id: '42', text: 'x', likes: -1, views: null, replying_to: 'bad name', author: { avatar_url: 'javascript:x' } } }, 'fx', ref);
@@ -40,7 +40,7 @@ test('default template shows reply, quote, note and posted time; YAML gets typed
 	assert.equal(fm.date_posted, h.propertyDate(new Date('2025-12-31T09:30:00Z'))); assert.match(fm.date_posted, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/);
 	assert.deepEqual(Object.keys(fm), ['tags', 'type', 'author', 'author_handle', 'author_url', 'post_url', 'date_posted', 'date_saved', 'reply_to', 'quoted_post', 'image_count', 'video_count']);
 	assert.deepEqual([fm.author_handle, fm.reply_to, fm.quoted_post, fm.image_count, fm.video_count], ['alice', 'https://x.com/bob/status/41', 'https://x.com/carol/status/40', 0, 0]);
-	const order = ['> [!x-author]\n> ![alice|48](<https://pbs.twimg.com/profile_images/a.jpg>) **[Alice](<https://x.com/alice>)**  \n> [@alice](<https://x.com/alice>)', '**Replying to:** [@bob](<https://x.com/bob/status/41>)', 'Replying with a quote', '> **Quoting:** [Carol (@carol)](<https://x.com/carol/status/40>)\n> Original \\*idea\\*\n> second line', '> [!note] Community note\n> Needs context.'];
+	const order = ['> [!x-author]\n> ![alice|48](<https://pbs.twimg.com/profile_images/a.jpg>) **[Alice](<https://x.com/alice>)**  \n> [@alice](<https://x.com/alice>)', '**Replying to:** [@bob](<https://x.com/bob/status/41>)', 'Replying with a quote', '> [!x-quote]\n> ![carol|40](<https://pbs.twimg.com/profile_images/c_400x400.jpg>) **[Carol](<https://x.com/carol>)**  \n> [@carol](<https://x.com/carol>) · [View post](<https://x.com/carol/status/40>)\n>\n> Original \\*idea\\*\n> second line', '> [!note] Community note\n> Needs context.'];
 	let index = -1; for (const part of order) { const next = output.indexOf(part); assert(next > index, part); index = next; }
 	for (const absent of ['# ', '**Author:**', '**Posted:**', '**Saved:**', 'Original Tweet']) assert(!output.slice(output.indexOf('\n---\n')).includes(absent), absent);
 	const custom = h.normalizeSettings({ templateMode: 'custom', noteTemplate: '[stats_line]|[lang]|[if views]v[/if]', frontmatterTemplate: 'likes: "[likes]"\nviews: "[views]"\nfollowers: "[author_followers]"' });
@@ -51,7 +51,7 @@ test('default template shows reply, quote, note and posted time; YAML gets typed
 	assert.equal(h.renderNote(note(post()), bodyOnly), '||\n');
 	assert.equal(h.renderNote(note(post({ likes: 3 })), { ...bodyOnly, labels: { ...custom.labels, stats: '♥ [likes] · [views] views' } }), '♥ 3||\n');
 	const plainPost = h.renderNote(note(post()), settings);
-	for (const absent of ['Replying to', 'Quoting', '[!note]', 'date_posted', 'likes', 'lang']) assert(!plainPost.includes(absent), absent);
+	for (const absent of ['Replying to', 'x-quote', '[!note]', 'date_posted', 'likes', 'lang']) assert(!plainPost.includes(absent), absent);
 });
 
 test('title and file name formats can use the posted date; old default templates migrate', () => {

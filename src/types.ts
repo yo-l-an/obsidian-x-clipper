@@ -38,6 +38,7 @@ export interface PostData {
 	quoteUrl?: string;
 	quoteAuthorName?: string;
 	quoteAuthorScreenName?: string;
+	quoteAuthorAvatarUrl?: string;
 	quoteText?: string;
 	/** Headline when the quoted post is an X Article. */
 	quoteArticleTitle?: string;

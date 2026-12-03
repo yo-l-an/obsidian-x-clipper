@@ -21,7 +21,7 @@ const LABEL_FIELDS: ReadonlyArray<[keyof NoteLabels, string, string]> = [
 	["downloadFailed", "Download failed note", "Added in parentheses to links of media that could not be downloaded. Leave empty to omit."],
 	["posted", "Posted label", "Prefix of [posted_line], the time the post was published."],
 	["replyingTo", "Replying to label", "Prefix of [reply_line], shown when the post is a reply."],
-	["quoting", "Quoting label", "First line of [quote_block], shown when the post quotes another post."],
+	["quoteLink", "Quoted post link", "Link to the quoted post, after the quoted author's @handle in [quote_block]."],
 	["communityNote", "Community note title", "Callout title of [community_note_block]."],
 	["poll", "Poll title", "First line of [poll_block]."],
 	["pollVotes", "Poll votes word", "Shown after the vote count in [poll_block], e.g. \"1,234 votes\"."],

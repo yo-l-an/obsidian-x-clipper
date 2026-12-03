@@ -30,6 +30,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - Editable line labels ("Post by…", "Author", "Saved", …) with live preview. (`2b86b81`)
 - An **Available variables** list in the editor documents every variable; selecting one inserts it. (`9c0be27`)
 - X-style author header (`[author_header]`) with a remote profile picture. (`b29e3be`)
+- Quoted posts are shown as an X-style card with the quoted author's picture, name and @handle (`[quote_block]`).
 - Fixed the template editor panes overlapping on phones. (`dc82c5e`)
 
 **Other**
@@ -136,7 +137,8 @@ The template editor's **Labels** section changes the text the plugin writes arou
 | Saved label | Saved | Prefix of `[saved_line]` |
 | Image / Video link label | Image / Video | Media shown as links, e.g. "Image 1" |
 | Download failed note | download failed | Appended to links of media that failed to download |
-| Posted / Replying to / Quoting label | Posted / Replying to / Quoting | `[posted_line]`, `[reply_line]`, `[quote_block]` |
+| Posted / Replying to label | Posted / Replying to | `[posted_line]`, `[reply_line]` |
+| Quoted post link | View post | Link after the quoted author's @handle in `[quote_block]` |
 | Community note title | Community note | Callout title of `[community_note_block]` |
 | Stats format | `[likes] likes · [reposts] reposts · [replies] replies · [views] views` | `[stats_line]`; a ` · ` segment is dropped when its number is unavailable |
 
@@ -190,7 +192,7 @@ Use plain property names and flat scalar values/lists. Quote literal dates. Nest
 | likes, reposts, replies, quotes, bookmarks, views | Engagement counts at clipping time, as numbers. Some are only available from FxTwitter. |
 | lang | Language code reported by X, e.g. en. |
 | reply_to, reply_to_url | Handle and URL of the post being replied to. |
-| quote_url, quote_author_name, quote_author_screen_name, quote_text | The quoted post, if any. |
+| quote_url, quote_author_name, quote_author_screen_name, quote_author_avatar_url, quote_text | The quoted post, if any (the picture URL needs FxTwitter). |
 | community_note | Community note text, if any. |
 | author_avatar_url, author_description, author_followers | Author profile picture URL (400px), bio and follower count. |
 | tags_inline | Markdown tags with #. |
@@ -198,7 +200,7 @@ Use plain property names and flat scalar values/lists. Quote literal dates. Nest
 | image_links, video_links | Explicit safe URL links, even when skip mode is omit. |
 | author_line, original_line, saved_line, posted_line, reply_line | Complete Markdown lines using the configured labels. |
 | author_header, author_avatar | Profile picture, name and @handle laid out like on X (an `x-author` callout styled by the plugin), or just the picture. The picture is shown from X, not downloaded. |
-| quote_block, community_note_block | Quoted post as a blockquote, including its images and videos; community note as a `[!note]` callout. |
+| quote_block, community_note_block | Quoted post as an X-style card (`[!x-quote]` callout: profile picture, name, @handle, then its text, images and videos); community note as a `[!note]` callout. |
 | poll_block | Poll options with their final or current percentages. |
 | stats_line | Engagement counts using the Stats format. |
 | properties | Static table of final frontmatter values. |
