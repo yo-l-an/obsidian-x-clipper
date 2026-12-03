@@ -73,12 +73,9 @@ export default class XClipperPlugin extends Plugin {
 	}
 
 	async loadSettings(): Promise<void> {
-		const saved: unknown = await this.loadData();
-		this.settings = normalizeSettings(saved);
-		if (JSON.stringify(saved) !== JSON.stringify(this.settings)) {
-			try { await this.saveSettings(); }
-			catch { new Notice("Settings are available, but their migration could not be saved."); }
-		}
+		// Missing or invalid values use defaults in memory; the file is written only
+		// when a setting is changed.
+		this.settings = normalizeSettings(await this.loadData());
 	}
 
 	async saveSettings(): Promise<void> {
@@ -143,22 +140,19 @@ export default class XClipperPlugin extends Plugin {
 		if (failures) new Notice("Some newly created attachments or empty folders could not be cleaned up.");
 	}
 
-	private async findExisting(post: PostData, folder: string): Promise<TFile | undefined> {
-		const legacyClean = (value: string): string => value.replace(/[\r\n]+/g, " ").replace(/\p{Extended_Pictographic}[\uFE00-\uFE0F\u20E3]?(?:\u200D\p{Extended_Pictographic}[\uFE00-\uFE0F\u20E3]?)*/gu, "");
-		const legacySafe = (value: string): string => value.replace(/[^a-zA-Z0-9\u3000-\u303F\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF ]/g, "").replace(/\s+/g, " ").trim();
-		const legacyName = `${legacySafe(legacyClean(post.authorName)) || "unknown"} - ${legacySafe(legacyClean(post.text).substring(0, 30)).substring(0, 20) || "post"}....md`;
-		const idSuffix = new RegExp(`\\(${post.id}\\)(?: \\d+)?\\.md$`);
+	private async findExisting(id: string, folder: string): Promise<TFile | undefined> {
+		const idSuffix = new RegExp(`\\(${id}\\)(?: \\d+)?\\.md$`);
 		for (const file of this.app.vault.getMarkdownFiles()) {
 			if (file.parent?.path !== (folder || "/")) continue;
 			const metadata: unknown = this.app.metadataCache.getFileCache(file)?.frontmatter;
 			let url = record(metadata).post_url;
-			if (typeof url !== "string" && (idSuffix.test(file.name) || file.name === legacyName)) {
+			if (typeof url !== "string" && idSuffix.test(file.name)) {
 				const content = await this.app.vault.cachedRead(file);
 				const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
-				if (match) { try { url = record(parseYaml(match[1]) as unknown).post_url; } catch { /* Preserve malformed legacy notes. */ } }
+				if (match) { try { url = record(parseYaml(match[1]) as unknown).post_url; } catch { /* Malformed frontmatter: rely on the file name. */ } }
 			}
 			if (typeof url === "string") {
-				if (parsePostUrl(url)?.statusId === post.id) return file;
+				if (parsePostUrl(url)?.statusId === id) return file;
 			} else if (idSuffix.test(file.name)) return file;
 		}
 		return undefined;
@@ -222,8 +216,8 @@ export default class XClipperPlugin extends Plugin {
 	private async findQuotedPost(post: PostData, settings: XClipperSettings): Promise<{ existing?: TFile; post?: PostData } | undefined> {
 		const reference = post.quoteUrl ? parsePostUrl(post.quoteUrl) : undefined;
 		if (!settings.saveQuotedPosts || !reference || reference.statusId === post.id) return undefined;
-		const clipped = await this.findById(reference.statusId, settings.postsFolder);
-		const quoted = await this.findById(reference.statusId, quotedFolder(settings.postsFolder));
+		const clipped = await this.findExisting(reference.statusId, settings.postsFolder);
+		const quoted = await this.findExisting(reference.statusId, quotedFolder(settings.postsFolder));
 		if (clipped && quoted) {
 			new Notice("The quoted post is already clipped; its quoted copy is replaced by the clipped note.");
 			await this.upgradeQuotedNote(quoted, clipped, settings);
@@ -235,10 +229,6 @@ export default class XClipperPlugin extends Plugin {
 			new Notice(`Could not fetch the quoted post; it is kept inside the note. ${errorMessage(error)}`);
 			return undefined;
 		}
-	}
-
-	private findById(id: string, folder: string): Promise<TFile | undefined> {
-		return this.findExisting({ id, url: "", authorName: "", authorScreenName: "", authorUrl: "", text: "", media: [] }, folder);
 	}
 
 	// Points every link to `from` at `to` (embeds, links and link properties alike).
@@ -326,8 +316,8 @@ export default class XClipperPlugin extends Plugin {
 			}
 			new Notice("Fetching post data...");
 			let post = await fetchPostData(reference, (apiUrl) => requestUrl({ url: apiUrl, method: "GET", throw: false }));
-			const existing = await this.findExisting(post, settings.postsFolder);
-			const quotedCopy = await this.findExisting(post, quotedFolder(settings.postsFolder));
+			const existing = await this.findExisting(post.id, settings.postsFolder);
+			const quotedCopy = await this.findExisting(post.id, quotedFolder(settings.postsFolder));
 			if (quotedCopy) new Notice("This post was saved as a quoted post; it will be upgraded to a full clip.");
 			if (existing) {
 				if (quotedCopy) await this.upgradeQuotedNote(quotedCopy, existing, settings);

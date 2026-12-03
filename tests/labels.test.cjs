@@ -2,14 +2,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { harness, plain, post, note } = require('./helpers.cjs');
 
-test('labels have defaults, are normalized safely, and old file name settings migrate', () => {
+test('labels have defaults, are normalized safely, and saved formats are kept as they are', () => {
 	const h = harness(), settings = h.normalizeSettings();
-	assert.deepEqual(plain(settings.labels), plain(h.DEFAULT_LABELS)); assert.equal(settings.labels.fileName, '[post_text:64]'); assert.equal(h.normalizeSettings({ labels: { fileName: '[post_text:48]' } }).labels.fileName, '[post_text:64]');
+	assert.deepEqual(plain(settings.labels), plain(h.DEFAULT_LABELS)); assert.equal(settings.labels.fileName, '[post_text:64]'); assert.equal(h.normalizeSettings({ labels: { fileName: '[post_text:48]' } }).labels.fileName, '[post_text:48]');
 	const custom = h.normalizeSettings({ labels: { title: '  ', author: '', saved: 'Clipped\non', image: 5 } });
 	assert.equal(custom.labels.title, 'Post by [author_name]'); assert.equal(custom.labels.author, ''); assert.equal(custom.labels.saved, 'Clipped on'); assert.equal(custom.labels.image, 'Image');
-	const old = h.normalizeSettings({ labels: { fileName: '[author_name] - [post_text]' }, fileNameTextLength: 20, keep: 1 });
-	assert.equal(old.labels.fileName, '[post_text:64]'); assert(!('fileNameTextLength' in old)); assert.equal(old.keep, 1);
-	assert.equal(h.normalizeSettings({ labels: { fileName: '[author_screen_name] [post_text]' }, fileNameTextLength: 30 }).labels.fileName, '[author_screen_name] [post_text:30]');
+	const old = h.normalizeSettings({ labels: { fileName: '[author_name] - [post_text]' }, keep: 1 });
+	assert.equal(old.labels.fileName, '[author_name] - [post_text]'); assert.equal(old.keep, 1);
 });
 
 test('custom title, line labels and media labels are used in notes', () => {

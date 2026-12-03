@@ -19,30 +19,6 @@ export const DEFAULT_NOTE_TEMPLATE = `[author_header][if reply_line]
 
 [community_note_block][/if]`;
 
-// Default body of 1.1.x–1.2.x, kept to recognize templates saved from older defaults.
-const V1_DEFAULT_NOTE_TEMPLATE = `# [title][if tags_inline]
-
-[tags_inline][/if][if media]
-
-[media][/if][if post_text]
-
-[post_text][/if][if author_line]
-
-[author_line][/if]
-
-[original_line]
-
-[saved_line]`;
-const LEGACY_DEFAULT_NOTE_TEMPLATE = V1_DEFAULT_NOTE_TEMPLATE
-	.replace(/\[if (\w+)\]/g, "{{#if $1}}")
-	.replace(/\[\/if\]/g, "{{/if}}")
-	.replace(/\[(\w+)\]/g, "{{$1}}");
-const PREVIOUS_DEFAULT_NOTE_TEMPLATE = LEGACY_DEFAULT_NOTE_TEMPLATE + `{{#if properties}}
-
-## Properties
-
-{{properties}}{{/if}}`;
-
 export const DEFAULT_FRONTMATTER_TEMPLATE = `tags: "[tags]"
 type: "[post_type]"
 author: "[author_name]"
@@ -55,13 +31,6 @@ date_saved: "[date_saved]"
 reply_to: "[reply_to_url]"
 image_count: "[image_count]"
 video_count: "[video_count]"`;
-const V1_DEFAULT_FRONTMATTER_TEMPLATE = `author: "[author_name]"
-author_url: "[author_url]"
-post_url: "[post_url]"
-date_saved: "[date_saved]"
-tags: "[tags]"`;
-const LEGACY_DEFAULT_FRONTMATTER_TEMPLATE = V1_DEFAULT_FRONTMATTER_TEMPLATE.replace(/\[(\w+)\]/g, "{{$1}}");
-
 // Text that the plugin writes around template variables. Formats accept [variable]
 // placeholders; empty line labels drop the "**Label:**" prefix.
 export interface NoteLabels {
@@ -94,18 +63,12 @@ export const DEFAULT_LABELS: NoteLabels = {
 };
 // Labels that must never be empty, because they name the note or a link.
 const REQUIRED_LABELS: ReadonlyArray<keyof NoteLabels> = ["title", "articleTitle", "fileName", "articleFileName", "originalLink", "image", "video", "communityNote"];
-// Before [name:N] existed, file names used a separate length setting (default 20).
-const PREVIOUS_DEFAULT_FILE_NAMES = ["[author_name] - [post_text]", "[post_text:48]"];
-export function normalizeLabels(value: unknown, legacyTextLength?: unknown): NoteLabels {
+export function normalizeLabels(value: unknown): NoteLabels {
 	const raw = record(value);
 	const labels = { ...DEFAULT_LABELS };
 	for (const key of Object.keys(DEFAULT_LABELS) as Array<keyof NoteLabels>) {
 		const item = raw[key];
 		if (typeof item === "string" && (item.trim() || !REQUIRED_LABELS.includes(key))) labels[key] = item.replace(/[\r\n]+/g, " ");
-	}
-	if (PREVIOUS_DEFAULT_FILE_NAMES.includes(labels.fileName)) labels.fileName = DEFAULT_LABELS.fileName;
-	else if (typeof legacyTextLength === "number" && Number.isSafeInteger(legacyTextLength) && legacyTextLength > 0) {
-		labels.fileName = labels.fileName.replace(/\[post_text\]/g, `[post_text:${Math.min(legacyTextLength, 200)}]`);
 	}
 	return labels;
 }
@@ -133,7 +96,7 @@ export interface XClipperSettings {
 }
 export const DEFAULT_DATE_FORMAT = "YYYY-MM-DD HH:mm";
 export const DEFAULT_SETTINGS: XClipperSettings = {
-	settingsVersion: 2, postsFolder: "X_Posts", copyPathToClipboard: true, openAfterSave: false,
+	settingsVersion: 1, postsFolder: "X_Posts", copyPathToClipboard: true, openAfterSave: false,
 	recentTagHistory: [], lastManualTags: [], downloadImages: true, downloadVideos: true,
 	skippedMediaMode: "links", templateMode: "default", noteTemplate: DEFAULT_NOTE_TEMPLATE,
 	frontmatterTemplate: DEFAULT_FRONTMATTER_TEMPLATE, dateFormat: DEFAULT_DATE_FORMAT,
@@ -182,30 +145,26 @@ export function extractTags(text: string): string[] {
 export function normalizeSettings(value: unknown): XClipperSettings {
 	const raw = record(value);
 	const history = Array.isArray(raw.recentTagHistory) ? raw.recentTagHistory.map((item) => {
-		if (Array.isArray(item)) { const tags = strings(item); return { manual: [...tags], auto: [], all: [...tags] }; }
 		const entry = record(item);
 		return { manual: strings(entry.manual), auto: strings(entry.auto), all: strings(entry.all) };
 	}) : [];
 	let folder = DEFAULT_SETTINGS.postsFolder;
 	try { if (typeof raw.postsFolder === "string") folder = normalizeFolder(raw.postsFolder); } catch { /* Keep the safe default. */ }
 	const bool = (key: string, fallback: boolean): boolean => typeof raw[key] === "boolean" ? raw[key] as boolean : fallback;
-	const last = history[history.length - 1];
 	return {
-		// fileNameTextLength was replaced by [post_text:N] in the file name format.
-		...Object.fromEntries(Object.entries(raw).filter(([key]) => key !== "fileNameTextLength")), settingsVersion: 2, postsFolder: folder,
+		...raw, settingsVersion: 1, postsFolder: folder,
 		copyPathToClipboard: bool("copyPathToClipboard", true), openAfterSave: bool("openAfterSave", false), recentTagHistory: history,
-		lastManualTags: normalizeTags(Array.isArray(raw.lastManualTags) ? strings(raw.lastManualTags) : last?.manual || []).filter(isValidTag),
+		lastManualTags: normalizeTags(strings(raw.lastManualTags)).filter(isValidTag),
 		downloadImages: bool("downloadImages", true), downloadVideos: bool("downloadVideos", true),
 		skippedMediaMode: ["omit", "links", "remote"].includes(String(raw.skippedMediaMode)) ? raw.skippedMediaMode as SkippedMediaMode : "links",
 		templateMode: raw.templateMode === "custom" ? "custom" : "default",
-		noteTemplate: typeof raw.noteTemplate === "string" && ![LEGACY_DEFAULT_NOTE_TEMPLATE, PREVIOUS_DEFAULT_NOTE_TEMPLATE].includes(raw.noteTemplate) ? raw.noteTemplate : DEFAULT_NOTE_TEMPLATE,
-		frontmatterTemplate: typeof raw.frontmatterTemplate === "string" && raw.frontmatterTemplate !== LEGACY_DEFAULT_FRONTMATTER_TEMPLATE ? raw.frontmatterTemplate : DEFAULT_FRONTMATTER_TEMPLATE,
+		noteTemplate: typeof raw.noteTemplate === "string" ? raw.noteTemplate : DEFAULT_NOTE_TEMPLATE,
+		frontmatterTemplate: typeof raw.frontmatterTemplate === "string" ? raw.frontmatterTemplate : DEFAULT_FRONTMATTER_TEMPLATE,
 		dateFormat: typeof raw.dateFormat === "string" && raw.dateFormat.trim() ? raw.dateFormat : DEFAULT_DATE_FORMAT,
-		labels: normalizeLabels(raw.labels, raw.fileNameTextLength),
+		labels: normalizeLabels(raw.labels),
 		expandShortLinks: raw.expandShortLinks === "always" || raw.expandShortLinks === "never" ? raw.expandShortLinks : "ask",
 		saveQuotedPosts: bool("saveQuotedPosts", true),
-		// Off by default since settings version 2; earlier saves stored the old default.
-		tagsFromHashtags: raw.settingsVersion === 2 && bool("tagsFromHashtags", false),
+		tagsFromHashtags: bool("tagsFromHashtags", false),
 	};
 }
 

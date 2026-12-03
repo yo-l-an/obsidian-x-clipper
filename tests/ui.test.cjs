@@ -118,10 +118,10 @@ test('preview strips active embeds and HTML, and stale renders cannot replace ne
 	assert(h.renderCalls[0].owner.unloaded); editor.unload(); assert(h.renderCalls.at(-1).owner.unloaded);
 });
 
-test('the previous default loses its footer while unrelated custom templates remain intact', () => {
+test('saved custom templates are never replaced', () => {
 	const h = harness();
 	const old = '# {{title}}{{#if tags_inline}}\n\n{{tags_inline}}{{/if}}{{#if media}}\n\n{{media}}{{/if}}{{#if post_text}}\n\n{{post_text}}{{/if}}{{#if author_line}}\n\n{{author_line}}{{/if}}\n\n{{original_line}}\n\n{{saved_line}}{{#if properties}}\n\n## Properties\n\n{{properties}}{{/if}}';
-	assert.equal(h.normalizeSettings({ noteTemplate: old }).noteTemplate, h.DEFAULT_NOTE_TEMPLATE);
+	assert.equal(h.normalizeSettings({ noteTemplate: old }).noteTemplate, old);
 	assert.equal(h.normalizeSettings({ templateMode: 'custom', noteTemplate: 'My {{properties}} section' }).noteTemplate, 'My {{properties}} section');
 });
 

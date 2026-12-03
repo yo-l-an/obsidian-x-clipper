@@ -54,12 +54,12 @@ test('default template shows reply, quote, note and posted time; YAML gets typed
 	for (const absent of ['Replying to', 'x-quote', '[!note]', 'date_posted', 'likes', 'lang']) assert(!plainPost.includes(absent), absent);
 });
 
-test('title and file name formats can use the posted date; old default templates migrate', () => {
+test('title and file name formats can use the posted date; saved templates are kept as they are', () => {
 	const h = harness(), p = post({ postedAt: new Date('2025-12-31T09:30:00Z') });
 	const settings = h.normalizeSettings({ dateFormat: 'YYYY', templateMode: 'custom', noteTemplate: '# [title]', labels: { title: '[author_name] on [posted_display]', fileName: '[posted_display] [author_screen_name]' } });
 	assert(h.renderNote(note(p), settings).includes('# Alice on 2025')); assert.equal(h.renderFileName(p, new Date(), settings), '2025 alice.md');
 	const legacy = h.normalizeSettings({ noteTemplate: '# {{title}}', frontmatterTemplate: 'author: "{{author_name}}"\nauthor_url: "{{author_url}}"\npost_url: "{{post_url}}"\ndate_saved: "{{date_saved}}"\ntags: "{{tags}}"' });
-	assert.equal(legacy.frontmatterTemplate, h.DEFAULT_FRONTMATTER_TEMPLATE); assert(legacy.frontmatterTemplate.includes('date_posted'));
+	assert.equal(legacy.noteTemplate, '# {{title}}'); assert(legacy.frontmatterTemplate.startsWith('author: "{{author_name}}"'));
 });
 
 test('date properties are assigned the Date & time type when Obsidian supports it', async () => {

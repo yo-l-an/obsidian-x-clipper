@@ -260,7 +260,5 @@ test('hashtags are ignored by default, and become tags when the setting is on', 
 	}
 	const n = harness().normalizeSettings;
 	assert.equal(n({}).tagsFromHashtags, false);
-	assert.equal(n({ settingsVersion: 1, tagsFromHashtags: true }).tagsFromHashtags, false, 'the old default is reset once');
-	assert.equal(n({ settingsVersion: 2, tagsFromHashtags: true }).tagsFromHashtags, true);
-	assert.equal(n(n({ settingsVersion: 1 })).settingsVersion, 2);
+	assert.equal(n({ settingsVersion: 1, tagsFromHashtags: true }).tagsFromHashtags, true, 'a saved choice is kept');
 });

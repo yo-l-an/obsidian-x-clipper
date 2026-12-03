@@ -35,14 +35,14 @@ test('transient requests retry once per provider', async () => {
 	assert.equal(calls, 4); assert.equal(waits, 2);
 });
 
-test('settings migration preserves legacy history, unknown keys, false and intentional empty templates', () => {
+test('settings keep unknown keys, false and intentional empty templates; invalid values use defaults', () => {
 	const h = harness();
-	const settings = h.normalizeSettings({ tweetsFolder: 'legacy', downloadImages: false, downloadVideos: false, noteTemplate: '', frontmatterTemplate: '', recentTagHistory: [['#Old'], { manual: ['#New'], auto: [], all: ['#New'] }] });
+	const settings = h.normalizeSettings({ tweetsFolder: 'legacy', downloadImages: false, downloadVideos: false, noteTemplate: '', frontmatterTemplate: '', recentTagHistory: [{ manual: ['#New'], auto: [], all: ['#New'] }], lastManualTags: ['#New'] });
 	assert.equal(settings.postsFolder, 'X_Posts'); assert.equal(settings.tweetsFolder, 'legacy'); assert.equal(settings.noteTemplate, ''); assert.equal(settings.downloadImages, false);
 	assert.deepEqual(plain(settings.lastManualTags), ['New']); assert.deepEqual(plain(h.normalizeSettings(settings)), plain(settings));
 	const first = h.normalizeSettings(), second = h.normalizeSettings(); first.recentTagHistory.push({}); assert.equal(second.recentTagHistory.length, 0);
 	assert.equal(h.normalizeSettings({ postsFolder: null, recentTagHistory: 'bad' }).postsFolder, 'X_Posts');
-	assert.deepEqual(plain(h.normalizeSettings({ recentTagHistory: [['#Old']], lastManualTags: [] }).lastManualTags), []);
+	assert.deepEqual(plain(h.normalizeSettings({ recentTagHistory: [{ manual: ['Old'], auto: [], all: ['Old'] }] }).lastManualTags), []);
 });
 
 test('folder validation and tag normalization handle Unicode, hierarchy and invalid input', () => {
@@ -150,4 +150,13 @@ test('saved date uses an English-friendly configurable format instead of a Japan
 	const custom = h.renderNote(note(), { ...defaults, templateMode: 'custom', noteTemplate: '[saved_display]', frontmatterTemplate: '' });
 	assert.equal(custom, h.formatSavedDate(new Date('2026-01-01T12:00:00Z'), 'YYYY-MM-DD HH:mm') + '\n');
 	assert.equal(h.formatSavedDate(new Date('2026-01-01T12:00:00Z'), 'MMMM YYYY'), 'January 2026');
+});
+
+test('loading settings never writes them back', async () => {
+	const h = harness(), plugin = new h.Plugin();
+	plugin.savedData = { dateFormat: 'D MMM', tagsFromHashtags: true, labels: { fileName: '[post_text:48]' } };
+	let writes = 0; const save = plugin.saveData.bind(plugin); plugin.saveData = async value => { writes++; await save(value); };
+	await plugin.loadSettings();
+	assert.equal(writes, 0); assert.deepEqual(Object.keys(plugin.savedData), ['dateFormat', 'tagsFromHashtags', 'labels']);
+	assert.equal(plugin.settings.dateFormat, 'D MMM'); assert.equal(plugin.settings.tagsFromHashtags, true); assert.equal(plugin.settings.labels.fileName, '[post_text:48]');
 });

@@ -32,7 +32,8 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - X-style author header (`[author_header]`) with a remote profile picture. (`b29e3be`)
 - Quoted posts are shown as an X-style card with the quoted author's picture, name and @handle (`[quote_block]`). (`cc66198`)
 - Quoted posts are saved as their own notes in `quoted/` (media in `quoted/attachments/`) and embedded in the clipped note. (`19c4b35`)
-- Tags from the post's hashtags are now optional and off by default. (`f54b3d6`)
+- Tags from the post's hashtags are now optional and off by default.
+- Removed automatic settings migrations and upstream legacy handling: settings are only written when you change them. (`LHASH`) (`f54b3d6`)
 - Clipping a post that was only quoted upgrades it: links move to the full clip and the quoted copy is removed. (`a9f9b94`)
 - Fixed the template editor panes overlapping on phones. (`dc82c5e`)
 
@@ -62,7 +63,7 @@ If the quoted post already has a note, it is linked without a notice: the clippe
 
 A clipped note is always preferred over a quoted copy. When you clip a post that was only saved as a quoted post, X Clipper tells you it is upgrading it: the full clip is saved in the posts folder, every link and embed pointing to the quoted copy is changed to point to the clip, and the quoted copy and its attachments (unless used elsewhere) are moved to the trash. The same clean-up happens when a post exists both as a clip and as a quoted copy (from older versions), the next time it is clipped or quoted. If the quoted post cannot be fetched or saved, the quote is kept inside the clipped note as a card, as when **Save quoted posts as notes** is off. With t.co expansion set to ask, one prompt covers both posts.
 
-Saving the same post again keeps the existing note, including your edits, and does not download its media again. Posts are recognized by their `post_url` property, or by the post ID in older file names. Existing notes and attachments are never bulk-renamed or migrated.
+Saving the same post again keeps the existing note, including your edits, and does not download its media again. Posts are recognized by their `post_url` property, or by the post ID in the file name when a template has no `post_url`. Existing notes and attachments are never bulk-renamed or migrated, and settings are never changed automatically: new options use their default until you change them.
 
 ### Clip from other apps
 
@@ -258,6 +259,6 @@ The editor uses one preview note with generic landscape and portrait cards. They
 
 Use `npm ci`, `npm test`, `npm run lint`, and `npm run build`. Tests require Node 18 or newer and run in memory with Obsidian API stand-ins. They do not access X, write notes, or change user settings. Production adds no new runtime dependencies. Lint is read-only; use `npm run lint:fix` explicitly for fixes. Build writes main.js and an unpacked Release directory; release.mjs does not create a ZIP.
 
-Automated coverage includes both API formats, template validation and YAML types, all download/skip combinations, note preservation, rollback, settings migration, clipboard failures and tag UI state. Native Obsidian behavior, the minimum supported app version, mobile memory limits and remote rendering still require device testing.
+Automated coverage includes both API formats, template validation and YAML types, all download/skip combinations, note preservation, rollback, settings loading, clipboard failures and tag UI state. Native Obsidian behavior, the minimum supported app version, mobile memory limits and remote rendering still require device testing.
 
 API references: [FxTwitter](https://github.com/FxEmbed/FxEmbed/wiki/Status-Fetch-API), [vxTwitter](https://github.com/dylanpdx/BetterTwitFix/blob/main/api.md).
