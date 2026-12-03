@@ -49,10 +49,10 @@ author: "[author_name]"
 author_handle: "[author_screen_name]"
 author_url: "[author_url]"
 post_url: "[post_url]"
+quoted_post_url: "[quote_url]"
 date_posted: "[date_posted]"
 date_saved: "[date_saved]"
 reply_to: "[reply_to_url]"
-quoted_post: "[quote_url]"
 image_count: "[image_count]"
 video_count: "[video_count]"`;
 const V1_DEFAULT_FRONTMATTER_TEMPLATE = `author: "[author_name]"
@@ -85,7 +85,7 @@ export interface NoteLabels {
 	pollVotes: string;
 }
 export const DEFAULT_LABELS: NoteLabels = {
-	title: "Post by [author_name]", articleTitle: "[article_title]", fileName: "[post_text:48]", articleFileName: "[article_title]",
+	title: "Post by [author_name]", articleTitle: "[article_title]", fileName: "[post_text:64]", articleFileName: "[article_title]",
 	author: "Author", original: "Original Tweet", originalLink: "View on X", saved: "Saved",
 	image: "Image", video: "Video", downloadFailed: "download failed",
 	posted: "Posted", replyingTo: "Replying to", quoteLink: "View post", communityNote: "Community note",
@@ -95,7 +95,7 @@ export const DEFAULT_LABELS: NoteLabels = {
 // Labels that must never be empty, because they name the note or a link.
 const REQUIRED_LABELS: ReadonlyArray<keyof NoteLabels> = ["title", "articleTitle", "fileName", "articleFileName", "originalLink", "image", "video", "communityNote"];
 // Before [name:N] existed, file names used a separate length setting (default 20).
-const PREVIOUS_DEFAULT_FILE_NAME = "[author_name] - [post_text]";
+const PREVIOUS_DEFAULT_FILE_NAMES = ["[author_name] - [post_text]", "[post_text:48]"];
 export function normalizeLabels(value: unknown, legacyTextLength?: unknown): NoteLabels {
 	const raw = record(value);
 	const labels = { ...DEFAULT_LABELS };
@@ -103,7 +103,7 @@ export function normalizeLabels(value: unknown, legacyTextLength?: unknown): Not
 		const item = raw[key];
 		if (typeof item === "string" && (item.trim() || !REQUIRED_LABELS.includes(key))) labels[key] = item.replace(/[\r\n]+/g, " ");
 	}
-	if (labels.fileName === PREVIOUS_DEFAULT_FILE_NAME) labels.fileName = DEFAULT_LABELS.fileName;
+	if (PREVIOUS_DEFAULT_FILE_NAMES.includes(labels.fileName)) labels.fileName = DEFAULT_LABELS.fileName;
 	else if (typeof legacyTextLength === "number" && Number.isSafeInteger(legacyTextLength) && legacyTextLength > 0) {
 		labels.fileName = labels.fileName.replace(/\[post_text\]/g, `[post_text:${Math.min(legacyTextLength, 200)}]`);
 	}

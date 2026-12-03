@@ -207,7 +207,7 @@ test('clipping a post that was only quoted upgrades it: links move to the clip, 
 	await plugin.clipPost('https://x.com/carol/status/40', false, '#keep');
 	assert(h.notices.some(n => n.includes('upgraded to a full clip')), h.notices.join('\n'));
 	assert(!h.files.has(quoted.path) && !h.files.has('X_Posts/quoted/attachments/post_40_image_1.jpg'));
-	const clip = notes(h).find(f => f.content.includes('post_url: https://x.com/carol/status/40'));
+	const clip = notes(h).find(f => f.content.includes('\npost_url: https://x.com/carol/status/40'));
 	assert(clip.content.includes('keep') && h.files.has('X_Posts/attachments/post_40_image_1.jpg'));
 	const target = clip.path.slice(0, -3);
 	assert(notes(h).find(f => f.content.includes('My take')).content.includes(`![[${target}]]`));

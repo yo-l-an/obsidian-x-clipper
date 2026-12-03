@@ -26,7 +26,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - New post data: posted time, likes, reposts, replies, quotes, bookmarks, views, language, reply and quote details, community note, author bio, followers and profile picture. (`3bca198`)
 
 **Templates and editor**
-- Note title template (the file name), default `[post_text:48]`, with `[name:N]` shortening and an ellipsis. (`b674e5a`)
+- Note title template (the file name), default `[post_text:64]`, with `[name:N]` shortening and an ellipsis. (`b674e5a`)
 - Editable line labels ("Post by…", "Author", "Saved", …) with live preview. (`2b86b81`)
 - An **Available variables** list in the editor documents every variable; selecting one inserts it. (`9c0be27`)
 - X-style author header (`[author_header]`) with a remote profile picture. (`b29e3be`)
@@ -109,8 +109,9 @@ The default note contains only the post, laid out like on X: **profile picture, 
 | type | `article` for X Articles, otherwise `post` |
 | author, author_handle, author_url | Display name, handle, profile link |
 | post_url | Link to the post (also used to recognize already-saved posts) |
+| quoted_post_url | Link to the quoted post |
 | date_posted, date_saved | Date & time properties (local time) |
-| reply_to, quoted_post | Links to the replied-to and quoted posts |
+| reply_to | Link to the replied-to post |
 | image_count, video_count | Number of images and videos |
 
 Properties without a value are left out. X Clipper assigns the Date & time type to `date_posted` and `date_saved` (Obsidian keeps one type per property name for the whole vault, so a name first used with text values would otherwise stay Text). Engagement counts, language, community note and the other post data are still available as variables in the template editor. The title, Author, Posted, Saved and Original lines are still available as variables, and their labels can be changed, if you want them back in a custom template.
@@ -129,7 +130,7 @@ The default template uses only some of the variables. The editor's **Available v
 
 ### Note title
 
-The note's file name is its title in Obsidian. Set it with **Note title** at the top of the template editor; the preview shows the result as you type. The default, `[post_text:48]`, is the first 48 characters of the post followed by `…` when the post is longer. Links are left out of the text, and X Articles use their headline. An empty post falls back to the `[title]` variable ("Post by Author").
+The note's file name is its title in Obsidian. Set it with **Note title** at the top of the template editor; the preview shows the result as you type. The default, `[post_text:64]`, is the first 64 characters of the post followed by `…` when the post is longer. Links are left out of the text, and X Articles use their headline. An empty post falls back to the `[title]` variable ("Post by Author").
 
 `[name:N]` works with any variable in the note title and `[title]` formats: it keeps the first N characters and adds `…` only when it cut something. Examples: `[author_name] - [post_text:30]`, `[posted_display] [author_screen_name]`, `[post_id]`.
 

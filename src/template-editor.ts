@@ -125,7 +125,7 @@ export class TemplateEditor extends Component {
 		const columns = this.container.createDiv({ cls: "x-clipper-template-columns" });
 		const editor = columns.createDiv({ cls: "x-clipper-template-pane x-clipper-template-inputs" });
 		editor.createEl("h3", { text: "Template" });
-		new Setting(editor).setName("Note title").setDesc("The note's file name, which Obsidian shows as its title. [post_text:48] keeps the first 48 characters and adds … when the text is longer; links are left out, and X Articles use their headline. Any variable works, e.g. [author_name] - [post_text:30] or [posted_display] [author_screen_name]. \" (post ID)\" is added only if the YAML has no post_url property.").addText((input) => {
+		new Setting(editor).setName("Note title").setDesc("The note's file name, which Obsidian shows as its title. [post_text:64] keeps the first 64 characters and adds … when the text is longer; links are left out, and X Articles use their headline. Any variable works, e.g. [author_name] - [post_text:30] or [posted_display] [author_screen_name]. \" (post ID)\" is added only if the YAML has no post_url property.").addText((input) => {
 			this.labelInputs.set("fileName", input);
 			input.setPlaceholder(DEFAULT_LABELS.fileName).setValue(this.labels.fileName).onChange((value) => { this.labels = { ...this.labels, fileName: value }; this.schedulePreview(); });
 			input.inputEl.setAttribute("aria-label", "Note title");
