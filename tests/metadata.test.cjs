@@ -38,8 +38,8 @@ test('default template shows reply, quote, note and posted time; YAML gets typed
 	const p = h.normalizePostResponse({ tweet: fxTweet }, 'fx', ref);
 	const output = h.renderNote(note(p), settings), fm = h.frontmatter(output);
 	assert.equal(fm.date_posted, h.propertyDate(new Date('2025-12-31T09:30:00Z'))); assert.match(fm.date_posted, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/);
-	assert.deepEqual([fm.author_handle, fm.post_id, fm.lang, fm.reply_to, fm.quoted_post, fm.likes, fm.reposts, fm.replies, fm.quotes, fm.bookmarks, fm.views, fm.community_note],
-		['alice', '42', 'en', 'https://x.com/bob/status/41', 'https://x.com/carol/status/40', 1234, 5, 6, 1, 2, 98765, 'Needs context.']);
+	assert.deepEqual(Object.keys(fm), ['tags', 'author', 'author_handle', 'author_url', 'post_url', 'date_posted', 'date_saved', 'reply_to', 'quoted_post', 'image_count', 'video_count']);
+	assert.deepEqual([fm.author_handle, fm.reply_to, fm.quoted_post, fm.image_count, fm.video_count], ['alice', 'https://x.com/bob/status/41', 'https://x.com/carol/status/40', 0, 0]);
 	const order = ['> [!x-author]\n> ![alice|48](<https://pbs.twimg.com/profile_images/a.jpg>) **[Alice](<https://x.com/alice>)**  \n> [@alice](<https://x.com/alice>)', '**Replying to:** [@bob](<https://x.com/bob/status/41>)', 'Replying with a quote', '> **Quoting:** [Carol (@carol)](<https://x.com/carol/status/40>)\n> Original \\*idea\\*\n> second line', '> [!note] Community note\n> Needs context.'];
 	let index = -1; for (const part of order) { const next = output.indexOf(part); assert(next > index, part); index = next; }
 	for (const absent of ['# ', '**Author:**', '**Posted:**', '**Saved:**', 'Original Tweet']) assert(!output.slice(output.indexOf('\n---\n')).includes(absent), absent);
@@ -60,4 +60,16 @@ test('title and file name formats can use the posted date; old default templates
 	assert(h.renderNote(note(p), settings).includes('# Alice on 2025')); assert.equal(h.renderFileName(p, new Date(), settings), '2025 alice (123456789).md');
 	const legacy = h.normalizeSettings({ noteTemplate: '# {{title}}', frontmatterTemplate: 'author: "{{author_name}}"\nauthor_url: "{{author_url}}"\npost_url: "{{post_url}}"\ndate_saved: "{{date_saved}}"\ntags: "{{tags}}"' });
 	assert.equal(legacy.frontmatterTemplate, h.DEFAULT_FRONTMATTER_TEMPLATE); assert(legacy.frontmatterTemplate.includes('date_posted'));
+});
+
+test('date properties are assigned the Date & time type when Obsidian supports it', async () => {
+	const h = harness(), plugin = new h.Plugin(); await plugin.loadSettings();
+	const types = { date_saved: 'text', date_posted: 'datetime' }, calls = [];
+	h.app.metadataTypeManager = { getAssignedType: name => types[name], setType: (name, type) => { calls.push([name, type]); types[name] = type; } };
+	h.setRequest(async ({ url }) => ({ status: 200, json: { tweet: { id: url.split('/').pop(), text: 'Hello', author: { name: 'Alice', screen_name: 'alice' } } } }));
+	await plugin.clipPost('https://x.com/alice/status/7', false, '');
+	assert.deepEqual(plain(calls), [['date_saved', 'datetime']]);
+	assert.deepEqual(plain(h.dateProperties(h.compileTemplates(h.normalizeSettings({ templateMode: 'custom', noteTemplate: 'x', frontmatterTemplate: 'saved: "[date_saved]"\nlabel: "on [date_saved]"\nposted: "{{date_posted}}"' })))), ['saved', 'posted']);
+	delete h.app.metadataTypeManager; await plugin.clipPost('https://x.com/alice/status/8', false, '');
+	assert([...h.files.keys()].some(path => path.endsWith('(8).md')));
 });

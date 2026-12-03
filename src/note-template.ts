@@ -223,6 +223,13 @@ function parseFrontmatter(source: string): Properties {
 }
 
 export interface CompiledTemplates { body: Token[]; frontmatter: Properties; }
+
+// Frontmatter properties whose whole value is a date variable, e.g. date_saved: "[date_saved]".
+export function dateProperties(compiled: CompiledTemplates): string[] {
+	return Object.entries(compiled.frontmatter)
+		.filter(([, value]) => typeof value === "string" && /^\{\{\s*date_(?:posted|saved)\s*\}\}$/.test(value))
+		.map(([key]) => key);
+}
 export function compileTemplates(settings: XClipperSettings): CompiledTemplates {
 	return {
 		body: parseBody(settings.templateMode === "custom" ? settings.noteTemplate : DEFAULT_NOTE_TEMPLATE),

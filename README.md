@@ -14,7 +14,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 
 **Default note**
 - The note body contains only the post, laid out like on X: profile picture, name and @handle, reply line, text, media, poll, quoted post and community note. No title heading or Author / Saved / Original lines. (`e835190`)
-- Technical and filterable data moves to Properties: author, handle, URLs, post ID, dates, language, reply and quote links, engagement counts, media counts, community note and tags. (`e835190`)
+- Technical and filterable data moves to Properties: tags, author, handle, author and post URLs, posted and saved dates, reply and quoted-post links, image and video counts. Date properties get Obsidian's Date & time type. (`e835190`, `PENDING`)
 
 **Content and media**
 - X Articles (long-form posts) are saved in full as Markdown, with their cover and inline media. (`a1b0642`, ported from [lucassynnott/x-clipper](https://github.com/lucassynnott/x-clipper))
@@ -87,18 +87,14 @@ The default note contains only the post, laid out like on X: **profile picture, 
 
 | Property | Content |
 |---|---|
-| author, author_handle, author_url | Display name, handle, profile link |
-| post_url, post_id | Link and ID of the post (used to recognize already-saved posts) |
-| article_title | X Article headline, if any |
-| date_posted, date_saved | Date & time properties (local time) |
-| lang | Language code |
-| reply_to, quoted_post | Links to the replied-to and quoted posts |
-| likes, reposts, replies, quotes, bookmarks, views | Counts at clipping time, as numbers |
-| images, videos | Number of images and videos |
-| community_note | Community note text |
 | tags | Tags as a list |
+| author, author_handle, author_url | Display name, handle, profile link |
+| post_url | Link to the post (also used to recognize already-saved posts) |
+| date_posted, date_saved | Date & time properties (local time) |
+| reply_to, quoted_post | Links to the replied-to and quoted posts |
+| image_count, video_count | Number of images and videos |
 
-Properties without a value are left out. The title, Author, Posted, Saved and Original lines are still available as variables, and their labels can be changed, if you want them back in a custom template.
+Properties without a value are left out. X Clipper assigns the Date & time type to `date_posted` and `date_saved` (Obsidian keeps one type per property name for the whole vault, so a name first used with text values would otherwise stay Text). Engagement counts, language, community note and the other post data are still available as variables in the template editor. The title, Author, Posted, Saved and Original lines are still available as variables, and their labels can be changed, if you want them back in a custom template.
 
 Properties remain YAML frontmatter at the start of the file, as required by Obsidian. Obsidian can still show its native Properties panel at the top; configure Properties in document in Obsidian if you want to hide it. The plugin does not change that global setting. The optional `[properties]` variable remains available for custom templates, but it is not included in the default. Existing saved notes are not rewritten.
 

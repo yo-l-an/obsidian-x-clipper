@@ -8,7 +8,7 @@ import type { ShortLinkChoice } from "./modal";
 import { expandShortLinks, findShortLinks } from "./short-links";
 import { parsePostUrl, fetchPostData } from "./post-source";
 import { downloadMedia } from "./media";
-import { compileTemplates, renderFileName, renderNote, previewData } from "./note-template";
+import { compileTemplates, dateProperties, renderFileName, renderNote, previewData } from "./note-template";
 import { errorMessage } from "./types";
 import type { PostData } from "./types";
 import { TEMPLATE_EDITOR_VIEW, TemplateEditorModal, TemplateEditorView } from "./template-editor";
@@ -202,6 +202,19 @@ export default class XClipperPlugin extends Plugin {
 		return result.post;
 	}
 
+	// Obsidian keeps one type per property name for the whole vault, so a name first
+	// seen with older text values stays "Text". Assign "Date & time" to the
+	// properties that hold date variables. Uses Obsidian's internal type manager when
+	// available; without it, values are still written in the date & time format.
+	private ensureDateTimeProperties(names: string[]): void {
+		const manager = (this.app as unknown as { metadataTypeManager?: { setType?: (name: string, type: string) => void; getAssignedType?: (name: string) => string | null | undefined } }).metadataTypeManager;
+		if (typeof manager?.setType !== "function") return;
+		for (const name of names) {
+			try { if (manager.getAssignedType?.(name) !== "datetime") manager.setType(name, "datetime"); }
+			catch { /* Type assignment is a display convenience only. */ }
+		}
+	}
+
 	async clipPost(url: string, shouldOpen: boolean, tags: string): Promise<void> {
 		const reference = parsePostUrl(url);
 		if (!reference) throw new Error("Enter a valid X/Twitter post URL.");
@@ -231,6 +244,7 @@ export default class XClipperPlugin extends Plugin {
 				return;
 			}
 			post = await this.maybeExpandShortLinks(post);
+			this.ensureDateTimeProperties(dateProperties(compiled));
 			await this.ensureFolderExists(settings.postsFolder, folders);
 			const batch = await downloadMedia(post, settings, this.app.vault, (path) => this.ensureFolderExists(path, folders));
 			createdFiles = batch.createdFiles;

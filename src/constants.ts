@@ -43,27 +43,17 @@ const PREVIOUS_DEFAULT_NOTE_TEMPLATE = LEGACY_DEFAULT_NOTE_TEMPLATE + `{{#if pro
 
 {{properties}}{{/if}}`;
 
-export const DEFAULT_FRONTMATTER_TEMPLATE = `author: "[author_name]"
+export const DEFAULT_FRONTMATTER_TEMPLATE = `tags: "[tags]"
+author: "[author_name]"
 author_handle: "[author_screen_name]"
 author_url: "[author_url]"
 post_url: "[post_url]"
-post_id: "[post_id]"
-article_title: "[article_title]"
 date_posted: "[date_posted]"
 date_saved: "[date_saved]"
-lang: "[lang]"
 reply_to: "[reply_to_url]"
 quoted_post: "[quote_url]"
-likes: "[likes]"
-reposts: "[reposts]"
-replies: "[replies]"
-quotes: "[quotes]"
-bookmarks: "[bookmarks]"
-views: "[views]"
-images: "[image_count]"
-videos: "[video_count]"
-community_note: "[community_note]"
-tags: "[tags]"`;
+image_count: "[image_count]"
+video_count: "[video_count]"`;
 const V1_DEFAULT_FRONTMATTER_TEMPLATE = `author: "[author_name]"
 author_url: "[author_url]"
 post_url: "[post_url]"
