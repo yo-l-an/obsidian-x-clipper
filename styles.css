@@ -389,6 +389,8 @@ video[data-x-clipper-sized="true"] {
 
 .callout[data-callout="x-author"] > .callout-content {
   padding: 0;
+  /* Obsidian lets callout content scroll; the floated picture would show a scrollbar. */
+  overflow: visible;
 }
 
 .callout[data-callout="x-author"] > .callout-content > p {
@@ -434,6 +436,10 @@ video[data-x-clipper-sized="true"] {
 
 .callout[data-callout="x-quote"] > .callout-title {
   display: none;
+}
+
+.callout[data-callout="x-quote"] > .callout-content {
+  overflow: visible;
 }
 
 .callout[data-callout="x-quote"] > .callout-content > p:first-child {
