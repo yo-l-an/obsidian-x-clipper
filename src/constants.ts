@@ -134,6 +134,7 @@ export interface XClipperSettings {
 	dateFormat: string;
 	labels: NoteLabels;
 	fileNameTextLength: number;
+	expandShortLinks: "ask" | "always" | "never";
 }
 export const DEFAULT_DATE_FORMAT = "YYYY-MM-DD HH:mm";
 export const DEFAULT_SETTINGS: XClipperSettings = {
@@ -141,7 +142,7 @@ export const DEFAULT_SETTINGS: XClipperSettings = {
 	recentTagHistory: [], lastManualTags: [], downloadImages: true, downloadVideos: true,
 	skippedMediaMode: "links", templateMode: "default", noteTemplate: DEFAULT_NOTE_TEMPLATE,
 	frontmatterTemplate: DEFAULT_FRONTMATTER_TEMPLATE, dateFormat: DEFAULT_DATE_FORMAT,
-	labels: { ...DEFAULT_LABELS }, fileNameTextLength: DEFAULT_FILE_NAME_TEXT_LENGTH,
+	labels: { ...DEFAULT_LABELS }, fileNameTextLength: DEFAULT_FILE_NAME_TEXT_LENGTH, expandShortLinks: "ask",
 };
 export function record(value: unknown): Record<string, unknown> {
 	return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -201,5 +202,6 @@ export function normalizeSettings(value: unknown): XClipperSettings {
 		frontmatterTemplate: typeof raw.frontmatterTemplate === "string" && raw.frontmatterTemplate !== LEGACY_DEFAULT_FRONTMATTER_TEMPLATE ? raw.frontmatterTemplate : DEFAULT_FRONTMATTER_TEMPLATE,
 		dateFormat: typeof raw.dateFormat === "string" && raw.dateFormat.trim() ? raw.dateFormat : DEFAULT_DATE_FORMAT,
 		labels: normalizeLabels(raw.labels), fileNameTextLength: normalizeFileNameTextLength(raw.fileNameTextLength),
+		expandShortLinks: raw.expandShortLinks === "always" || raw.expandShortLinks === "never" ? raw.expandShortLinks : "ask",
 	};
 }

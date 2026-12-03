@@ -38,6 +38,12 @@ export class XClipperSettingTab extends PluginSettingTab {
 				this.plugin.settings.skippedMediaMode = value as SkippedMediaMode;
 				await this.persist();
 			}));
+		new Setting(containerEl).setName("Expand t.co links").setDesc("When a post still contains shortened t.co links, look up their full URLs. This sends one request per link to t.co, X's link shortener.").addDropdown((dropdown) => dropdown
+			.addOption("ask", "Ask each time").addOption("always", "Always").addOption("never", "Never")
+			.setValue(this.plugin.settings.expandShortLinks).onChange(async (value) => {
+				this.plugin.settings.expandShortLinks = value === "always" || value === "never" ? value : "ask";
+				await this.persist();
+			}));
 		const dateSetting = new Setting(containerEl).setName("Saved date format");
 		const describeDate = (format: string): void => { dateSetting.setDesc(`Moment.js format used for the saved and posted dates ([saved_display], [posted_display], Saved and Posted lines). Preview: ${formatSavedDate(new Date(), format)}`); };
 		describeDate(this.plugin.settings.dateFormat);

@@ -12,6 +12,8 @@ X Articles (long-form posts) are saved in full: headings, lists, quotes, links, 
 
 The plugin fetches public post data using FxTwitter, with vxTwitter as a fallback. It does not require your X credentials or an API key. These third-party services receive the requested post identifier. Private, deleted or unavailable posts may not be retrievable.
 
+X shortens every link to t.co. FxTwitter and vxTwitter normally return the full URLs, but a few t.co links can remain, for example at the end of long posts when the vxTwitter fallback is used. When that happens, X Clipper asks whether to expand them. Expanding sends one request per link to t.co and reads the destination from its reply; the linked sites are not visited. Links that cannot be resolved stay as they are. Select **Remember my choice** to stop being asked, and change it later under **Expand t.co links** in the settings.
+
 New filenames include the post ID. Saving the same post again keeps the existing note, including your edits, and does not download its media again. Old notes are also recognized when their post_url metadata identifies the post. Existing notes and attachments are never bulk-renamed or migrated.
 
 ### Clip from other apps
@@ -42,6 +44,7 @@ Install X Clipper from Community plugins, or copy main.js, manifest.json and sty
 | Download videos | On | Independently controls videos. |
 | Media when downloading is disabled | Keep URL links | Choose links, omit, or remote images / video links. |
 | Saved date format | YYYY-MM-DD HH:mm | [Moment.js format](https://momentjs.com/docs/#/displaying/format/) for `[saved_display]` and the Saved line, e.g. `MMMM D, YYYY h:mm A`. Month and weekday names follow Obsidian's display language. |
+| Expand t.co links | Ask each time | When a post still contains t.co short links, look up their full URLs: ask each time, always or never. |
 | Note template | Default | Open the dedicated two-pane editor to customize new notes with live preview. |
 
 Disabling downloads prevents media requests, attachment writes and attachment-directory creation for that media type. The post-data API is still requested. Remote images load when the note is viewed and can use network traffic, memory and application caches. Videos in remote mode remain ordinary links. Remote URLs may stop working; they are not an offline archive. Linked media is requested only when followed. Existing downloaded files are not deleted when the setting changes. If your plugin settings sync between devices, these settings can apply to those devices too.

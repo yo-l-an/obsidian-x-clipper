@@ -31,6 +31,7 @@ Community pluginsからインストールするか、リリースのmain.js、ma
 | Download videos | On | 動画を保存。画像とは独立。 |
 | Media when downloading is disabled | Keep URL links | URLリンク、省略、リモート画像／動画リンクから選択。 |
 | Saved date format | YYYY-MM-DD HH:mm | `[saved_display]` と Saved 行の表示形式（Moment.js形式）。日本語表示にする場合は `YYYY年M月D日 HH:mm` などを指定。 |
+| Expand t.co links | Ask each time | 本文にt.co短縮リンクが残っている場合に元のURLを調べるか（毎回確認／常に／しない）。 |
 | Note template | Default | 専用の左右2ペイン編集画面を開き、ライブプレビューで確認して保存。 |
 
 メディアは `{Posts folder}/attachments/` に直列保存します。無効にした種類については媒体のHTTP取得、ファイル保存、添付フォルダ作成を行いません。ポスト情報を得るAPI通信は必要です。設定を変えても既存メディアは削除しません。プラグイン設定を端末間で同期する場合、この設定も他端末に適用される可能性があります。

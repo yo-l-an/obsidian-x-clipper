@@ -3,7 +3,9 @@ import type { WorkspaceLeaf } from "obsidian";
 import { X_ICON_ID, X_ICON_SVG, normalizeSettings, normalizeFolder, normalizeTags, parseManualTags, extractTags, record, isValidTag } from "./constants";
 import type { XClipperSettings } from "./constants";
 import { XClipperSettingTab } from "./settings-tab";
-import { ClipPostModal } from "./modal";
+import { ClipPostModal, ShortLinkModal } from "./modal";
+import type { ShortLinkChoice } from "./modal";
+import { expandShortLinks, findShortLinks } from "./short-links";
 import { parsePostUrl, fetchPostData } from "./post-source";
 import { downloadMedia } from "./media";
 import { compileTemplates, renderFileName, renderNote, previewData } from "./note-template";
@@ -179,6 +181,27 @@ export default class XClipperPlugin extends Plugin {
 		}
 	}
 
+	askToExpandShortLinks(count: number): Promise<ShortLinkChoice> {
+		return new Promise((resolve) => new ShortLinkModal(this.app, count, resolve).open());
+	}
+
+	// Leftover t.co links are expanded only with the user's approval (or a remembered choice).
+	private async maybeExpandShortLinks(post: PostData): Promise<PostData> {
+		const links = findShortLinks(post);
+		if (!links.length || this.settings.expandShortLinks === "never") return post;
+		if (this.settings.expandShortLinks === "ask") {
+			const choice = await this.askToExpandShortLinks(links.length);
+			if (choice.remember) {
+				this.settings.expandShortLinks = choice.expand ? "always" : "never";
+				try { await this.saveSettings(); } catch { new Notice("Could not save the t.co link choice."); }
+			}
+			if (!choice.expand) return post;
+		}
+		const result = await expandShortLinks(post, links, (url) => requestUrl({ url, method: "GET", throw: false, headers: { "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36" } }));
+		new Notice(`Expanded ${result.expanded} of ${links.length} t.co ${links.length === 1 ? "link" : "links"}.`);
+		return result.post;
+	}
+
 	async clipPost(url: string, shouldOpen: boolean, tags: string): Promise<void> {
 		const reference = parsePostUrl(url);
 		if (!reference) throw new Error("Enter a valid X/Twitter post URL.");
@@ -200,13 +223,14 @@ export default class XClipperPlugin extends Plugin {
 				compiled = compileTemplates(settings);
 			}
 			new Notice("Fetching post data...");
-			const post = await fetchPostData(reference, (apiUrl) => requestUrl({ url: apiUrl, method: "GET", throw: false }));
+			let post = await fetchPostData(reference, (apiUrl) => requestUrl({ url: apiUrl, method: "GET", throw: false }));
 			const existing = await this.findExisting(post, settings.postsFolder);
 			if (existing) {
 				new Notice("This post is already saved. The existing note was kept unchanged.");
 				await this.afterSave(existing, settings, shouldOpen);
 				return;
 			}
+			post = await this.maybeExpandShortLinks(post);
 			await this.ensureFolderExists(settings.postsFolder, folders);
 			const batch = await downloadMedia(post, settings, this.app.vault, (path) => this.ensureFolderExists(path, folders));
 			createdFiles = batch.createdFiles;
