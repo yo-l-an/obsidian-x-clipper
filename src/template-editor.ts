@@ -131,6 +131,11 @@ export class TemplateEditor extends Component {
 			input.inputEl.setAttribute("aria-label", "Note title");
 			input.inputEl.classList.add("x-clipper-template-title");
 		});
+		new Setting(editor).setName("Note title for X Articles").setDesc("Used instead of Note title when the post is an X Article. Default: the full headline, [article_title].").addText((input) => {
+			this.labelInputs.set("articleFileName", input);
+			input.setPlaceholder(DEFAULT_LABELS.articleFileName).setValue(this.labels.articleFileName).onChange((value) => { this.labels = { ...this.labels, articleFileName: value }; this.schedulePreview(); });
+			input.inputEl.setAttribute("aria-label", "Note title for X Articles");
+		});
 		new Setting(editor).setName("Markdown body").setDesc("Use [name] and [if name]...[/if]. Editing automatically creates a custom template.").addTextArea((input) => {
 			this.bodyInput = input;
 			input.setValue(this.body).onChange((value) => { this.body = value; this.schedulePreview(); });

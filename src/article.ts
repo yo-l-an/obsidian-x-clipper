@@ -85,7 +85,7 @@ function fence(content: string, info = ""): string {
 	return `${marker}${info}\n${content}\n${marker}`;
 }
 
-function atomicMarkdown(block: Record<string, unknown>, entities: Map<string, Entity>): string {
+function atomicMarkdown(block: Record<string, unknown>, entities: Map<string, Entity>, media: Map<string, string>): string {
 	const parts: string[] = [];
 	for (const range of ranges(block, "entityRanges")) {
 		const entity = entities.get(String(range.key));
@@ -96,6 +96,11 @@ function atomicMarkdown(block: Record<string, unknown>, entities: Map<string, En
 			parts.push(code ? fence(code[3], code[2].replace(/[`\s]/g, "")) : data.markdown.trim().split("\n").map((line) => [...line].map(escapeChar).join("")).join("\n"));
 		} else if (entity?.type === "TWEET" && /^\d+$/.test(String(data.tweetId ?? ""))) {
 			parts.push(`https://x.com/i/status/${String(data.tweetId)}`);
+		} else if (entity?.type === "MEDIA" && Array.isArray(data.mediaItems)) {
+			for (const item of data.mediaItems.map(record)) {
+				const url = media.get(String(item.mediaId ?? ""));
+				if (url) parts.push(`${MARKER_START}${url}${MARKER_END}`);
+			}
 		} else if (entity?.type === "DIVIDER") {
 			parts.push("---");
 		} else if (entity?.type === "LATEX") {
@@ -106,14 +111,35 @@ function atomicMarkdown(block: Record<string, unknown>, entities: Map<string, En
 	return parts.join("\n\n");
 }
 
+// Placeholder for an article image/video at its position in the text. The note
+// renderer replaces it with the downloaded file (or link), so it never reaches a note.
+const MARKER_START = "\uE000", MARKER_END = "\uE001";
+export const INLINE_MEDIA_MARKER = /\uE000([^\uE000\uE001\s]+)\uE001/g;
+export function inlineMediaUrls(markdown: string): string[] {
+	return [...markdown.matchAll(INLINE_MEDIA_MARKER)].map((match) => match[1]);
+}
+
+// Article media entities are referenced from the text by their media ID.
+function mediaById(article: Record<string, unknown>): Map<string, string> {
+	const result = new Map<string, string>();
+	for (const item of Array.isArray(article.media_entities) ? article.media_entities : []) {
+		const media = articleMediaItem(item);
+		const raw = record(item);
+		if (!media) continue;
+		for (const key of [raw.media_id, raw.id, record(raw.media_info).id_str]) if (typeof key === "string" && key) result.set(key, media.sourceUrl);
+	}
+	return result;
+}
+
 export function articleToMarkdown(article: unknown): string {
 	const content = record(record(article).content);
 	const entities = entityMap(content.entityMap);
+	const media = mediaById(record(article));
 	const blocks = Array.isArray(content.blocks) ? content.blocks.map(record) : [];
 	const lines: string[] = [];
 	for (const block of blocks) {
 		if (block.type === "atomic") {
-			const atomic = atomicMarkdown(block, entities);
+			const atomic = atomicMarkdown(block, entities, media);
 			if (atomic) lines.push(atomic);
 			continue;
 		}
@@ -161,14 +187,16 @@ function articleMediaItem(value: unknown): Omit<SourceMedia, "index"> | undefine
 	return undefined;
 }
 
-// Cover image first, then inline media, without duplicating URLs already in the post.
-export function articleMedia(article: unknown, existing: string[] = []): Array<Omit<SourceMedia, "index">> {
+// Cover image first, then the other media, without duplicating URLs already in the
+// post. Media placed in the text by articleToMarkdown is flagged inline.
+export function articleMedia(article: unknown, existing: string[] = [], inline: string[] = []): Array<Omit<SourceMedia, "index">> {
+	const placed = new Set(inline);
 	const source = record(article);
 	const seen = new Set(existing);
 	const result: Array<Omit<SourceMedia, "index">> = [];
 	for (const item of [source.cover_media, ...(Array.isArray(source.media_entities) ? source.media_entities : [])]) {
 		const media = item === undefined || item === null ? undefined : articleMediaItem(item);
-		if (media && !seen.has(media.sourceUrl)) { seen.add(media.sourceUrl); result.push(media); }
+		if (media && !seen.has(media.sourceUrl)) { seen.add(media.sourceUrl); result.push(placed.has(media.sourceUrl) ? { ...media, inline: true } : media); }
 	}
 	return result;
 }

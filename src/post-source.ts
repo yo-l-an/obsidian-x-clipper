@@ -1,6 +1,6 @@
 import { record } from "./constants";
 import { avatarUrl } from "./media";
-import { articleMedia, articleTitle, articleToMarkdown } from "./article";
+import { articleMedia, articleTitle, articleToMarkdown, inlineMediaUrls } from "./article";
 import type { Poll, PostData, PostReference, SourceMedia } from "./types";
 
 const POST_HOSTS = new Set(["x.com", "www.x.com", "mobile.x.com", "m.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com", "m.twitter.com"]);
@@ -8,9 +8,19 @@ export function parsePostUrl(input: string): PostReference | null {
 	try {
 		const url = new URL(input.trim());
 		if (!["https:", "http:"].includes(url.protocol) || !POST_HOSTS.has(url.hostname) || url.username || url.password || url.port) return null;
-		const match = url.pathname.match(/^\/(?:([A-Za-z0-9_]{1,50})\/status|i\/web\/status)\/(\d+)(?:\/(?:photo|video)\/\d+)?\/?$/);
-		return match ? { screenName: match[1] === "i" ? "" : match[1] || "", statusId: match[2] } : null;
+		// x.com/<user>/article/<id> uses the post ID like a status link; x.com/i/article/<id>
+		// uses an internal article ID that cannot be looked up (see postUrlError).
+		const match = url.pathname.match(/^\/(?:([A-Za-z0-9_]{1,50})\/(status|article)|i\/web\/(?:status|article))\/(\d+)(?:\/(?:photo|video)\/\d+)?\/?$/);
+		if (!match || (match[1] === "i" && match[2] === "article")) return null;
+		return { screenName: match[1] === "i" ? "" : match[1] || "", statusId: match[3] };
 	} catch { return null; }
+}
+// Explains why a link cannot be clipped, for links that look like X links.
+export function postUrlError(input: string): string {
+	if (/^\s*(?:https?:\/\/)?(?:[a-z]+\.)?(?:x|twitter)\.com\/i\/article\/\d+/i.test(input)) {
+		return "This is an X Article link (x.com/i/article/…), which cannot be looked up. Open the article on X and copy the link of the post that published it (x.com/<user>/status/… or x.com/<user>/article/…).";
+	}
+	return "Enter a valid X/Twitter post URL.";
 }
 function list(value: unknown): unknown[] {
 	if (value === undefined || value === null) return [];
@@ -97,6 +107,15 @@ function defined<T extends object>(value: T): Partial<T> {
 	return Object.fromEntries(Object.entries(value).filter(([, item]) => item !== undefined)) as Partial<T>;
 }
 
+// The text of a post that is an X Article is just a t.co link to it.
+function stripShortLinks(value: unknown): unknown {
+	return typeof value === "string" ? value.replace(/\s*https?:\/\/t\.co\/\w+/g, "").trim() : value;
+}
+function quoteArticle(quote: Record<string, unknown>): { title?: string; preview?: string } {
+	const article = record(quote.article);
+	return defined({ title: articleTitle(article) || undefined, preview: text(article.preview_text) });
+}
+
 // Optional fields that FxTwitter and vxTwitter return beyond the post text.
 function postMetadata(post: Record<string, unknown>, provider: "fx" | "vx"): Partial<PostData> {
 	if (provider === "vx") {
@@ -121,7 +140,8 @@ function postMetadata(post: Record<string, unknown>, provider: "fx" | "vx"): Par
 		bookmarks: count(post.bookmarks), views: count(post.views), lang: text(post.lang),
 		replyTo, replyToUrl: replyId ? `https://x.com/${replyTo || "i"}/status/${replyId}` : undefined,
 		quoteUrl: quote ? canonicalPostUrl(quote.url) ?? (typeof quote.id === "string" && /^\d+$/.test(quote.id) ? `https://x.com/${handle(quoteAuthor.screen_name) || "i"}/status/${quote.id}` : undefined) : undefined,
-		quoteAuthorName: text(quoteAuthor.name), quoteAuthorScreenName: handle(quoteAuthor.screen_name), quoteText: quote ? text(quote.text) : undefined,
+		quoteAuthorName: text(quoteAuthor.name), quoteAuthorScreenName: handle(quoteAuthor.screen_name), quoteText: quote ? quoteArticle(quote).preview ?? text(stripShortLinks(quote.text)) : undefined,
+		quoteArticleTitle: quote ? quoteArticle(quote).title : undefined,
 		communityNote: typeof note === "string" ? text(note) : text(record(note).text),
 		authorAvatarUrl: httpsUrl(typeof author.avatar_url === "string" ? avatarUrl(author.avatar_url) : undefined), authorDescription: text(author.description), authorFollowers: count(author.followers),
 		poll: poll(post.poll),
@@ -135,12 +155,15 @@ export function normalizePostResponse(value: unknown, provider: "fx" | "vx", ref
 	let items: SourceMedia[] = provider === "vx" ? list(post.media_extended).map((item) => mediaItem(item)) : fxMedia(post);
 	const article = provider === "fx" && post.article && typeof post.article === "object" ? post.article : undefined;
 	const articleText = article ? articleToMarkdown(article) : "";
-	if (article) items = [...items, ...articleMedia(article, items.map((item) => item.sourceUrl)).map((item) => ({ ...item, index: 0 }))];
+	if (article) items = [...items, ...articleMedia(article, items.map((item) => item.sourceUrl), inlineMediaUrls(articleText)).map((item) => ({ ...item, index: 0 }))];
 	if ((post.text !== undefined && typeof post.text !== "string") || (typeof post.text !== "string" && !items.length && !articleText)) throw new Error("API response does not contain a valid post");
 	// Quoted post media (FxTwitter only); invalid entries are skipped rather than failing the clip.
 	if (provider === "fx" && post.quote && typeof post.quote === "object") {
 		let quoted: SourceMedia[] = [];
 		try { quoted = fxMedia(record(post.quote)); } catch { /* Keep the main post. */ }
+		// A quoted X Article has no post media; show its cover image instead.
+		const cover = record(record(post.quote).article).cover_media;
+		if (!quoted.length && cover) quoted = articleMedia({ cover_media: cover }).map((item) => ({ ...item, index: 0 }));
 		items = [...items, ...quoted.map((item) => ({ ...item, quoted: true }))];
 	}
 	const returnedId = provider === "fx" ? post.id : post.tweetID;

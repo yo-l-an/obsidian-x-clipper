@@ -2,6 +2,7 @@ import { moment, parseYaml, stringifyYaml } from "obsidian";
 import { DEFAULT_DATE_FORMAT, DEFAULT_LABELS, DEFAULT_FRONTMATTER_TEMPLATE, DEFAULT_NOTE_TEMPLATE, normalizeTags, record, isValidTag } from "./constants";
 import type { XClipperSettings } from "./constants";
 import { mediaUrl } from "./media";
+import { INLINE_MEDIA_MARKER } from "./article";
 import type { MediaResult, NoteData, PostData, SourceMedia } from "./types";
 import { isMediaVariable, mediaDisplayWidth, parseMediaSizeOptions } from "./media-size";
 import type { MediaSizeOptions } from "./media-size";
@@ -9,7 +10,7 @@ import type { MediaSizeOptions } from "./media-size";
 export const DATA_VARIABLES = [
 	"title", "article_title", "post_id", "post_url", "author_name", "author_screen_name", "author_url", "post_text",
 	"tags", "manual_tags", "auto_tags", "image_urls", "video_urls", "image_paths", "video_paths",
-	"image_count", "video_count", "downloaded_media_count", "date_saved", "saved_display",
+	"image_count", "video_count", "downloaded_media_count", "date_saved", "saved_display", "post_type",
 	"date_posted", "posted_display", "likes", "reposts", "replies", "quotes", "bookmarks", "views", "lang",
 	"reply_to", "reply_to_url", "quote_url", "quote_author_name", "quote_author_screen_name", "quote_text", "community_note",
 	"author_avatar_url", "author_description", "author_followers",
@@ -23,7 +24,7 @@ export type VariableName = typeof DATA_VARIABLES[number] | typeof DISPLAY_VARIAB
 export const VARIABLE_GROUPS: ReadonlyArray<{ name: string; variables: ReadonlyArray<[VariableName, string]> }> = [
 	{ name: "Post", variables: [
 		["title", "Note title (Title / Article title format)"], ["post_text", "Post text, or the full X Article as Markdown"],
-		["article_title", "X Article headline; empty for regular posts"], ["post_url", "Link to the post"], ["post_id", "Post ID"], ["lang", "Language code, e.g. en"],
+		["article_title", "X Article headline; empty for regular posts"], ["post_type", "\"article\" for X Articles, otherwise \"post\""], ["post_url", "Link to the post"], ["post_id", "Post ID"], ["lang", "Language code, e.g. en"],
 	] },
 	{ name: "Author", variables: [
 		["author_name", "Display name"], ["author_screen_name", "Handle without @"], ["author_url", "Profile link"],
@@ -390,7 +391,7 @@ function metadataValues(post: PostData, settings: XClipperSettings): Array<[stri
 function formatValues(post: PostData, savedAt: Date, settings: XClipperSettings): Map<string, unknown> {
 	return new Map<string, unknown>([
 		["author_name", post.authorName], ["author_screen_name", post.authorScreenName], ["post_id", post.id], ["post_url", post.url],
-		["article_title", post.articleTitle || ""], ["post_text", post.text],
+		["article_title", post.articleTitle || ""], ["post_text", post.text.replace(INLINE_MEDIA_MARKER, "")],
 		["date_saved", propertyDate(savedAt)], ["saved_display", formatSavedDate(savedAt, settings.dateFormat)],
 		...metadataValues(post, settings),
 	]);
@@ -433,7 +434,8 @@ export function renderFileName(post: PostData, savedAt: Date, settings: XClipper
 	values.set("post_text", clean(text) || title);
 	values.set("title", title);
 	values.set("article_title", clean(post.articleTitle || ""));
-	const format = (settings.labels || DEFAULT_LABELS).fileName;
+	const labels = settings.labels || DEFAULT_LABELS;
+	const format = post.articleTitle ? labels.articleFileName || DEFAULT_LABELS.articleFileName : labels.fileName;
 	const name = truncate(clean(fillFormat(format, values)), 150).replace(/[. ]+$/, "") || title || "post";
 	const needsId = !storesPostUrl(settings, compiled) && !/\[post_id(?::\d+)?\]/.test(format);
 	return `${name}${needsId ? ` (${post.id})` : ""}.md`;
@@ -456,7 +458,8 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 	const saved = formatSavedDate(data.savedAt, settings.dateFormat);
 	const values: Values = new Map<string, Value>([
 		["title", renderTitle(post, data.savedAt, settings)], ["article_title", post.articleTitle || ""], ["post_id", post.id], ["post_url", post.url],
-		["author_name", post.authorName], ["author_screen_name", post.authorScreenName], ["author_url", post.authorUrl], ["post_text", post.text],
+		["author_name", post.authorName], ["author_screen_name", post.authorScreenName], ["author_url", post.authorUrl], ["post_text", post.text.replace(INLINE_MEDIA_MARKER, "")],
+		["post_type", post.articleTitle !== undefined || post.textIsMarkdown ? "article" : "post"],
 		["tags", tags], ["manual_tags", normalizeTags(data.manualTags)], ["auto_tags", normalizeTags(data.autoTags)],
 		["date_saved", propertyDate(data.savedAt)], ["saved_display", saved],
 		["downloaded_media_count", data.media.filter((item) => item.status === "downloaded").length],
@@ -469,9 +472,14 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 	}
 	const frontmatter = frontmatterValues(compiled.frontmatter, values);
 	const body: Values = new Map([...values].map(([key, value]) => [key, typeof value === "string" ? escapeMarkdown(value) : value]));
-	body.set("post_text", post.textIsMarkdown ? post.text : formatPostText(post.text));
+	// Article media goes where it appears in the article; the rest is in [media].
+	const inlineMedia = (url: string): string => {
+		const item = data.media.find((media) => media.inline && media.sourceUrl === url);
+		return item ? renderMedia(item, settings) : "";
+	};
+	body.set("post_text", post.textIsMarkdown ? post.text.replace(INLINE_MEDIA_MARKER, (_match, url: string) => inlineMedia(url)).replace(/\n{3,}/g, "\n\n").trim() : formatPostText(post.text));
 	body.set("tags_inline", tags.map((tag) => `#${tag}`).join(" "));
-	const ownMedia = data.media.filter((item) => !item.quoted);
+	const ownMedia = data.media.filter((item) => !item.quoted && !item.inline);
 	body.set("media", ownMedia.map((item) => renderMedia(item, settings)).filter(Boolean).join("\n\n"));
 	for (const kind of ["image", "video"] as const) {
 		const items = ownMedia.filter((item) => item.kind === kind);
@@ -489,7 +497,7 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 		const who = post.quoteAuthorName ? `${post.quoteAuthorName.replace(/[\r\n]+/g, " ")}${post.quoteAuthorScreenName ? ` (@${post.quoteAuthorScreenName})` : ""}` : post.quoteAuthorScreenName ? `@${post.quoteAuthorScreenName}` : "post";
 		const heading = labeled(labels.quoting, post.quoteUrl ? link(who, post.quoteUrl) : escapeMarkdown(who));
 		const quotedMedia = data.media.filter((item) => item.quoted).map((item) => renderMedia(item, settings)).filter(Boolean);
-		const lines = [heading, ...(post.quoteText ? formatPostText(post.quoteText).split(/\r?\n/) : []), ...quotedMedia.flatMap((media) => ["", ...media.split("\n")])];
+		const lines = [heading, ...(post.quoteArticleTitle ? [`**${escapeMarkdown(post.quoteArticleTitle)}**`] : []), ...(post.quoteText ? formatPostText(post.quoteText).split(/\r?\n/) : []), ...quotedMedia.flatMap((media) => ["", ...media.split("\n")])];
 		body.set("quote_block", lines.map((line) => `> ${line}`.trimEnd()).join("\n"));
 	} else body.set("quote_block", "");
 	body.set("community_note_block", post.communityNote

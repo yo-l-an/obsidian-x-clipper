@@ -38,7 +38,7 @@ test('default template shows reply, quote, note and posted time; YAML gets typed
 	const p = h.normalizePostResponse({ tweet: fxTweet }, 'fx', ref);
 	const output = h.renderNote(note(p), settings), fm = h.frontmatter(output);
 	assert.equal(fm.date_posted, h.propertyDate(new Date('2025-12-31T09:30:00Z'))); assert.match(fm.date_posted, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/);
-	assert.deepEqual(Object.keys(fm), ['tags', 'author', 'author_handle', 'author_url', 'post_url', 'date_posted', 'date_saved', 'reply_to', 'quoted_post', 'image_count', 'video_count']);
+	assert.deepEqual(Object.keys(fm), ['tags', 'type', 'author', 'author_handle', 'author_url', 'post_url', 'date_posted', 'date_saved', 'reply_to', 'quoted_post', 'image_count', 'video_count']);
 	assert.deepEqual([fm.author_handle, fm.reply_to, fm.quoted_post, fm.image_count, fm.video_count], ['alice', 'https://x.com/bob/status/41', 'https://x.com/carol/status/40', 0, 0]);
 	const order = ['> [!x-author]\n> ![alice|48](<https://pbs.twimg.com/profile_images/a.jpg>) **[Alice](<https://x.com/alice>)**  \n> [@alice](<https://x.com/alice>)', '**Replying to:** [@bob](<https://x.com/bob/status/41>)', 'Replying with a quote', '> **Quoting:** [Carol (@carol)](<https://x.com/carol/status/40>)\n> Original \\*idea\\*\n> second line', '> [!note] Community note\n> Needs context.'];
 	let index = -1; for (const part of order) { const next = output.indexOf(part); assert(next > index, part); index = next; }

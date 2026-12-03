@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { harness, plain, note } = require('./helpers.cjs');
+const { harness, plain, note, post } = require('./helpers.cjs');
 
 const link = { key: '0', value: { type: 'LINK', mutability: 'MUTABLE', data: { url: 'https://example.com/source' } } };
 const article = {
@@ -69,4 +69,64 @@ test('FxTwitter article responses become notes with full text, article title and
 	assert(output.includes('# A useful article\n')); assert(output.includes('## Why this matters')); assert(output.includes('**remember**'));
 	const plainPost = h.normalizePostResponse({ tweet: { id: '42', text: 'An ordinary *post*', author: { name: 'Alice' } } }, 'fx', ref);
 	assert.equal(plainPost.textIsMarkdown, undefined); assert(h.renderNote(note(plainPost), h.normalizeSettings()).includes('An ordinary \\*post\\*'));
+});
+
+const ref42 = { screenName: 'alice', statusId: '42' };
+const img = (id, name) => ({ media_id: id, media_info: { __typename: 'ApiImage', original_img_url: `https://pbs.twimg.com/media/${name}.jpg`, original_img_width: 800, original_img_height: 400 } });
+const longHeadline = 'How we rebuilt our entire data pipeline in six weeks without downtime';
+const inlineArticle = {
+	title: longHeadline, preview_text: 'A short preview',
+	cover_media: img('c1', 'cover'),
+	media_entities: [img('c1', 'cover'), img('m1', 'diagram')],
+	content: {
+		blocks: [
+			{ type: 'unstyled', text: 'Before the diagram.', entityRanges: [] },
+			{ type: 'atomic', text: ' ', entityRanges: [{ offset: 0, length: 1, key: 0 }] },
+			{ type: 'unstyled', text: 'After the diagram.', entityRanges: [] },
+		],
+		entityMap: [{ key: '0', value: { type: 'MEDIA', mutability: 'Immutable', data: { entityKey: '0', mediaItems: [{ localMediaId: '1', mediaCategory: 'DraftTweetImage', mediaId: 'm1' }] } } }],
+	},
+};
+
+test('article links with a post ID are accepted; internal article IDs get a helpful message', () => {
+	const h = harness();
+	assert.deepEqual(plain(h.parsePostUrl('https://x.com/alice/article/1234567890')), { screenName: 'alice', statusId: '1234567890' });
+	assert.equal(h.parsePostUrl('https://x.com/i/web/article/123').statusId, '123');
+	assert.equal(h.parsePostUrl('https://x.com/i/article/987'), null);
+	assert.match(h.postUrlError('https://x.com/i/article/987'), /cannot be looked up/);
+	assert.equal(h.postUrlError('https://example.com'), 'Enter a valid X/Twitter post URL.');
+});
+
+test('article images are placed where they appear in the text; the cover stays in [media]', () => {
+	const h = harness();
+	const p = h.normalizePostResponse({ tweet: { id: '42', text: 'https://t.co/abc', author: { name: 'Alice', screen_name: 'alice' }, article: inlineArticle } }, 'fx', ref42);
+	assert.deepEqual(plain(p.media.map(m => [m.sourceUrl.split('/').pop(), !!m.inline])), [['cover.jpg', false], ['diagram.jpg', true]]);
+	const media = p.media.map(m => ({ ...m, status: 'downloaded', localPath: `X_Posts/attachments/${m.sourceUrl.split('/').pop()}` }));
+	const output = h.renderNote({ post: p, media, manualTags: [], autoTags: [], savedAt: new Date('2026-01-01T12:00:00Z') }, h.normalizeSettings());
+	assert(output.includes('Before the diagram.\n\n![[X_Posts/attachments/diagram.jpg]]\n\nAfter the diagram.\n\n![[X_Posts/attachments/cover.jpg]]'), output);
+	assert(!output.includes(''));
+	const fm = h.frontmatter(output); assert.equal(fm.type, 'article'); assert.equal(fm.image_count, 2);
+	const yaml = h.renderNote({ post: p, media, manualTags: [], autoTags: [], savedAt: new Date() }, h.normalizeSettings({ templateMode: 'custom', noteTemplate: 'x', frontmatterTemplate: 'text: "[post_text]"' }));
+	assert(!h.frontmatter(yaml).text.includes('')); assert(h.frontmatter(yaml).text.includes('Before the diagram.'));
+	assert.equal(h.frontmatter(h.renderNote({ post: post(), media: [], manualTags: [], autoTags: [], savedAt: new Date() }, h.normalizeSettings())).type, 'post');
+});
+
+test('article notes use the full headline as their title by default', () => {
+	const h = harness(), when = new Date();
+	const article = post({ articleTitle: longHeadline, text: 'Body', textIsMarkdown: true });
+	assert.equal(h.renderFileName(article, when, h.normalizeSettings()), longHeadline + '.md');
+	assert.equal(h.renderFileName(article, when, h.normalizeSettings({ labels: { articleFileName: 'Article - [article_title:20]' } })), 'Article - How we rebuilt our e….md');
+	assert.equal(h.renderFileName(post({ text: longHeadline }), when, h.normalizeSettings()), 'How we rebuilt our entire data pipeline in six w….md');
+});
+
+test('a quoted X Article shows its headline, preview and cover', () => {
+	const h = harness();
+	const p = h.normalizePostResponse({ tweet: { id: '42', text: 'Worth a read', author: { name: 'Alice', screen_name: 'alice' },
+		quote: { id: '40', url: 'https://x.com/carol/status/40', text: 'https://t.co/xyz', author: { name: 'Carol', screen_name: 'carol' }, article: inlineArticle } } }, 'fx', ref42);
+	assert.equal(p.quoteArticleTitle, longHeadline); assert.equal(p.quoteText, 'A short preview');
+	assert.deepEqual(plain(p.media.map(m => [m.sourceUrl.split('/').pop(), !!m.quoted])), [['cover.jpg', true]]);
+	const media = p.media.map(m => ({ ...m, status: 'skipped' }));
+	const output = h.renderNote({ post: p, media, manualTags: [], autoTags: [], savedAt: new Date() }, h.normalizeSettings({ downloadImages: false }));
+	assert(output.includes(`> **Quoting:** [Carol (@carol)](<https://x.com/carol/status/40>)\n> **${longHeadline}**\n> A short preview\n>\n> [Image 1](<https://pbs.twimg.com/media/cover.jpg>)`), output);
+	assert.equal(h.frontmatter(output).type, 'post');
 });

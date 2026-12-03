@@ -6,7 +6,7 @@ import { XClipperSettingTab } from "./settings-tab";
 import { ClipPostModal, ShortLinkModal } from "./modal";
 import type { ShortLinkChoice } from "./modal";
 import { expandShortLinks, findShortLinks } from "./short-links";
-import { parsePostUrl, fetchPostData } from "./post-source";
+import { parsePostUrl, postUrlError, fetchPostData } from "./post-source";
 import { downloadMedia } from "./media";
 import { compileTemplates, dateProperties, renderFileName, renderNote, previewData } from "./note-template";
 import { errorMessage } from "./types";
@@ -36,7 +36,11 @@ export default class XClipperPlugin extends Plugin {
 
 	async clipFromProtocol(params: Record<string, string | undefined>): Promise<void> {
 		const clip = parseProtocolClip(params);
-		if (!clip) { new Notice("X Clipper: no valid X post URL was provided."); return; }
+		if (!clip) {
+			const input = [params.url, params.text].filter(Boolean).join(" ");
+			new Notice(/\/i\/article\/\d+/.test(input) ? `X Clipper: ${postUrlError(input.match(/\S*\/i\/article\/\d+/)?.[0] || "")}` : "X Clipper: no valid X post URL was provided.");
+			return;
+		}
 		try { await this.clipPost(clip.url, clip.open ?? this.settings.openAfterSave, clip.tags); }
 		catch (error) { new Notice(`Could not save post: ${errorMessage(error)}`); }
 	}
@@ -217,7 +221,7 @@ export default class XClipperPlugin extends Plugin {
 
 	async clipPost(url: string, shouldOpen: boolean, tags: string): Promise<void> {
 		const reference = parsePostUrl(url);
-		if (!reference) throw new Error("Enter a valid X/Twitter post URL.");
+		if (!reference) throw new Error(postUrlError(url));
 		const manualTags = parseManualTags(tags);
 		if (this.inProgress.has(reference.statusId)) throw new Error("This post is already being saved.");
 		this.inProgress.add(reference.statusId);

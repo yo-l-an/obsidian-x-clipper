@@ -18,6 +18,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 
 **Content and media**
 - X Articles (long-form posts) are saved in full as Markdown, with their cover and inline media. (`a1b0642`, ported from [lucassynnott/x-clipper](https://github.com/lucassynnott/x-clipper))
+- Articles: `x.com/<user>/article/…` links accepted, images placed inline, `type: article` property, full headline as note title, quoted articles show headline and preview. (`PENDING`)
 - Images download at original resolution; videos at the highest-bitrate MP4. (`5872cdd`, `b29e3be`)
 - Quoted posts keep their images and videos; polls are saved with results. (`5872cdd`)
 - Links and @mentions in the text stay clickable; URLs containing `_` are no longer broken. (`5872cdd`)
@@ -39,7 +40,11 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 
 Paste a post URL using the ribbon's X icon or the **Clip post** command. Add space-separated tags, choose whether to open the note, then select **Clip post**. A failed save keeps the dialog's input. Closing the dialog does not cancel an active save.
 
-X Articles (long-form posts) are saved in full: headings, lists, quotes, links, bold/italic, code blocks, LaTeX and embedded posts are converted to Markdown, the article headline appears above the text and in the file name, and the cover image and inline images/videos are treated like post media.
+### X Articles
+
+X Articles (long-form posts) are saved in full: headings, lists, quotes, links, bold/italic, code blocks, LaTeX and embedded posts are converted to Markdown, and images and videos are placed where they appear in the article. The cover image is shown with the post's media. The note title is the full headline (**Note title for X Articles**, default `[article_title]`), the headline also appears above the text, and the `type` property is `article` (otherwise `post`).
+
+You can clip an article with the link of the post that published it (`x.com/<user>/status/…`) or its article link with a post ID (`x.com/<user>/article/…`). Links of the form `x.com/i/article/…` use an internal ID that cannot be looked up; X Clipper explains this and asks for the post link instead. When a clipped post quotes an article, the quote shows the article's headline, preview text and cover image.
 
 The plugin fetches public post data using FxTwitter, with vxTwitter as a fallback. It does not require your X credentials or an API key. These third-party services receive the requested post identifier. Private, deleted or unavailable posts may not be retrievable.
 
@@ -89,6 +94,7 @@ The default note contains only the post, laid out like on X: **profile picture, 
 | Property | Content |
 |---|---|
 | tags | Tags as a list |
+| type | `article` for X Articles, otherwise `post` |
 | author, author_handle, author_url | Display name, handle, profile link |
 | post_url | Link to the post (also used to recognize already-saved posts) |
 | date_posted, date_saved | Date & time properties (local time) |

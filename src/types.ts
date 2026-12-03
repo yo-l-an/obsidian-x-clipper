@@ -7,6 +7,8 @@ export interface SourceMedia {
 	height?: number;
 	/** Media of the quoted post, shown inside [quote_block] rather than [media]. */
 	quoted?: boolean;
+	/** X Article media placed inside the article text rather than in [media]. */
+	inline?: boolean;
 }
 export interface PollChoice { label: string; votes?: number; percentage?: number; }
 export interface Poll { choices: PollChoice[]; totalVotes?: number; endsAt?: Date; }
@@ -37,6 +39,8 @@ export interface PostData {
 	quoteAuthorName?: string;
 	quoteAuthorScreenName?: string;
 	quoteText?: string;
+	/** Headline when the quoted post is an X Article. */
+	quoteArticleTitle?: string;
 	communityNote?: string;
 	authorAvatarUrl?: string;
 	authorDescription?: string;

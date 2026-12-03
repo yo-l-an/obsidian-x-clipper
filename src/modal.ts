@@ -1,6 +1,6 @@
 import { App, Modal, Setting, TextComponent, ButtonComponent, Notice } from "obsidian";
 import { normalizeTags, parseManualTags } from "./constants";
-import { parsePostUrl } from "./post-source";
+import { parsePostUrl, postUrlError } from "./post-source";
 import { errorMessage } from "./types";
 
 export type ShortLinkChoice = { expand: boolean; remember: boolean };
@@ -86,7 +86,7 @@ export class ClipPostModal extends Modal {
 			.addButton((button) => button.setButtonText("Clip post").setCta().onClick(async () => {
 			if (busy) return;
 			try {
-				if (!parsePostUrl(url)) throw new Error("Enter a valid X/Twitter post URL.");
+				if (!parsePostUrl(url)) throw new Error(postUrlError(url));
 				parseManualTags(tags);
 				busy = true;
 				button.setDisabled(true).setButtonText("Saving...");

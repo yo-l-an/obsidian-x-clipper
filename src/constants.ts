@@ -44,6 +44,7 @@ const PREVIOUS_DEFAULT_NOTE_TEMPLATE = LEGACY_DEFAULT_NOTE_TEMPLATE + `{{#if pro
 {{properties}}{{/if}}`;
 
 export const DEFAULT_FRONTMATTER_TEMPLATE = `tags: "[tags]"
+type: "[post_type]"
 author: "[author_name]"
 author_handle: "[author_screen_name]"
 author_url: "[author_url]"
@@ -67,6 +68,7 @@ export interface NoteLabels {
 	title: string;
 	articleTitle: string;
 	fileName: string;
+	articleFileName: string;
 	author: string;
 	original: string;
 	originalLink: string;
@@ -83,7 +85,7 @@ export interface NoteLabels {
 	pollVotes: string;
 }
 export const DEFAULT_LABELS: NoteLabels = {
-	title: "Post by [author_name]", articleTitle: "[article_title]", fileName: "[post_text:48]",
+	title: "Post by [author_name]", articleTitle: "[article_title]", fileName: "[post_text:48]", articleFileName: "[article_title]",
 	author: "Author", original: "Original Tweet", originalLink: "View on X", saved: "Saved",
 	image: "Image", video: "Video", downloadFailed: "download failed",
 	posted: "Posted", replyingTo: "Replying to", quoting: "Quoting", communityNote: "Community note",
@@ -91,7 +93,7 @@ export const DEFAULT_LABELS: NoteLabels = {
 	poll: "Poll", pollVotes: "votes",
 };
 // Labels that must never be empty, because they name the note or a link.
-const REQUIRED_LABELS: ReadonlyArray<keyof NoteLabels> = ["title", "articleTitle", "fileName", "originalLink", "image", "video", "communityNote"];
+const REQUIRED_LABELS: ReadonlyArray<keyof NoteLabels> = ["title", "articleTitle", "fileName", "articleFileName", "originalLink", "image", "video", "communityNote"];
 // Before [name:N] existed, file names used a separate length setting (default 20).
 const PREVIOUS_DEFAULT_FILE_NAME = "[author_name] - [post_text]";
 export function normalizeLabels(value: unknown, legacyTextLength?: unknown): NoteLabels {
