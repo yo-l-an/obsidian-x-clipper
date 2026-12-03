@@ -15,7 +15,7 @@ export const DATA_VARIABLES = [
 	"author_avatar_url", "author_description", "author_followers",
 ] as const;
 export const DISPLAY_VARIABLES = ["tags_inline", "media", "images", "videos", "image_links", "video_links", "author_line", "original_line", "saved_line", "properties",
-	"posted_line", "reply_line", "quote_block", "community_note_block", "stats_line", "poll_block"] as const;
+	"posted_line", "reply_line", "quote_block", "community_note_block", "stats_line", "poll_block", "author_avatar", "author_header"] as const;
 const knownVariables = new Set<string>([...DATA_VARIABLES, ...DISPLAY_VARIABLES]);
 
 export type VariableName = typeof DATA_VARIABLES[number] | typeof DISPLAY_VARIABLES[number];
@@ -28,6 +28,7 @@ export const VARIABLE_GROUPS: ReadonlyArray<{ name: string; variables: ReadonlyA
 	{ name: "Author", variables: [
 		["author_name", "Display name"], ["author_screen_name", "Handle without @"], ["author_url", "Profile link"],
 		["author_description", "Profile bio"], ["author_followers", "Follower count"], ["author_avatar_url", "Profile picture URL"],
+		["author_avatar", "Profile picture, shown from X (not downloaded)"], ["author_header", "Profile picture, name and @handle, like on X"],
 	] },
 	{ name: "Dates", variables: [
 		["date_posted", "When the post was published (ISO)"], ["posted_display", "Publishing date in your date format"],
@@ -279,6 +280,24 @@ export function formatPostText(text: string): string {
 	return output + escapeMarkdown(text.slice(offset));
 }
 
+// Shown remotely from X's image host; never downloaded.
+function remoteAvatar(post: PostData): string {
+	if (!post.authorAvatarUrl) return "";
+	try { return `![${escapeMarkdown(post.authorScreenName || "avatar")}|48](<${destination(mediaUrl(post.authorAvatarUrl))}>)`; }
+	catch { return ""; }
+}
+
+// An "x-author" callout; the plugin's stylesheet lays it out like X (round
+// picture, name, @handle underneath). Without the stylesheet it is a plain callout.
+function renderAuthorHeader(post: PostData, avatar: string): string {
+	const name = post.authorName.replace(/[\r\n]+/g, " ");
+	if (!name && !post.authorScreenName) return "";
+	const nameLink = post.authorUrl ? `**${link(name || `@${post.authorScreenName}`, post.authorUrl)}**` : `**${escapeMarkdown(name)}**`;
+	const handle = post.authorScreenName ? (post.authorUrl ? link(`@${post.authorScreenName}`, post.authorUrl) : escapeMarkdown(`@${post.authorScreenName}`)) : "";
+	const lines = [`${avatar ? `${avatar} ` : ""}${nameLink}${handle ? "  " : ""}`, ...(handle ? [handle] : [])];
+	return ["> [!x-author]", ...lines.map((line) => `> ${line}`)].join("\n");
+}
+
 function renderPoll(poll: NonNullable<PostData["poll"]>, labels: typeof DEFAULT_LABELS): string {
 	const total = poll.totalVotes ?? poll.choices.reduce((sum, choice) => sum + (choice.votes ?? 0), 0);
 	const heading = `**${escapeMarkdown(labels.poll.trim() || DEFAULT_LABELS.poll)}**${total ? ` · ${total.toLocaleString("en-US")} ${escapeMarkdown(labels.pollVotes)}`.trimEnd() : ""}`;
@@ -441,6 +460,9 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 		? [`> [!note] ${escapeMarkdown(labels.communityNote.trim() || DEFAULT_LABELS.communityNote)}`, ...escapeMarkdown(post.communityNote).split(/\r?\n/).map((line) => `> ${line}`.trimEnd())].join("\n") : "");
 	body.set("stats_line", escapeMarkdown(renderStats(labels.stats, values)));
 	body.set("poll_block", post.poll ? renderPoll(post.poll, labels) : "");
+	const avatar = remoteAvatar(post);
+	body.set("author_avatar", avatar);
+	body.set("author_header", renderAuthorHeader(post, avatar));
 	const rows = Object.entries(frontmatter).map(([key, value]) => `| ${escapeMarkdown(key)} | ${escapeMarkdown((Array.isArray(value) ? value.join(", ") : String(value)).replace(/[\r\n]+/g, " "))} |`);
 	body.set("properties", rows.length ? ["| Property | Value |", "| --- | --- |", ...rows].join("\n") : "");
 	const render = (tokens: Token[]): string => tokens.map((token): string => {

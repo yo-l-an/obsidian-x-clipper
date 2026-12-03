@@ -49,6 +49,8 @@ export function preparePreviewMarkdown(markdown: string, data?: NoteData): strin
 			const [source, size] = path.split("|");
 			return placeholder(source, width(size));
 		})
+		// Profile pictures sit inline in the author header; keep them inline.
+		.replace(/!\[[^\]\n]*\]\((?:<|&lt;)?https:\/\/pbs\.twimg\.com\/profile_images\/[^)\n]*\)/g, '<span class="x-clipper-avatar-placeholder" aria-label="Profile picture"></span>')
 		.replace(/!\[([^\]\n]*)\]\(([^)\n]*)\)/g, (_match, label: string, url: string) => placeholder(url.replace(/^(?:<|&lt;)|>$/g, ""), width(label.split("|")[1])))
 		.replace(/\\*!\[/g, "\\!\\[");
 	// Compare adjacent orientation samples in one group, preserving headings and

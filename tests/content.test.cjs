@@ -38,3 +38,27 @@ test('quoted post media and polls are kept, outside the main media list', () => 
 	assert(output.startsWith('|0\n> **Quoting:** [@carol](<https://x.com/carol/status/40>)\n>\n> ![[X_Posts/attachments/q.mp4]]\n'), output);
 	assert(output.includes('**Poll** · 40 votes\n- Yes — 75%\n- No \\[x\\] — 25%'));
 });
+
+test('author header shows the remote profile picture, name and handle', () => {
+	const h = harness();
+	assert.equal(h.avatarUrl('https://pbs.twimg.com/profile_images/1/abc_normal.jpg'), 'https://pbs.twimg.com/profile_images/1/abc_400x400.jpg');
+	const p = h.normalizePostResponse({ tweet: { id: '42', text: 'x', author: { name: 'Alice', screen_name: 'alice', avatar_url: 'https://pbs.twimg.com/profile_images/1/abc_normal.jpg' } } }, 'fx', ref);
+	assert.equal(p.authorAvatarUrl, 'https://pbs.twimg.com/profile_images/1/abc_400x400.jpg');
+	const settings = h.normalizeSettings({ templateMode: 'custom', frontmatterTemplate: '', noteTemplate: '[author_header]' });
+	assert.equal(h.renderNote(note(p), settings), '> [!x-author]\n> ![alice|48](<https://pbs.twimg.com/profile_images/1/abc_400x400.jpg>) **[Alice](<https://x.com/alice>)**  \n> [@alice](<https://x.com/alice>)\n');
+	assert.equal(h.renderNote(note(post({ authorAvatarUrl: 'https://evil.example/a.jpg' })), settings), '> [!x-author]\n> **[Alice](<https://x.com/alice>)**  \n> [@alice](<https://x.com/alice>)\n');
+	const preview = h.preparePreviewMarkdown(h.renderNote(note(p), settings));
+	assert(preview.startsWith('> [!x-author]\n> <span class="x-clipper-avatar-placeholder"')); assert(!preview.includes('x-clipper-media-placeholder'));
+});
+
+test('videos use the highest-bitrate MP4 variant', () => {
+	const h = harness();
+	const p = h.normalizePostResponse({ tweet: { id: '42', text: 'x', media: { all: [{ type: 'video', url: 'https://video.twimg.com/default.mp4', variants: [
+		{ content_type: 'application/x-mpegURL', url: 'https://video.twimg.com/v.m3u8' },
+		{ content_type: 'video/mp4', bitrate: 832000, url: 'https://video.twimg.com/mid.mp4' },
+		{ content_type: 'video/mp4', bitrate: 10368000, url: 'https://video.twimg.com/best.mp4' },
+		{ content_type: 'video/mp4', bitrate: 256000, url: 'https://video.twimg.com/low.mp4' },
+	] }] } } }, 'fx', ref);
+	assert.equal(p.media[0].sourceUrl, 'https://video.twimg.com/best.mp4');
+	assert.equal(h.bestVideoUrl('https://video.twimg.com/a.mp4', undefined), 'https://video.twimg.com/a.mp4');
+});

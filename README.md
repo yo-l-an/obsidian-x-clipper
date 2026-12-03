@@ -46,7 +46,7 @@ Install X Clipper from Community plugins, or copy main.js, manifest.json and sty
 
 Disabling downloads prevents media requests, attachment writes and attachment-directory creation for that media type. The post-data API is still requested. Remote images load when the note is viewed and can use network traffic, memory and application caches. Videos in remote mode remain ordinary links. Remote URLs may stop working; they are not an offline archive. Linked media is requested only when followed. Existing downloaded files are not deleted when the setting changes. If your plugin settings sync between devices, these settings can apply to those devices too.
 
-Downloaded media is fetched sequentially. Only HTTPS media on twimg.com hosts is accepted, and content types are validated. Failed media does not stop text-note saving; safe source URLs are retained as links labeled download failed. Only successfully saved files get local embeds. If note creation fails, newly created attachments are cleaned up where safe; existing files are not removed.
+Downloaded media is fetched sequentially at the best available quality: images at original resolution and videos at the highest-bitrate MP4. Only HTTPS media on twimg.com hosts is accepted, and content types are validated. Failed media does not stop text-note saving; safe source URLs are retained as links labeled download failed. Only successfully saved files get local embeds. If note creation fails, newly created attachments are cleaned up where safe; existing files are not removed.
 
 ## Templates
 
@@ -136,11 +136,12 @@ Use plain property names and flat scalar values/lists. Quote literal dates. Nest
 | reply_to, reply_to_url | Handle and URL of the post being replied to. |
 | quote_url, quote_author_name, quote_author_screen_name, quote_text | The quoted post, if any. |
 | community_note | Community note text, if any. |
-| author_avatar_url, author_description, author_followers | Author profile picture URL, bio and follower count. |
+| author_avatar_url, author_description, author_followers | Author profile picture URL (400px), bio and follower count. |
 | tags_inline | Markdown tags with #. |
 | media, images, videos | Media display respecting download results and skip settings. |
 | image_links, video_links | Explicit safe URL links, even when skip mode is omit. |
 | author_line, original_line, saved_line, posted_line, reply_line | Complete Markdown lines using the configured labels. |
+| author_header, author_avatar | Profile picture, name and @handle laid out like on X (an `x-author` callout styled by the plugin), or just the picture. The picture is shown from X, not downloaded. |
 | quote_block, community_note_block | Quoted post as a blockquote, including its images and videos; community note as a `[!note]` callout. |
 | poll_block | Poll options with their final or current percentages. |
 | stats_line | Engagement counts using the Stats format. |

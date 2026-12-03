@@ -54,3 +54,9 @@ export async function downloadMedia(post: PostData, settings: XClipperSettings, 
 	}
 	return { items, createdFiles };
 }
+
+// Profile pictures are shown remotely (not downloaded). X's default "_normal"
+// file is 48px; request the 400px version so it stays sharp on high-DPI screens.
+export function avatarUrl(value: string): string {
+	return value.replace(/_(?:normal|bigger|mini|200x200)(\.[A-Za-z]+)$/, "_400x400$1");
+}

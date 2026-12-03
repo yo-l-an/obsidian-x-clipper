@@ -1,4 +1,5 @@
 import { record } from "./constants";
+import { avatarUrl } from "./media";
 import { articleMedia, articleTitle, articleToMarkdown } from "./article";
 import type { Poll, PostData, PostReference, SourceMedia } from "./types";
 
@@ -28,6 +29,14 @@ export function originalImageUrl(value: string): string {
 		return url.href;
 	} catch { return value; }
 }
+// Use the highest-bitrate MP4 when the API lists the available encodings.
+export function bestVideoUrl(fallback: string, variants: unknown): string {
+	if (!Array.isArray(variants)) return fallback;
+	const best = variants.map(record)
+		.filter((variant) => typeof variant.url === "string" && (variant.content_type === "video/mp4" || /\.mp4(?:$|\?)/.test(variant.url)))
+		.sort((a, b) => (Number(b.bitrate) || 0) - (Number(a.bitrate) || 0))[0];
+	return typeof best?.url === "string" ? best.url : fallback;
+}
 function fxMedia(post: Record<string, unknown>): SourceMedia[] {
 	const media = record(post.media);
 	if (Array.isArray(media.all) && media.all.length) return media.all.map((item) => mediaItem(item));
@@ -55,7 +64,7 @@ function mediaItem(value: unknown, kind?: SourceMedia["kind"]): SourceMedia {
 	const height = item.height ?? size.height;
 	const dimension = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= 1000000;
 	return {
-		kind: type, sourceUrl: type === "image" ? originalImageUrl(item.url) : item.url, index: 0,
+		kind: type, sourceUrl: type === "image" ? originalImageUrl(item.url) : bestVideoUrl(item.url, item.variants), index: 0,
 		...(dimension(width) && dimension(height) ? { width, height } : {}),
 	};
 }
@@ -97,7 +106,7 @@ function postMetadata(post: Record<string, unknown>, provider: "fx" | "vx"): Par
 		return defined({
 			postedAt: postedAt(post.date_epoch, post.date), likes: count(post.likes), reposts: count(post.retweets), replies: count(post.replies),
 			lang: text(post.lang), replyTo, replyToUrl: replyId ? `https://x.com/${replyTo || "i"}/status/${replyId}` : undefined,
-			quoteUrl: quote, communityNote: text(post.communityNote), authorAvatarUrl: httpsUrl(post.user_profile_image_url),
+			quoteUrl: quote, communityNote: text(post.communityNote), authorAvatarUrl: httpsUrl(typeof post.user_profile_image_url === "string" ? avatarUrl(post.user_profile_image_url) : undefined),
 		});
 	}
 	const author = record(post.author);
@@ -114,7 +123,7 @@ function postMetadata(post: Record<string, unknown>, provider: "fx" | "vx"): Par
 		quoteUrl: quote ? canonicalPostUrl(quote.url) ?? (typeof quote.id === "string" && /^\d+$/.test(quote.id) ? `https://x.com/${handle(quoteAuthor.screen_name) || "i"}/status/${quote.id}` : undefined) : undefined,
 		quoteAuthorName: text(quoteAuthor.name), quoteAuthorScreenName: handle(quoteAuthor.screen_name), quoteText: quote ? text(quote.text) : undefined,
 		communityNote: typeof note === "string" ? text(note) : text(record(note).text),
-		authorAvatarUrl: httpsUrl(author.avatar_url), authorDescription: text(author.description), authorFollowers: count(author.followers),
+		authorAvatarUrl: httpsUrl(typeof author.avatar_url === "string" ? avatarUrl(author.avatar_url) : undefined), authorDescription: text(author.description), authorFollowers: count(author.followers),
 		poll: poll(post.poll),
 	});
 }

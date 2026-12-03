@@ -370,3 +370,61 @@ video[data-x-clipper-sized="true"] {
   .x-clipper-template-footer { flex-direction: column; align-items: stretch; }
   .x-clipper-template-footer .setting-item-control { flex-wrap: wrap; }
 }
+
+/* Author header in clipped notes ([author_header]): round profile picture with
+   the name and @handle beside it, like on X. */
+.callout[data-callout="x-author"] {
+  --callout-padding: 0;
+  margin: 0 0 1em;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  mix-blend-mode: normal;
+}
+
+.callout[data-callout="x-author"] > .callout-title {
+  display: none;
+}
+
+.callout[data-callout="x-author"] > .callout-content {
+  padding: 0;
+}
+
+.callout[data-callout="x-author"] > .callout-content > p {
+  display: flow-root;
+  margin: 0;
+  min-height: 48px;
+  line-height: 24px;
+}
+
+.callout[data-callout="x-author"] img,
+.callout[data-callout="x-author"] .x-clipper-avatar-placeholder {
+  float: left;
+  width: 48px;
+  height: 48px;
+  margin: 0 12px 0 0;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.callout[data-callout="x-author"] a {
+  text-decoration: none;
+}
+
+.callout[data-callout="x-author"] strong a {
+  color: var(--text-normal);
+}
+
+.callout[data-callout="x-author"] br + a {
+  color: var(--text-muted);
+  font-weight: normal;
+}
+
+.x-clipper-avatar-placeholder {
+  display: inline-block;
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--background-modifier-border);
+}
