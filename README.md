@@ -31,7 +31,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - An **Available variables** list in the editor documents every variable; selecting one inserts it. (`9c0be27`)
 - X-style author header (`[author_header]`) with a remote profile picture. (`b29e3be`)
 - Quoted posts are shown as an X-style card with the quoted author's picture, name and @handle (`[quote_block]`). (`cc66198`)
-- Quoted posts are saved as their own notes in `quoted/` (media in `quoted/attachments/`) and embedded in the clipped note. (`QHASH`)
+- Quoted posts are saved as their own notes in `quoted/` (media in `quoted/attachments/`) and embedded in the clipped note. (`19c4b35`)
 - Fixed the template editor panes overlapping on phones. (`dc82c5e`)
 
 **Other**
