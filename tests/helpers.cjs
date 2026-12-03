@@ -4,6 +4,7 @@ const vm = require('node:vm');
 const esbuild = require('esbuild');
 // ESLint already depends on js-yaml. Only this host API stand-in uses it;
 // production uses Obsidian's own YAML functions and adds no YAML dependency.
+const moment = require(require.resolve('moment', { paths: [path.dirname(require.resolve('obsidian/package.json'))] }));
 const yaml = require(require.resolve('js-yaml', { paths: [path.dirname(require.resolve('eslint/package.json'))] }));
 const bundle = esbuild.buildSync({
 	stdin: { contents: 'export * from "./src/constants"; export * from "./src/post-source"; export * from "./src/media"; export * from "./src/media-size"; export * from "./src/note-template"; export * from "./src/template-editor"; export { default as Plugin } from "./src/main"; export { ClipPostModal } from "./src/modal"; export { XClipperSettingTab } from "./src/settings-tab";', resolveDir: path.resolve(__dirname, '..') },
@@ -83,7 +84,7 @@ function harness() {
 	class BasePlugin { constructor() { this.app = app; } async loadData() { return this.savedData; } async saveData(value) { if (this.failSettings) throw Error('settings failed'); this.savedData = value; } }
 	const mock = { Plugin: BasePlugin, PluginSettingTab: class { constructor(app, plugin) { this.app = app; this.plugin = plugin; this.containerEl = new Element(); } }, Modal, Component, ItemView, Platform: { isDesktopApp: true }, MarkdownRenderer: { render: async (app, markdown, target, path, owner) => { renderCalls.push({ markdown, path, owner }); if (app.renderHook) await app.renderHook(markdown); target.createEl('div', { text: markdown }); } }, Setting, TextComponent: Text, TextAreaComponent: Text, DropdownComponent: Dropdown, ButtonComponent: Button, TFolder, TFile,
 		Notice: class { constructor(message) { notices.push(message); } }, addIcon() {}, normalizePath: path => path.replace(/\\/g, '/').replace(/\/+/g, '/'),
-		parseYaml: value => yaml.load(value), stringifyYaml: value => yaml.dump(value, { lineWidth: -1 }), requestUrl: options => request(options),
+		parseYaml: value => yaml.load(value), stringifyYaml: value => yaml.dump(value, { lineWidth: -1 }), requestUrl: options => request(options), moment,
 	};
 	const module = { exports: {} };
 	vm.runInNewContext(bundle, { module, exports: module.exports, require: name => { if (name === 'obsidian') return mock; throw Error(name); }, URL, Date, setTimeout, clearTimeout, console, navigator: { clipboard } });

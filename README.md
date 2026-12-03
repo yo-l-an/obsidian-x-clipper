@@ -26,6 +26,7 @@ Install X Clipper from Community plugins, or copy main.js, manifest.json and sty
 | Download images | On | Saves images under `{Posts folder}/attachments/`. |
 | Download videos | On | Independently controls videos. |
 | Media when downloading is disabled | Keep URL links | Choose links, omit, or remote images / video links. |
+| Saved date format | YYYY-MM-DD HH:mm | [Moment.js format](https://momentjs.com/docs/#/displaying/format/) for `[saved_display]` and the Saved line, e.g. `MMMM D, YYYY h:mm A`. Month and weekday names follow Obsidian's display language. |
 | Note template | Default | Open the dedicated two-pane editor to customize new notes with live preview. |
 
 Disabling downloads prevents media requests, attachment writes and attachment-directory creation for that media type. The post-data API is still requested. Remote images load when the note is viewed and can use network traffic, memory and application caches. Videos in remote mode remain ordinary links. Remote URLs may stop working; they are not an offline archive. Linked media is requested only when followed. Existing downloaded files are not deleted when the setting changes. If your plugin settings sync between devices, these settings can apply to those devices too.
@@ -87,7 +88,7 @@ Use plain property names and flat scalar values/lists. Quote literal dates. Nest
 | image_paths, video_paths | Vault-relative paths of successful downloads only. |
 | image_count, video_count | Original media counts, including skipped files. |
 | downloaded_media_count | Number of successfully saved media files. |
-| date_saved, saved_display | ISO saving timestamp and localized Japanese display. Not the posting time. |
+| date_saved, saved_display | ISO saving timestamp and display date in the configured Saved date format. Not the posting time. |
 | tags_inline | Markdown tags with #. |
 | media, images, videos | Media display respecting download results and skip settings. |
 | image_links, video_links | Explicit safe URL links, even when skip mode is omit. |

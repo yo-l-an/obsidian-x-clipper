@@ -24,6 +24,7 @@ Community pluginsからインストールするか、リリースのmain.js、ma
 | Download images | On | 画像を保存。 |
 | Download videos | On | 動画を保存。画像とは独立。 |
 | Media when downloading is disabled | Keep URL links | URLリンク、省略、リモート画像／動画リンクから選択。 |
+| Saved date format | YYYY-MM-DD HH:mm | `[saved_display]` と Saved 行の表示形式（Moment.js形式）。日本語表示にする場合は `YYYY年M月D日 HH:mm` などを指定。 |
 | Note template | Default | 専用の左右2ペイン編集画面を開き、ライブプレビューで確認して保存。 |
 
 メディアは `{Posts folder}/attachments/` に直列保存します。無効にした種類については媒体のHTTP取得、ファイル保存、添付フォルダ作成を行いません。ポスト情報を得るAPI通信は必要です。設定を変えても既存メディアは削除しません。プラグイン設定を端末間で同期する場合、この設定も他端末に適用される可能性があります。
@@ -87,7 +88,7 @@ rating: 0
 | image_paths、video_paths | 保存成功ファイルのVault相対パス配列。 |
 | image_count、video_count | ダウンロードしないものも含む元の件数。 |
 | downloaded_media_count | 保存成功件数。 |
-| date_saved、saved_display | 保存時刻のISO形式、日本語表示。投稿日時ではありません。 |
+| date_saved、saved_display | 保存時刻のISO形式、Saved date formatによる表示。投稿日時ではありません。 |
 | tags_inline | #付きの本文表示タグ。 |
 | media、images、videos | 取得設定・結果を反映した表示。 |
 | image_links、video_links | 明示的な元URLリンク。omit設定でも出力します。 |

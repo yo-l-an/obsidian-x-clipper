@@ -1,6 +1,7 @@
 import { App, Notice, PluginSettingTab, Setting } from "obsidian";
 import type XClipperPlugin from "./main";
-import { normalizeFolder } from "./constants";
+import { DEFAULT_DATE_FORMAT, normalizeFolder } from "./constants";
+import { formatSavedDate } from "./note-template";
 import type { SkippedMediaMode } from "./constants";
 import { errorMessage } from "./types";
 
@@ -37,6 +38,14 @@ export class XClipperSettingTab extends PluginSettingTab {
 				this.plugin.settings.skippedMediaMode = value as SkippedMediaMode;
 				await this.persist();
 			}));
+		const dateSetting = new Setting(containerEl).setName("Saved date format");
+		const describeDate = (format: string): void => { dateSetting.setDesc(`Moment.js format used by [saved_display] and the Saved line. Preview: ${formatSavedDate(new Date(), format)}`); };
+		describeDate(this.plugin.settings.dateFormat);
+		dateSetting.addText((text) => text.setPlaceholder(DEFAULT_DATE_FORMAT).setValue(this.plugin.settings.dateFormat).onChange(async (value) => {
+			this.plugin.settings.dateFormat = value.trim() ? value : DEFAULT_DATE_FORMAT;
+			describeDate(this.plugin.settings.dateFormat);
+			await this.persist();
+		}));
 		new Setting(containerEl).setName("Note template").setDesc("Open the two-pane editor to edit Markdown and YAML with a live preview. Desktop opens a separate window; mobile uses a full-size dialog. Frontmatter remains at the top of the note.").addButton((button) => button.setButtonText("Open template editor").setCta().onClick(() => this.plugin.openTemplateEditor()));
 	}
 }

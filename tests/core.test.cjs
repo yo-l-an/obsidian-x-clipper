@@ -134,3 +134,16 @@ test('legacy custom templates remain supported and untouched by settings migrati
 	assert(h.renderNote(note(), settings).includes('Alice\nA post about'));
 	assert(h.DEFAULT_NOTE_TEMPLATE.startsWith('# [title]')); assert(h.DEFAULT_FRONTMATTER_TEMPLATE.includes('"[tags]"'));
 });
+
+test('saved date uses an English-friendly configurable format instead of a Japanese locale', () => {
+	const h = harness();
+	const defaults = h.normalizeSettings();
+	assert.equal(defaults.dateFormat, 'YYYY-MM-DD HH:mm');
+	assert.equal(h.normalizeSettings({ dateFormat: '  ' }).dateFormat, 'YYYY-MM-DD HH:mm');
+	const output = h.renderNote(note(), defaults);
+	assert.match(output, /\*\*Saved:\*\* \d{4}-\d{2}-\d{2} \d{2}:\d{2}\n/);
+	assert(!/[年月日]/.test(output));
+	const custom = h.renderNote(note(), { ...defaults, templateMode: 'custom', noteTemplate: '[saved_display]', frontmatterTemplate: '' });
+	assert.equal(custom, h.formatSavedDate(new Date('2026-01-01T12:00:00Z'), 'YYYY-MM-DD HH:mm') + '\n');
+	assert.equal(h.formatSavedDate(new Date('2026-01-01T12:00:00Z'), 'MMMM YYYY'), 'January 2026');
+});

@@ -1,5 +1,5 @@
-import { parseYaml, stringifyYaml } from "obsidian";
-import { DEFAULT_FRONTMATTER_TEMPLATE, DEFAULT_NOTE_TEMPLATE, normalizeTags, record, isValidTag } from "./constants";
+import { moment, parseYaml, stringifyYaml } from "obsidian";
+import { DEFAULT_DATE_FORMAT, DEFAULT_FRONTMATTER_TEMPLATE, DEFAULT_NOTE_TEMPLATE, normalizeTags, record, isValidTag } from "./constants";
 import type { XClipperSettings } from "./constants";
 import { mediaUrl } from "./media";
 import type { MediaResult, NoteData, SourceMedia } from "./types";
@@ -244,10 +244,15 @@ function frontmatterValues(template: Properties, values: Values): Properties {
 	return result;
 }
 
+// Uses Obsidian's bundled moment, which follows the app's display language.
+export function formatSavedDate(date: Date, format = DEFAULT_DATE_FORMAT): string {
+	return moment(date).format(format.trim() || DEFAULT_DATE_FORMAT);
+}
+
 export function renderNote(data: NoteData, settings: XClipperSettings, compiled = compileTemplates(settings)): string {
 	const { post } = data;
 	const tags = normalizeTags([...data.manualTags, ...data.autoTags]);
-	const saved = data.savedAt.toLocaleString("ja-JP", { year: "numeric", month: "long", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+	const saved = formatSavedDate(data.savedAt, settings.dateFormat);
 	const values: Values = new Map<string, Value>([
 		["title", `Post by ${post.authorName.replace(/[\r\n]+/g, " ")}`], ["post_id", post.id], ["post_url", post.url],
 		["author_name", post.authorName], ["author_screen_name", post.authorScreenName], ["author_url", post.authorUrl], ["post_text", post.text],
