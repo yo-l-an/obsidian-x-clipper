@@ -14,7 +14,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 
 **Default note**
 - The note body contains only the post, laid out like on X: profile picture, name and @handle, reply line, text, media, poll, quoted post and community note. No title heading or Author / Saved / Original lines. (`e835190`)
-- Technical and filterable data moves to Properties: tags, author, handle, author and post URLs, posted and saved dates, reply and quoted-post links, image and video counts. Date properties get Obsidian's Date & time type. (`e835190`, `PENDING`)
+- Technical and filterable data moves to Properties: tags, author, handle, author and post URLs, posted and saved dates, reply and quoted-post links, image and video counts. Date properties get Obsidian's Date & time type. (`e835190`, `ec5abdf`)
 
 **Content and media**
 - X Articles (long-form posts) are saved in full as Markdown, with their cover and inline media. (`a1b0642`, ported from [lucassynnott/x-clipper](https://github.com/lucassynnott/x-clipper))
