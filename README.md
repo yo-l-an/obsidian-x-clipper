@@ -121,11 +121,11 @@ Use plain property names and flat scalar values/lists. Quote literal dates. Nest
 
 | Variables | Type / meaning |
 |---|---|
-| title, post_text | Generated title (the headline for X Articles) and post text (full Markdown for X Articles). |
+| title, post_text | Generated title (the headline for X Articles) and post text (full Markdown for X Articles). In the body, links and @mentions in the text stay clickable. |
 | post_id, post_url | Post ID as a string, canonical post URL. |
 | author_name, author_screen_name, author_url | Author information. |
 | tags, manual_tags, auto_tags | Lists without #; combined, typed, and extracted tags. |
-| image_urls, video_urls | Original media URL lists. |
+| image_urls, video_urls | Original media URL lists (images at original resolution). Quoted-post media is not included. |
 | image_paths, video_paths | Vault-relative paths of successful downloads only. |
 | image_count, video_count | Original media counts, including skipped files. |
 | downloaded_media_count | Number of successfully saved media files. |
@@ -141,7 +141,8 @@ Use plain property names and flat scalar values/lists. Quote literal dates. Nest
 | media, images, videos | Media display respecting download results and skip settings. |
 | image_links, video_links | Explicit safe URL links, even when skip mode is omit. |
 | author_line, original_line, saved_line, posted_line, reply_line | Complete Markdown lines using the configured labels. |
-| quote_block, community_note_block | Quoted post as a blockquote; community note as a `[!note]` callout. |
+| quote_block, community_note_block | Quoted post as a blockquote, including its images and videos; community note as a `[!note]` callout. |
+| poll_block | Poll options with their final or current percentages. |
 | stats_line | Engagement counts using the Stats format. |
 | properties | Static table of final frontmatter values. |
 

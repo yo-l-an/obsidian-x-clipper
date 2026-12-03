@@ -1,6 +1,6 @@
 import { record } from "./constants";
 import { articleMedia, articleTitle, articleToMarkdown } from "./article";
-import type { PostData, PostReference, SourceMedia } from "./types";
+import type { Poll, PostData, PostReference, SourceMedia } from "./types";
 
 const POST_HOSTS = new Set(["x.com", "www.x.com", "mobile.x.com", "m.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com", "m.twitter.com"]);
 export function parsePostUrl(input: string): PostReference | null {
@@ -16,6 +16,36 @@ function list(value: unknown): unknown[] {
 	if (!Array.isArray(value)) throw new Error("Invalid media list in API response");
 	return value;
 }
+// pbs.twimg.com serves a downscaled copy unless the original size is requested.
+export function originalImageUrl(value: string): string {
+	try {
+		const url = new URL(value);
+		if (url.hostname !== "pbs.twimg.com" || !url.pathname.startsWith("/media/")) return value;
+		const ext = url.pathname.match(/\.(jpe?g|png|webp)$/i);
+		if (ext) { url.pathname = url.pathname.slice(0, -ext[0].length); url.searchParams.set("format", ext[1].toLowerCase() === "jpeg" ? "jpg" : ext[1].toLowerCase()); }
+		if (!url.searchParams.get("format")) return value;
+		url.searchParams.set("name", "orig");
+		return url.href;
+	} catch { return value; }
+}
+function fxMedia(post: Record<string, unknown>): SourceMedia[] {
+	const media = record(post.media);
+	if (Array.isArray(media.all) && media.all.length) return media.all.map((item) => mediaItem(item));
+	return [...list(media.photos).map((item) => mediaItem(item, "image")), ...list(media.videos).map((item) => mediaItem(item, "video"))];
+}
+function poll(value: unknown): Poll | undefined {
+	const raw = record(value);
+	const choices = Array.isArray(raw.choices) ? raw.choices.map(record).filter((choice) => typeof choice.label === "string" && choice.label.trim()) : [];
+	if (!choices.length) return undefined;
+	const ends = typeof raw.ends_at === "string" ? new Date(raw.ends_at) : undefined;
+	return defined({
+		choices: choices.map((choice) => defined({
+			label: (choice.label as string).trim(), votes: count(choice.count),
+			percentage: typeof choice.percentage === "number" && Number.isFinite(choice.percentage) ? choice.percentage : undefined,
+		}) as Poll["choices"][number]),
+		totalVotes: count(raw.total_votes), endsAt: ends && !Number.isNaN(ends.getTime()) ? ends : undefined,
+	}) as Poll;
+}
 function mediaItem(value: unknown, kind?: SourceMedia["kind"]): SourceMedia {
 	const item = record(value);
 	const type = kind || (item.type === "photo" || item.type === "image" ? "image" : item.type === "video" || item.type === "gif" ? "video" : undefined);
@@ -25,7 +55,7 @@ function mediaItem(value: unknown, kind?: SourceMedia["kind"]): SourceMedia {
 	const height = item.height ?? size.height;
 	const dimension = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= 1000000;
 	return {
-		kind: type, sourceUrl: item.url, index: 0,
+		kind: type, sourceUrl: type === "image" ? originalImageUrl(item.url) : item.url, index: 0,
 		...(dimension(width) && dimension(height) ? { width, height } : {}),
 	};
 }
@@ -85,6 +115,7 @@ function postMetadata(post: Record<string, unknown>, provider: "fx" | "vx"): Par
 		quoteAuthorName: text(quoteAuthor.name), quoteAuthorScreenName: handle(quoteAuthor.screen_name), quoteText: quote ? text(quote.text) : undefined,
 		communityNote: typeof note === "string" ? text(note) : text(record(note).text),
 		authorAvatarUrl: httpsUrl(author.avatar_url), authorDescription: text(author.description), authorFollowers: count(author.followers),
+		poll: poll(post.poll),
 	});
 }
 
@@ -92,15 +123,17 @@ export function normalizePostResponse(value: unknown, provider: "fx" | "vx", ref
 	const root = record(value);
 	if (typeof root.code === "number" && root.code >= 400) throw new Error(`API error ${root.code}`);
 	const post = provider === "fx" ? record(root.tweet) : root;
-	const media = record(post.media);
-	let items: SourceMedia[];
-	if (provider === "vx") items = list(post.media_extended).map((item) => mediaItem(item));
-	else if (Array.isArray(media.all) && media.all.length) items = media.all.map((item) => mediaItem(item));
-	else items = [...list(media.photos).map((item) => mediaItem(item, "image")), ...list(media.videos).map((item) => mediaItem(item, "video"))];
+	let items: SourceMedia[] = provider === "vx" ? list(post.media_extended).map((item) => mediaItem(item)) : fxMedia(post);
 	const article = provider === "fx" && post.article && typeof post.article === "object" ? post.article : undefined;
 	const articleText = article ? articleToMarkdown(article) : "";
 	if (article) items = [...items, ...articleMedia(article, items.map((item) => item.sourceUrl)).map((item) => ({ ...item, index: 0 }))];
 	if ((post.text !== undefined && typeof post.text !== "string") || (typeof post.text !== "string" && !items.length && !articleText)) throw new Error("API response does not contain a valid post");
+	// Quoted post media (FxTwitter only); invalid entries are skipped rather than failing the clip.
+	if (provider === "fx" && post.quote && typeof post.quote === "object") {
+		let quoted: SourceMedia[] = [];
+		try { quoted = fxMedia(record(post.quote)); } catch { /* Keep the main post. */ }
+		items = [...items, ...quoted.map((item) => ({ ...item, quoted: true }))];
+	}
 	const returnedId = provider === "fx" ? post.id : post.tweetID;
 	if (returnedId !== undefined && returnedId !== reference.statusId) throw new Error("API returned a different post ID");
 	const author = record(post.author);

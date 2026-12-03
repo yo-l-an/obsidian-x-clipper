@@ -78,6 +78,8 @@ export interface NoteLabels {
 	quoting: string;
 	communityNote: string;
 	stats: string;
+	poll: string;
+	pollVotes: string;
 }
 export const DEFAULT_LABELS: NoteLabels = {
 	title: "Post by [author_name]", articleTitle: "[article_title]", fileName: "[author_name] - [post_text]",
@@ -85,6 +87,7 @@ export const DEFAULT_LABELS: NoteLabels = {
 	image: "Image", video: "Video", downloadFailed: "download failed",
 	posted: "Posted", replyingTo: "Replying to", quoting: "Quoting", communityNote: "Community note",
 	stats: "[likes] likes · [reposts] reposts · [replies] replies · [views] views",
+	poll: "Poll", pollVotes: "votes",
 };
 // Labels that must never be empty, because they name the note or a link.
 const REQUIRED_LABELS: ReadonlyArray<keyof NoteLabels> = ["title", "articleTitle", "fileName", "originalLink", "image", "video", "communityNote"];

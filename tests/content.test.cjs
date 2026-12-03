@@ -1,0 +1,40 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { harness, plain, post, note } = require('./helpers.cjs');
+const ref = { screenName: 'alice', statusId: '42' };
+
+test('post text keeps URLs and @mentions clickable while escaping everything else', () => {
+	const h = harness();
+	assert.equal(h.formatPostText('Hi @bob_1, see https://example.com/a_b?x=1. ![[x]] mail a@b.com'),
+		'Hi [@bob\\_1](<https://x.com/bob_1>), see <https://example.com/a_b?x=1>. \\!\\[\\[x\\]\\] mail a@b.com');
+	assert.equal(h.formatPostText('(https://t.co/abc)'), '(<https://t.co/abc>)');
+	const output = h.renderNote(note(post({ text: 'Read https://example.com/a_b' })), h.normalizeSettings());
+	assert(output.includes('Read <https://example.com/a_b>'));
+	assert(h.preparePreviewMarkdown('<https://example.com/a> <b>x</b>').includes('<https://example.com/a> &lt;b>'));
+});
+
+test('images are requested at original size', () => {
+	const h = harness();
+	assert.equal(h.originalImageUrl('https://pbs.twimg.com/media/Abc.jpg'), 'https://pbs.twimg.com/media/Abc?format=jpg&name=orig');
+	assert.equal(h.originalImageUrl('https://pbs.twimg.com/media/Abc?format=png&name=small'), 'https://pbs.twimg.com/media/Abc?format=png&name=orig');
+	for (const url of ['https://video.twimg.com/a.mp4', 'https://pbs.twimg.com/ext_tw_video_thumb/1/pu/img/a.jpg']) assert.equal(h.originalImageUrl(url), url);
+});
+
+test('quoted post media and polls are kept, outside the main media list', () => {
+	const h = harness();
+	const p = h.normalizePostResponse({ tweet: {
+		id: '42', text: 'Vote!', author: { name: 'Alice', screen_name: 'alice' },
+		media: { all: [{ type: 'photo', url: 'https://pbs.twimg.com/media/Main.jpg' }] },
+		poll: { choices: [{ label: 'Yes', count: 30, percentage: 75 }, { label: 'No [x]', count: 10, percentage: 25 }], total_votes: 40, ends_at: '2026-01-01T00:00:00Z' },
+		quote: { id: '40', url: 'https://x.com/carol/status/40', text: 'Look', author: { name: 'Carol', screen_name: 'carol' }, media: { all: [{ type: 'video', url: 'https://video.twimg.com/q.mp4' }, { type: 'bogus' }] } },
+	} }, 'fx', ref);
+	assert.deepEqual(plain(p.media.map(m => [m.kind, m.index, !!m.quoted])), [['image', 1, false]]);
+	const p2 = h.normalizePostResponse({ tweet: { id: '42', text: 'x', quote: { url: 'https://x.com/carol/status/40', author: { screen_name: 'carol' }, media: { all: [{ type: 'video', url: 'https://video.twimg.com/q.mp4' }] } } } }, 'fx', ref);
+	assert.deepEqual(plain(p2.media.map(m => [m.kind, m.index, !!m.quoted])), [['video', 1, true]]);
+	assert.equal(p.poll.totalVotes, 40); assert.equal(p.poll.endsAt.toISOString(), '2026-01-01T00:00:00.000Z');
+	const quotedMedia = [{ ...p2.media[0], status: 'downloaded', localPath: 'X_Posts/attachments/q.mp4' }];
+	const settings = h.normalizeSettings({ templateMode: 'custom', frontmatterTemplate: '', noteTemplate: '[media]|[video_count]\n[quote_block]\n[poll_block]' });
+	const output = h.renderNote(note({ ...p2, poll: p.poll }, { media: quotedMedia }), settings);
+	assert(output.startsWith('|0\n> **Quoting:** [@carol](<https://x.com/carol/status/40>)\n>\n> ![[X_Posts/attachments/q.mp4]]\n'), output);
+	assert(output.includes('**Poll** · 40 votes\n- Yes — 75%\n- No \\[x\\] — 25%'));
+});

@@ -5,7 +5,11 @@ export interface SourceMedia {
 	index: number;
 	width?: number;
 	height?: number;
+	/** Media of the quoted post, shown inside [quote_block] rather than [media]. */
+	quoted?: boolean;
 }
+export interface PollChoice { label: string; votes?: number; percentage?: number; }
+export interface Poll { choices: PollChoice[]; totalVotes?: number; endsAt?: Date; }
 export interface PostData {
 	id: string;
 	url: string;
@@ -37,6 +41,7 @@ export interface PostData {
 	authorAvatarUrl?: string;
 	authorDescription?: string;
 	authorFollowers?: number;
+	poll?: Poll;
 }
 export interface MediaResult extends SourceMedia {
 	status: "downloaded" | "skipped" | "failed";

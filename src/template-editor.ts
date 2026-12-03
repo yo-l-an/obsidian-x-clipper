@@ -24,6 +24,8 @@ const LABEL_FIELDS: ReadonlyArray<[keyof NoteLabels, string, string]> = [
 	["replyingTo", "Replying to label", "Prefix of [reply_line], shown when the post is a reply."],
 	["quoting", "Quoting label", "First line of [quote_block], shown when the post quotes another post."],
 	["communityNote", "Community note title", "Callout title of [community_note_block]."],
+	["poll", "Poll title", "First line of [poll_block]."],
+	["pollVotes", "Poll votes word", "Shown after the vote count in [poll_block], e.g. \"1,234 votes\"."],
 	["stats", "Stats format", "Value of [stats_line]. Segments separated by \" · \" are dropped when their number is unavailable. Variables: [likes], [reposts], [replies], [quotes], [bookmarks], [views]."],
 ];
 
@@ -40,8 +42,9 @@ export function preparePreviewMarkdown(markdown: string, data?: NoteData): strin
 		return `\n<div class="x-clipper-media-placeholder" data-preview-width="${width}" data-preview-ratio="${ratio}"><strong>${label} preview</strong><span>${html(caption)}</span><span>${html(item ? "Shared image / video sizing" : source)}</span></div>\n`;
 	};
 	const width = (value: string | undefined): number | undefined => value && /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 10000 ? Number(value) : undefined;
+	// Escape HTML, but keep <https://…> autolinks and [text](<https://…>) destinations.
 	const output = markdown
-		.replace(/</g, "&lt;")
+		.replace(/<(?!https?:\/\/[^\s<>"]*>)/g, "&lt;")
 		.replace(/!\[\[([^\]\n]+)\]\]/g, (_match, path: string) => {
 			const [source, size] = path.split("|");
 			return placeholder(source, width(size));

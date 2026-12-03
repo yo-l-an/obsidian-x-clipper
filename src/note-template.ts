@@ -15,7 +15,7 @@ export const DATA_VARIABLES = [
 	"author_avatar_url", "author_description", "author_followers",
 ] as const;
 export const DISPLAY_VARIABLES = ["tags_inline", "media", "images", "videos", "image_links", "video_links", "author_line", "original_line", "saved_line", "properties",
-	"posted_line", "reply_line", "quote_block", "community_note_block", "stats_line"] as const;
+	"posted_line", "reply_line", "quote_block", "community_note_block", "stats_line", "poll_block"] as const;
 const knownVariables = new Set<string>([...DATA_VARIABLES, ...DISPLAY_VARIABLES]);
 
 export type VariableName = typeof DATA_VARIABLES[number] | typeof DISPLAY_VARIABLES[number];
@@ -53,7 +53,7 @@ export const VARIABLE_GROUPS: ReadonlyArray<{ name: string; variables: ReadonlyA
 	{ name: "Ready-made lines", variables: [
 		["author_line", "**Author:** linked name"], ["posted_line", "**Posted:** date"], ["saved_line", "**Saved:** date"],
 		["original_line", "**Original Tweet:** link"], ["reply_line", "**Replying to:** link"], ["quote_block", "Quoted post as a blockquote"],
-		["community_note_block", "Community note callout"], ["stats_line", "Engagement counts (Stats format)"], ["properties", "Table of the frontmatter values"],
+		["community_note_block", "Community note callout"], ["poll_block", "Poll options with results"], ["stats_line", "Engagement counts (Stats format)"], ["properties", "Table of the frontmatter values"],
 	] },
 ];
 export function isYamlVariable(name: string): boolean { return (DATA_VARIABLES as readonly string[]).includes(name); }
@@ -256,6 +256,39 @@ function renderMedia(item: MediaResult, settings: XClipperSettings, size?: Media
 	return remote;
 }
 
+// Like X: URLs and @mentions stay clickable, everything else is escaped so post
+// text cannot create embeds, wiki links or HTML. Escaping inside a bare URL
+// (e.g. "\_") would otherwise break the link.
+export function formatPostText(text: string): string {
+	const token = /https?:\/\/[^\s<>"]+|(^|[^\w@])@([A-Za-z0-9_]{1,15})(?![A-Za-z0-9_])/g;
+	let output = "";
+	let offset = 0;
+	let match: RegExpExecArray | null;
+	while ((match = token.exec(text)) !== null) {
+		if (match[0].startsWith("http")) {
+			const url = match[0].replace(/[)\].,;:!?'»]+$/, "");
+			output += escapeMarkdown(text.slice(offset, match.index)) + `<${url}>`;
+			offset = match.index + url.length;
+			token.lastIndex = offset;
+		} else {
+			const start = match.index + match[1].length;
+			output += escapeMarkdown(text.slice(offset, start)) + link(`@${match[2]}`, `https://x.com/${match[2]}`);
+			offset = token.lastIndex;
+		}
+	}
+	return output + escapeMarkdown(text.slice(offset));
+}
+
+function renderPoll(poll: NonNullable<PostData["poll"]>, labels: typeof DEFAULT_LABELS): string {
+	const total = poll.totalVotes ?? poll.choices.reduce((sum, choice) => sum + (choice.votes ?? 0), 0);
+	const heading = `**${escapeMarkdown(labels.poll.trim() || DEFAULT_LABELS.poll)}**${total ? ` · ${total.toLocaleString("en-US")} ${escapeMarkdown(labels.pollVotes)}`.trimEnd() : ""}`;
+	const rows = poll.choices.map((choice) => {
+		const percentage = choice.percentage ?? (total && choice.votes !== undefined ? choice.votes / total * 100 : undefined);
+		return `- ${escapeMarkdown(choice.label)}${percentage !== undefined ? ` — ${Math.round(percentage * 10) / 10}%` : ""}`;
+	});
+	return [heading, ...rows].join("\n");
+}
+
 function frontmatterValues(template: Properties, values: Values): Properties {
 	const result: Properties = Object.create(null) as Properties;
 	const replace = (value: Scalar): Property | undefined => {
@@ -375,17 +408,18 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 		...metadataValues(post, settings),
 	]);
 	for (const kind of ["image", "video"] as const) {
-		values.set(`${kind}_urls`, post.media.filter((item) => item.kind === kind).map((item) => item.sourceUrl));
+		values.set(`${kind}_urls`, post.media.filter((item) => item.kind === kind && !item.quoted).map((item) => item.sourceUrl));
 		values.set(`${kind}_paths`, data.media.filter((item) => item.kind === kind && item.status === "downloaded" && item.localPath).map((item) => item.localPath as string));
-		values.set(`${kind}_count`, post.media.filter((item) => item.kind === kind).length);
+		values.set(`${kind}_count`, post.media.filter((item) => item.kind === kind && !item.quoted).length);
 	}
 	const frontmatter = frontmatterValues(compiled.frontmatter, values);
 	const body: Values = new Map([...values].map(([key, value]) => [key, typeof value === "string" ? escapeMarkdown(value) : value]));
-	if (post.textIsMarkdown) body.set("post_text", post.text);
+	body.set("post_text", post.textIsMarkdown ? post.text : formatPostText(post.text));
 	body.set("tags_inline", tags.map((tag) => `#${tag}`).join(" "));
-	body.set("media", data.media.map((item) => renderMedia(item, settings)).filter(Boolean).join("\n\n"));
+	const ownMedia = data.media.filter((item) => !item.quoted);
+	body.set("media", ownMedia.map((item) => renderMedia(item, settings)).filter(Boolean).join("\n\n"));
 	for (const kind of ["image", "video"] as const) {
-		const items = data.media.filter((item) => item.kind === kind);
+		const items = ownMedia.filter((item) => item.kind === kind);
 		body.set(kind === "image" ? "images" : "videos", items.map((item) => renderMedia(item, settings)).filter(Boolean).join("\n\n"));
 		body.set(`${kind}_links`, items.map((item) => mediaLink(item, settings)).filter(Boolean).join("\n\n"));
 	}
@@ -399,11 +433,14 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 	if (post.quoteUrl || post.quoteText) {
 		const who = post.quoteAuthorName ? `${post.quoteAuthorName.replace(/[\r\n]+/g, " ")}${post.quoteAuthorScreenName ? ` (@${post.quoteAuthorScreenName})` : ""}` : post.quoteAuthorScreenName ? `@${post.quoteAuthorScreenName}` : "post";
 		const heading = labeled(labels.quoting, post.quoteUrl ? link(who, post.quoteUrl) : escapeMarkdown(who));
-		body.set("quote_block", [heading, ...(post.quoteText ? escapeMarkdown(post.quoteText).split(/\r?\n/) : [])].map((line) => `> ${line}`.trimEnd()).join("\n"));
+		const quotedMedia = data.media.filter((item) => item.quoted).map((item) => renderMedia(item, settings)).filter(Boolean);
+		const lines = [heading, ...(post.quoteText ? formatPostText(post.quoteText).split(/\r?\n/) : []), ...quotedMedia.flatMap((media) => ["", ...media.split("\n")])];
+		body.set("quote_block", lines.map((line) => `> ${line}`.trimEnd()).join("\n"));
 	} else body.set("quote_block", "");
 	body.set("community_note_block", post.communityNote
 		? [`> [!note] ${escapeMarkdown(labels.communityNote.trim() || DEFAULT_LABELS.communityNote)}`, ...escapeMarkdown(post.communityNote).split(/\r?\n/).map((line) => `> ${line}`.trimEnd())].join("\n") : "");
 	body.set("stats_line", escapeMarkdown(renderStats(labels.stats, values)));
+	body.set("poll_block", post.poll ? renderPoll(post.poll, labels) : "");
 	const rows = Object.entries(frontmatter).map(([key, value]) => `| ${escapeMarkdown(key)} | ${escapeMarkdown((Array.isArray(value) ? value.join(", ") : String(value)).replace(/[\r\n]+/g, " "))} |`);
 	body.set("properties", rows.length ? ["| Property | Value |", "| --- | --- |", ...rows].join("\n") : "");
 	const render = (tokens: Token[]): string => tokens.map((token): string => {
@@ -411,8 +448,8 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 		const value = body.get(token.name);
 		if (token.kind === "if") return (Array.isArray(value) ? value.length : value) ? render(token.children) : "";
 		if (token.mediaSize) {
-			const items = token.name === "images" ? data.media.filter((item) => item.kind === "image")
-				: token.name === "videos" ? data.media.filter((item) => item.kind === "video") : data.media;
+			const items = token.name === "images" ? ownMedia.filter((item) => item.kind === "image")
+				: token.name === "videos" ? ownMedia.filter((item) => item.kind === "video") : ownMedia;
 			return items.map((item) => renderMedia(item, settings, token.mediaSize)).filter(Boolean).join("\n\n");
 		}
 		if (Array.isArray(value)) throw new Error(`Use a display variable instead of the list [${token.name}] in Markdown.`);
