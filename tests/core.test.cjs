@@ -59,8 +59,10 @@ test('default body order, missing sections and safe typed YAML', () => {
 	const output = h.renderNote(note(p, { media: [{ ...p.media[0], status: 'downloaded', localPath: 'X_Posts/attachments/a.jpg' }] }), settings);
 	const fm = h.frontmatter(output); assert.equal(fm.author, p.authorName); assert.equal(fm.custom, undefined); assert.deepEqual(fm.tags, ['bookmarks', 'tools']);
 	const body = output.slice(output.indexOf('\n---\n') + 5);
-	const sections = ['# Post by', '#bookmarks', '![[X_Posts/attachments/a.jpg]]', 'content $& {{title}}', '**Author:**', '**Original Tweet:**', '**Saved:**'];
+	const sections = ['> [!x-author]', 'content $& {{title}}', '![[X_Posts/attachments/a.jpg]]'];
 	let index = -1; for (const section of sections) { const next = body.indexOf(section); assert(next > index, section); index = next; }
+	for (const absent of ['# Post by', '#bookmarks', '**Author:**', '**Original Tweet:**', '**Saved:**']) assert(!body.includes(absent), absent);
+	assert.equal(fm.post_url, p.url); assert.equal(fm.post_id, '123456789'); assert.equal(fm.images, 1); assert.equal(fm.videos, 0);
 	assert(!body.includes('## Properties')); assert(!body.includes('| Property |'));
 	assert(body.includes('\n\n\nlast')); assert(body.includes('\\!\\[\\[secret\\]\\]'));
 	const empty = h.renderNote(note(post({ text: '' }), { manualTags: [], autoTags: [] }), settings);
@@ -132,7 +134,7 @@ test('legacy custom templates remain supported and untouched by settings migrati
 	const settings = h.normalizeSettings({ templateMode: 'custom', noteTemplate: custom, frontmatterTemplate: 'name: "{{author_name}}"' });
 	assert.equal(settings.noteTemplate, custom); assert.equal(settings.frontmatterTemplate, 'name: "{{author_name}}"');
 	assert(h.renderNote(note(), settings).includes('Alice\nA post about'));
-	assert(h.DEFAULT_NOTE_TEMPLATE.startsWith('# [title]')); assert(h.DEFAULT_FRONTMATTER_TEMPLATE.includes('"[tags]"'));
+	assert(h.DEFAULT_NOTE_TEMPLATE.startsWith('[author_header]')); assert(h.DEFAULT_FRONTMATTER_TEMPLATE.includes('"[tags]"'));
 });
 
 test('saved date uses an English-friendly configurable format instead of a Japanese locale', () => {
@@ -140,8 +142,9 @@ test('saved date uses an English-friendly configurable format instead of a Japan
 	const defaults = h.normalizeSettings();
 	assert.equal(defaults.dateFormat, 'YYYY-MM-DD HH:mm');
 	assert.equal(h.normalizeSettings({ dateFormat: '  ' }).dateFormat, 'YYYY-MM-DD HH:mm');
-	const output = h.renderNote(note(), defaults);
+	const output = h.renderNote(note(), { ...defaults, templateMode: 'custom', noteTemplate: '[saved_line]' });
 	assert.match(output, /\*\*Saved:\*\* \d{4}-\d{2}-\d{2} \d{2}:\d{2}\n/);
+	assert.match(h.frontmatter(h.renderNote(note(), defaults)).date_saved, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/);
 	assert(!/[年月日]/.test(output));
 	const custom = h.renderNote(note(), { ...defaults, templateMode: 'custom', noteTemplate: '[saved_display]', frontmatterTemplate: '' });
 	assert.equal(custom, h.formatSavedDate(new Date('2026-01-01T12:00:00Z'), 'YYYY-MM-DD HH:mm') + '\n');

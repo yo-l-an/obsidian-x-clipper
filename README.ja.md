@@ -41,7 +41,7 @@ URLリンク方式ではクリックするまでメディアを取得しませ�
 
 ## ノートとテンプレート
 
-デフォルト本文の順序は **Title → Tags → Replying to → Images / Videos → Post Content → Quoted post → Community note → Author → Posted → Original Tweet → Saved** です。デフォルトのYAMLには投稿日時 `date_posted` も含みます。末尾にPropertiesの要約は追加しません。データがない項目は省略します。タイトルは取得APIの専用タイトルではなく、Post by 著者名から生成します。
+デフォルトのノート本文はポストのみで、Xと同じ見た目です：**アイコン・名前・@ユーザー名 → 返信先 → 記事タイトル（記事のみ） → 本文 → 画像・動画 → 投票 → 引用ポスト（メディア含む） → コミュニティノート**。タイトル見出し（ファイル名がタイトル）やAuthor／Saved／元ポストへのリンク行はありません。技術的な情報はすべてProperties（Frontmatter）に保存し、並べ替え・絞り込みに使えます：author、author_handle、author_url、post_url、post_id、article_title、date_posted、date_saved（ローカル時刻の日時プロパティ）、lang、reply_to、quoted_post、likes、reposts、replies、quotes、bookmarks、views、images、videos、community_note、tags。値のないプロパティは省略します。
 
 Propertiesの正本はObsidianの仕様に従ってファイル先頭のYAMLへ保存します。上部の標準Properties UIを隠したい場合は、Obsidian側のProperties in documentをHiddenにしてください。プラグインはその全体設定を変更しません。`[properties]` 変数は独自テンプレート向けに残していますが、デフォルトでは使いません。既存ノートの本文は書き換えません。
 

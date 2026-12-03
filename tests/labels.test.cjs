@@ -11,7 +11,8 @@ test('labels default to the previous text and are normalized safely', () => {
 
 test('custom title, line labels and media labels are used in notes', () => {
 	const h = harness();
-	const settings = h.normalizeSettings({ skippedMediaMode: 'links', downloadImages: false, labels: { title: 'Tweet from @[author_screen_name] [unknown]', author: '', original: 'Source', originalLink: 'Open *post*', saved: 'Clipped', image: 'Picture', downloadFailed: '' } });
+	const settings = h.normalizeSettings({ skippedMediaMode: 'links', downloadImages: false, labels: { title: 'Tweet from @[author_screen_name] [unknown]', author: '', original: 'Source', originalLink: 'Open *post*', saved: 'Clipped', image: 'Picture', downloadFailed: '' },
+		templateMode: 'custom', frontmatterTemplate: '', noteTemplate: '# [title]\n\n[author_line]\n\n[media]\n\n[original_line]\n\n[saved_line]' });
 	const p = post({ media: [{ kind: 'image', sourceUrl: 'https://pbs.twimg.com/a.jpg', index: 1 }] });
 	const output = h.renderNote(note(p, { media: [{ ...p.media[0], status: 'skipped' }] }), settings);
 	assert(output.includes('# Tweet from @alice \\[unknown\\]\n')); assert(output.includes('\n[Alice](<https://x.com/alice>)\n'));
@@ -30,9 +31,9 @@ test('file name format always keeps the post ID and respects the text length', (
 
 test('template editor edits labels with live preview and saves them', async () => {
 	const h = harness(), plugin = new h.Plugin(); await plugin.loadSettings(); let closed = 0;
-	const editor = new h.TemplateEditor(h.app, plugin, new h.Element(), () => { closed++; }); editor.load(); await editor.refreshPreview();
-	await h.widgets.find(w => w.setting === 'Title').input('Saved from [author_name]'); await editor.refreshPreview();
-	assert(h.renderCalls.at(-1).markdown.includes('# Saved from Example Author')); assert.equal(plugin.settings.labels.title, 'Post by [author_name]');
+	const container = new h.Element(), editor = new h.TemplateEditor(h.app, plugin, container, () => { closed++; }); editor.load(); await editor.refreshPreview();
+	await h.widgets.find(w => w.setting === 'Title').input('Saved from [author_name]'); await h.widgets.find(w => w.setting === 'File name').input('[title]'); await editor.refreshPreview();
+	assert.equal(container.querySelectorAll('.x-clipper-template-file-name')[0].text, 'File name: Saved from Example Author (123456789).md'); assert.equal(plugin.settings.labels.title, 'Post by [author_name]');
 	await editor.save(); assert.equal(plugin.settings.labels.title, 'Saved from [author_name]'); assert.equal(plugin.settings.templateMode, 'default'); assert.equal(closed, 1);
 });
 
@@ -43,11 +44,11 @@ test('variable picker documents every variable once and inserts into the focused
 	const plugin = new h.Plugin(); await plugin.loadSettings();
 	const editor = new h.TemplateEditor(h.app, plugin, new h.Element(), () => {}); editor.load();
 	const body = h.widgets.find(w => w.setting === 'Markdown body'), yaml = h.widgets.find(w => w.setting === 'YAML frontmatter');
-	editor.insertVariable('likes'); assert(body.value.endsWith('[saved_line][likes]'));
-	yaml.inputEl.events.focus(); editor.insertVariable('lang'); editor.insertVariable('views');
-	assert(yaml.value.endsWith('tags: "[tags]"\nlang: "[lang]"\nviews: "[views]"'));
+	editor.insertVariable('likes'); assert(body.value.endsWith('[community_note_block][/if][likes]'));
+	yaml.inputEl.events.focus(); editor.insertVariable('author_description'); editor.insertVariable('author_followers');
+	assert(yaml.value.endsWith('tags: "[tags]"\nauthor_description: "[author_description]"\nauthor_followers: "[author_followers]"'));
 	const before = yaml.value; editor.insertVariable('date_posted'); assert.equal(yaml.value, before); assert.match(h.notices.at(-1), /already has a date_posted/);
 	editor.insertVariable('stats_line'); assert(body.value.endsWith('[likes][stats_line]')); assert.match(h.notices.at(-1), /Markdown body only/);
 	await editor.refreshPreview(); await editor.save();
-	assert(plugin.settings.frontmatterTemplate.includes('views: "[views]"')); assert.equal(plugin.settings.templateMode, 'custom');
+	assert(plugin.settings.frontmatterTemplate.includes('author_followers: "[author_followers]"')); assert.equal(plugin.settings.templateMode, 'custom');
 });

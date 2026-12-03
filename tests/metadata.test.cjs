@@ -37,9 +37,12 @@ test('default template shows reply, quote, note and posted time; YAML gets typed
 	const h = harness(), settings = h.normalizeSettings();
 	const p = h.normalizePostResponse({ tweet: fxTweet }, 'fx', ref);
 	const output = h.renderNote(note(p), settings), fm = h.frontmatter(output);
-	assert.equal(fm.date_posted, '2025-12-31T09:30:00.000Z');
-	const order = ['# Post by Alice', '**Replying to:** [@bob](<https://x.com/bob/status/41>)', 'Replying with a quote', '> **Quoting:** [Carol (@carol)](<https://x.com/carol/status/40>)\n> Original \\*idea\\*\n> second line', '> [!note] Community note\n> Needs context.', '**Author:**', '**Posted:** 2025-12-31', '**Original Tweet:**', '**Saved:**'];
+	assert.equal(fm.date_posted, h.propertyDate(new Date('2025-12-31T09:30:00Z'))); assert.match(fm.date_posted, /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/);
+	assert.deepEqual([fm.author_handle, fm.post_id, fm.lang, fm.reply_to, fm.quoted_post, fm.likes, fm.reposts, fm.replies, fm.quotes, fm.bookmarks, fm.views, fm.community_note],
+		['alice', '42', 'en', 'https://x.com/bob/status/41', 'https://x.com/carol/status/40', 1234, 5, 6, 1, 2, 98765, 'Needs context.']);
+	const order = ['> [!x-author]\n> ![alice|48](<https://pbs.twimg.com/profile_images/a.jpg>) **[Alice](<https://x.com/alice>)**  \n> [@alice](<https://x.com/alice>)', '**Replying to:** [@bob](<https://x.com/bob/status/41>)', 'Replying with a quote', '> **Quoting:** [Carol (@carol)](<https://x.com/carol/status/40>)\n> Original \\*idea\\*\n> second line', '> [!note] Community note\n> Needs context.'];
 	let index = -1; for (const part of order) { const next = output.indexOf(part); assert(next > index, part); index = next; }
+	for (const absent of ['# ', '**Author:**', '**Posted:**', '**Saved:**', 'Original Tweet']) assert(!output.slice(output.indexOf('\n---\n')).includes(absent), absent);
 	const custom = h.normalizeSettings({ templateMode: 'custom', noteTemplate: '[stats_line]|[lang]|[if views]v[/if]', frontmatterTemplate: 'likes: "[likes]"\nviews: "[views]"\nfollowers: "[author_followers]"' });
 	const out = h.renderNote(note(p), custom);
 	assert(out.includes('1,234 likes · 5 reposts · 6 replies · 98,765 views|en|v'));
@@ -48,12 +51,12 @@ test('default template shows reply, quote, note and posted time; YAML gets typed
 	assert.equal(h.renderNote(note(post()), bodyOnly), '||\n');
 	assert.equal(h.renderNote(note(post({ likes: 3 })), { ...bodyOnly, labels: { ...custom.labels, stats: '♥ [likes] · [views] views' } }), '♥ 3||\n');
 	const plainPost = h.renderNote(note(post()), settings);
-	for (const absent of ['Replying to', 'Quoting', '[!note]', '**Posted:**', 'date_posted']) assert(!plainPost.includes(absent), absent);
+	for (const absent of ['Replying to', 'Quoting', '[!note]', 'date_posted', 'likes', 'lang']) assert(!plainPost.includes(absent), absent);
 });
 
 test('title and file name formats can use the posted date; old default templates migrate', () => {
 	const h = harness(), p = post({ postedAt: new Date('2025-12-31T09:30:00Z') });
-	const settings = h.normalizeSettings({ dateFormat: 'YYYY', labels: { title: '[author_name] on [posted_display]', fileName: '[posted_display] [author_screen_name]' } });
+	const settings = h.normalizeSettings({ dateFormat: 'YYYY', templateMode: 'custom', noteTemplate: '# [title]', labels: { title: '[author_name] on [posted_display]', fileName: '[posted_display] [author_screen_name]' } });
 	assert(h.renderNote(note(p), settings).includes('# Alice on 2025')); assert.equal(h.renderFileName(p, new Date(), settings), '2025 alice (123456789).md');
 	const legacy = h.normalizeSettings({ noteTemplate: '# {{title}}', frontmatterTemplate: 'author: "{{author_name}}"\nauthor_url: "{{author_url}}"\npost_url: "{{post_url}}"\ndate_saved: "{{date_saved}}"\ntags: "{{tags}}"' });
 	assert.equal(legacy.frontmatterTemplate, h.DEFAULT_FRONTMATTER_TEMPLATE); assert(legacy.frontmatterTemplate.includes('date_posted'));

@@ -50,7 +50,22 @@ Downloaded media is fetched sequentially at the best available quality: images a
 
 ## Templates
 
-The default body is ordered **Title → Tags → Replying to → Images / Videos → Post Content → Quoted post → Community note → Author → Posted → Original Tweet → Saved**. It does not append a Properties summary. Empty sections are omitted. The default title is Post by Author; change it in the template editor. The default frontmatter also stores `date_posted`. Notes saved earlier are not rewritten.
+The default note contains only the post, laid out like on X: **profile picture, name and @handle → Replying to → article headline (X Articles) → text → images / videos → poll → quoted post (with its media) → community note**. There is no title heading (the file name is the title) and no Author / Saved / Original link lines. Empty sections are omitted. Everything technical is stored as Properties (frontmatter) so you can sort, filter and search by it:
+
+| Property | Content |
+|---|---|
+| author, author_handle, author_url | Display name, handle, profile link |
+| post_url, post_id | Link and ID of the post (used to recognize already-saved posts) |
+| article_title | X Article headline, if any |
+| date_posted, date_saved | Date & time properties (local time) |
+| lang | Language code |
+| reply_to, quoted_post | Links to the replied-to and quoted posts |
+| likes, reposts, replies, quotes, bookmarks, views | Counts at clipping time, as numbers |
+| images, videos | Number of images and videos |
+| community_note | Community note text |
+| tags | Tags as a list |
+
+Properties without a value are left out. The title, Author, Posted, Saved and Original lines are still available as variables, and their labels can be changed, if you want them back in a custom template.
 
 Properties remain YAML frontmatter at the start of the file, as required by Obsidian. Obsidian can still show its native Properties panel at the top; configure Properties in document in Obsidian if you want to hide it. The plugin does not change that global setting. The optional `[properties]` variable remains available for custom templates, but it is not included in the default. Existing saved notes are not rewritten.
 
@@ -105,10 +120,9 @@ Keep YAML in the separate frontmatter editor, without `---` delimiters:
 
 ```yaml
 author: "[author_name]"
-author_url: "[author_url]"
 post_url: "[post_url]"
 date_posted: "[date_posted]"
-date_saved: "[date_saved]"
+likes: "[likes]"
 tags: "[tags]"
 category: research
 reviewed: false
@@ -129,8 +143,8 @@ Use plain property names and flat scalar values/lists. Quote literal dates. Nest
 | image_paths, video_paths | Vault-relative paths of successful downloads only. |
 | image_count, video_count | Original media counts, including skipped files. |
 | downloaded_media_count | Number of successfully saved media files. |
-| date_saved, saved_display | ISO saving timestamp and display date in the configured Saved date format. |
-| date_posted, posted_display | ISO publishing timestamp of the post and its display date (same format). |
+| date_saved, saved_display | Saving time as a Date & time property value (YYYY-MM-DDTHH:mm:ss, local time) and as display text in the configured date format. |
+| date_posted, posted_display | Publishing time of the post, in the same two forms. |
 | likes, reposts, replies, quotes, bookmarks, views | Engagement counts at clipping time, as numbers. Some are only available from FxTwitter. |
 | lang | Language code reported by X, e.g. en. |
 | reply_to, reply_to_url | Handle and URL of the post being replied to. |

@@ -1,27 +1,23 @@
 export const X_ICON_ID = "x-logo";
 export const X_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" fill="currentColor"><path d="M58.17 43.09 79.7 18h-5.1L55.9 40.08 41.82 18H24l22.58 32.87L24 76.84h5.1l19.74-22.95L63.18 76.84H81L58.17 43.09ZM51.38 51.57l-2.29-3.27L31.34 21.5h7.83l14.69 21.01 2.29 3.27 19.09 27.31h-7.83L51.38 51.57Z"/></svg>`;
 
-export const DEFAULT_NOTE_TEMPLATE = `# [title][if tags_inline]
+// Only the post itself, laid out like on X. Technical and filterable data is in
+// the frontmatter (Obsidian's Properties), and the file name serves as the title.
+export const DEFAULT_NOTE_TEMPLATE = `[author_header][if reply_line]
 
-[tags_inline][/if][if reply_line]
+[reply_line][/if][if article_title]
 
-[reply_line][/if][if media]
+# [article_title][/if][if post_text]
 
-[media][/if][if post_text]
+[post_text][/if][if media]
 
-[post_text][/if][if quote_block]
+[media][/if][if poll_block]
+
+[poll_block][/if][if quote_block]
 
 [quote_block][/if][if community_note_block]
 
-[community_note_block][/if][if author_line]
-
-[author_line][/if][if posted_line]
-
-[posted_line][/if]
-
-[original_line]
-
-[saved_line]`;
+[community_note_block][/if]`;
 
 // Default body of 1.1.x–1.2.x, kept to recognize templates saved from older defaults.
 const V1_DEFAULT_NOTE_TEMPLATE = `# [title][if tags_inline]
@@ -48,10 +44,25 @@ const PREVIOUS_DEFAULT_NOTE_TEMPLATE = LEGACY_DEFAULT_NOTE_TEMPLATE + `{{#if pro
 {{properties}}{{/if}}`;
 
 export const DEFAULT_FRONTMATTER_TEMPLATE = `author: "[author_name]"
+author_handle: "[author_screen_name]"
 author_url: "[author_url]"
 post_url: "[post_url]"
+post_id: "[post_id]"
+article_title: "[article_title]"
 date_posted: "[date_posted]"
 date_saved: "[date_saved]"
+lang: "[lang]"
+reply_to: "[reply_to_url]"
+quoted_post: "[quote_url]"
+likes: "[likes]"
+reposts: "[reposts]"
+replies: "[replies]"
+quotes: "[quotes]"
+bookmarks: "[bookmarks]"
+views: "[views]"
+images: "[image_count]"
+videos: "[video_count]"
+community_note: "[community_note]"
 tags: "[tags]"`;
 const V1_DEFAULT_FRONTMATTER_TEMPLATE = `author: "[author_name]"
 author_url: "[author_url]"

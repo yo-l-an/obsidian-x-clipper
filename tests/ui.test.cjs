@@ -109,7 +109,7 @@ test('preview strips active embeds and HTML, and stale renders cannot replace ne
 	const safe = h.preparePreviewMarkdown('![[local.jpg]]\n![remote](<https://example.test/a.png>)\n![ref][a]\n<img src="https://example.test/a.png">');
 	assert(!safe.includes('![[')); assert(!safe.includes('<img')); assert(safe.includes('\\!\\[ref]'));
 	const plugin = new h.Plugin(), container = new h.Element(); let release;
-	h.app.renderHook = async markdown => { if (markdown.includes('Post by')) await new Promise(resolve => { release = resolve; }); };
+	h.app.renderHook = async markdown => { if (markdown.includes('Example Author')) await new Promise(resolve => { release = resolve; }); };
 	const editor = new h.TemplateEditor(h.app, plugin, container, () => {}); editor.load();
 	await h.widgets.find(w => w.setting === 'Markdown body').input('New preview'); await editor.refreshPreview();
 	release(); await new Promise(resolve => setImmediate(resolve));

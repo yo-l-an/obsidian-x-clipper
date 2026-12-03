@@ -111,7 +111,7 @@ test('invalid saved templates fall back without overwriting their source', async
 	const h = harness(), plugin = new h.Plugin();
 	plugin.settings = h.normalizeSettings({ templateMode: 'custom', noteTemplate: '{{unknown}}' }); api(h, post());
 	await plugin.clipPost(post().url, false, '');
-	assert.equal(plugin.settings.noteTemplate, '{{unknown}}'); assert(notes(h)[0].content.includes('Original Tweet')); assert(h.notices.some(n => n.includes('using the default')));
+	assert.equal(plugin.settings.noteTemplate, '{{unknown}}'); assert(notes(h)[0].content.includes('> [!x-author]')); assert(h.notices.some(n => n.includes('using the default')));
 });
 
 test('a settings snapshot keeps media policy stable while the request is pending', async () => {

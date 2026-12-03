@@ -31,8 +31,8 @@ export const VARIABLE_GROUPS: ReadonlyArray<{ name: string; variables: ReadonlyA
 		["author_avatar", "Profile picture, shown from X (not downloaded)"], ["author_header", "Profile picture, name and @handle, like on X"],
 	] },
 	{ name: "Dates", variables: [
-		["date_posted", "When the post was published (ISO)"], ["posted_display", "Publishing date in your date format"],
-		["date_saved", "When you clipped it (ISO)"], ["saved_display", "Clipping date in your date format"],
+		["date_posted", "When the post was published (date & time property)"], ["posted_display", "Publishing date in your date format"],
+		["date_saved", "When you clipped it (date & time property)"], ["saved_display", "Clipping date in your date format"],
 	] },
 	{ name: "Engagement", variables: [
 		["likes", "Likes"], ["reposts", "Reposts"], ["replies", "Replies"], ["quotes", "Quote posts"], ["bookmarks", "Bookmarks"], ["views", "Views"],
@@ -360,7 +360,7 @@ export function fillFormat(format: string, values: ReadonlyMap<string, unknown>)
 function metadataValues(post: PostData, settings: XClipperSettings): Array<[string, Value]> {
 	const optional = <T extends string | number>(value: T | undefined): T | null => value === undefined ? null : value;
 	return [
-		["date_posted", post.postedAt ? post.postedAt.toISOString() : null],
+		["date_posted", post.postedAt ? propertyDate(post.postedAt) : null],
 		["posted_display", post.postedAt ? formatSavedDate(post.postedAt, settings.dateFormat) : null],
 		["likes", optional(post.likes)], ["reposts", optional(post.reposts)], ["replies", optional(post.replies)], ["quotes", optional(post.quotes)],
 		["bookmarks", optional(post.bookmarks)], ["views", optional(post.views)], ["lang", optional(post.lang)],
@@ -376,7 +376,7 @@ function formatValues(post: PostData, savedAt: Date, settings: XClipperSettings)
 	return new Map<string, unknown>([
 		["author_name", post.authorName], ["author_screen_name", post.authorScreenName], ["post_id", post.id], ["post_url", post.url],
 		["article_title", post.articleTitle || ""], ["post_text", post.text],
-		["date_saved", savedAt.toISOString()], ["saved_display", formatSavedDate(savedAt, settings.dateFormat)],
+		["date_saved", propertyDate(savedAt)], ["saved_display", formatSavedDate(savedAt, settings.dateFormat)],
 		...metadataValues(post, settings),
 	]);
 }
@@ -409,6 +409,12 @@ export function renderFileName(post: PostData, savedAt: Date, settings: XClipper
 	return `${name || "post"} (${post.id}).md`;
 }
 
+// Local date and time in the form Obsidian recognizes as a "Date & time" property,
+// so notes can be sorted and filtered by it.
+export function propertyDate(date: Date): string {
+	return moment(date).format("YYYY-MM-DDTHH:mm:ss");
+}
+
 // Uses Obsidian's bundled moment, which follows the app's display language.
 export function formatSavedDate(date: Date, format = DEFAULT_DATE_FORMAT): string {
 	return moment(date).format(format.trim() || DEFAULT_DATE_FORMAT);
@@ -422,7 +428,7 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 		["title", renderTitle(post, data.savedAt, settings)], ["article_title", post.articleTitle || ""], ["post_id", post.id], ["post_url", post.url],
 		["author_name", post.authorName], ["author_screen_name", post.authorScreenName], ["author_url", post.authorUrl], ["post_text", post.text],
 		["tags", tags], ["manual_tags", normalizeTags(data.manualTags)], ["auto_tags", normalizeTags(data.autoTags)],
-		["date_saved", data.savedAt.toISOString()], ["saved_display", saved],
+		["date_saved", propertyDate(data.savedAt)], ["saved_display", saved],
 		["downloaded_media_count", data.media.filter((item) => item.status === "downloaded").length],
 		...metadataValues(post, settings),
 	]);
@@ -491,7 +497,7 @@ export function previewData(settings: XClipperSettings, variant = "media"): Note
 	];
 	return {
 		post: { id: "123456789", url: "https://x.com/example/status/123456789", authorName: variant === "quotes" ? 'Example "Artist"' : "Example Author", authorScreenName: "example", authorUrl: "https://x.com/example", text: "Example post content.\nA second line with #tools.", media,
-			postedAt: new Date("2025-12-31T09:30:00.000Z"), likes: 1234, reposts: 56, replies: 7, views: 89012, lang: "en",
+			authorAvatarUrl: "https://pbs.twimg.com/profile_images/1/example_400x400.jpg", postedAt: new Date("2025-12-31T09:30:00.000Z"), likes: 1234, reposts: 56, replies: 7, views: 89012, lang: "en",
 			...(variant === "media" ? { quoteUrl: "https://x.com/someone/status/987654321", quoteAuthorName: "Someone", quoteAuthorScreenName: "someone", quoteText: "The quoted post." } : {}) },
 		media: media.map((item) => (item.kind === "image" ? settings.downloadImages : settings.downloadVideos)
 			? { ...item, status: "downloaded", localPath: `X_Posts/attachments/example.${item.kind === "image" ? "jpg" : "mp4"}` }
