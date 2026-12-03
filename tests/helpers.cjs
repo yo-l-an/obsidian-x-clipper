@@ -78,7 +78,26 @@ function harness() {
 		file.parent = parent; parent.children.push(file); files.set(file.path, file); return file;
 	}
 	const frontmatter = content => { const m = typeof content === 'string' && content.match(/^---\n([\s\S]*?)\n---/); try { return m ? yaml.load(m[1]) : undefined; } catch { return undefined; } };
-	const app = { vault, metadataCache: { getFileCache: file => ({ frontmatter: frontmatter(file.content) }) }, workspace: { getLeaf: () => ({ openFile: async file => { operations.push(['open', file.path]); if (app.failOpen) throw Error('open failed'); } }) } };
+	// Link resolution like Obsidian's: full path, path without ".md", or a unique file name.
+	const linkDest = linkpath => files.get(linkpath) instanceof TFile ? files.get(linkpath) : files.get(`${linkpath}.md`) || [...files.values()].find(f => f instanceof TFile && (f.name === linkpath || f.name === `${linkpath}.md`)) || null;
+	const metadataCache = {
+		getFileCache: file => ({ frontmatter: frontmatter(file.content) }),
+		getFirstLinkpathDest: linkpath => linkDest(linkpath),
+		set resolvedLinks(value) { this.override = value; },
+		get resolvedLinks() {
+			if (this.override) return this.override;
+			const result = {};
+			for (const file of files.values()) {
+				if (!(file instanceof TFile) || file.extension !== 'md' || typeof file.content !== 'string') continue;
+				result[file.path] = {};
+				for (const m of file.content.matchAll(/\[\[([^\]|#^\n]+)/g)) { const dest = linkDest(m[1].trim()); if (dest) result[file.path][dest.path] = (result[file.path][dest.path] || 0) + 1; }
+			}
+			return result;
+		},
+	};
+	vault.process = async (file, fn) => { operations.push(['process', file.path]); file.content = fn(file.content); return file.content; };
+	const fileManager = { trashFile: async file => { operations.push(['trash', file.path]); files.delete(file.path); file.parent.children = file.parent.children.filter(f => f !== file); } };
+	const app = { vault, metadataCache, fileManager, workspace: { getLeaf: () => ({ openFile: async file => { operations.push(['open', file.path]); if (app.failOpen) throw Error('open failed'); } }) } };
 	let request = async () => { throw Error('unexpected network'); };
 	const clipboard = { readText: async () => '', writeText: async text => { operations.push(['clipboard', text]); } };
 	class BasePlugin { constructor() { this.app = app; } async loadData() { return this.savedData; } async saveData(value) { if (this.failSettings) throw Error('settings failed'); this.savedData = value; } }

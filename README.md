@@ -32,6 +32,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - X-style author header (`[author_header]`) with a remote profile picture. (`b29e3be`)
 - Quoted posts are shown as an X-style card with the quoted author's picture, name and @handle (`[quote_block]`). (`cc66198`)
 - Quoted posts are saved as their own notes in `quoted/` (media in `quoted/attachments/`) and embedded in the clipped note. (`19c4b35`)
+- Clipping a post that was only quoted upgrades it: links move to the full clip and the quoted copy is removed. (`UHASH`)
 - Fixed the template editor panes overlapping on phones. (`dc82c5e`)
 
 **Other**
@@ -56,7 +57,9 @@ X shortens every link to t.co. FxTwitter and vxTwitter normally return the full 
 
 When a clipped post quotes another post, X Clipper fetches the quoted post in full and saves it as its own note in `{Posts folder}/quoted/`, with its images and videos in `{Posts folder}/quoted/attachments/`. Quoted posts stay apart from the posts you clipped yourself. The clipped note embeds the quoted note (`![[…]]`) where the quote appears, styled as a card. The quoted note uses the same templates, without your manual tags. If that post quotes yet another post, the deeper quote stays inside its note as a card.
 
-If the quoted post already has a note (in `quoted/` or in the posts folder), it is embedded instead of saved again. If the quoted post cannot be fetched or saved, the quote is kept inside the clipped note as a card, as when **Save quoted posts as notes** is off. With t.co expansion set to ask, one prompt covers both posts.
+If the quoted post already has a note, it is linked without a notice: the clipped note in the posts folder if there is one, otherwise its note in `quoted/`.
+
+A clipped note is always preferred over a quoted copy. When you clip a post that was only saved as a quoted post, X Clipper tells you it is upgrading it: the full clip is saved in the posts folder, every link and embed pointing to the quoted copy is changed to point to the clip, and the quoted copy and its attachments (unless used elsewhere) are moved to the trash. The same clean-up happens when a post exists both as a clip and as a quoted copy (from older versions), the next time it is clipped or quoted. If the quoted post cannot be fetched or saved, the quote is kept inside the clipped note as a card, as when **Save quoted posts as notes** is off. With t.co expansion set to ask, one prompt covers both posts.
 
 Saving the same post again keeps the existing note, including your edits, and does not download its media again. Posts are recognized by their `post_url` property, or by the post ID in older file names. Existing notes and attachments are never bulk-renamed or migrated.
 

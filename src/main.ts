@@ -216,18 +216,61 @@ export default class XClipperPlugin extends Plugin {
 		return result;
 	}
 
-	// The quoted post's own note: an existing one (clipped or quoted before), or the
-	// fully fetched post to save in the "quoted" folder. Undefined keeps the inline card.
+	// The quoted post's own note: an existing one, or the fully fetched post to save
+	// in the "quoted" folder. Undefined keeps the inline card. A clipped note wins
+	// over a quoted one; if both exist, the quoted one is upgraded to the clip.
 	private async findQuotedPost(post: PostData, settings: XClipperSettings): Promise<{ existing?: TFile; post?: PostData } | undefined> {
 		const reference = post.quoteUrl ? parsePostUrl(post.quoteUrl) : undefined;
 		if (!settings.saveQuotedPosts || !reference || reference.statusId === post.id) return undefined;
+		const clipped = await this.findById(reference.statusId, settings.postsFolder);
+		const quoted = await this.findById(reference.statusId, quotedFolder(settings.postsFolder));
+		if (clipped && quoted) {
+			new Notice("The quoted post is already clipped; its quoted copy is replaced by the clipped note.");
+			await this.upgradeQuotedNote(quoted, clipped, settings);
+		}
+		if (clipped || quoted) return { existing: clipped ?? quoted };
 		try {
-			const quoted = await fetchPostData(reference, (apiUrl) => requestUrl({ url: apiUrl, method: "GET", throw: false }));
-			const existing = await this.findExisting(quoted, quotedFolder(settings.postsFolder)) ?? await this.findExisting(quoted, settings.postsFolder);
-			return existing ? { existing } : { post: quoted };
+			return { post: await fetchPostData(reference, (apiUrl) => requestUrl({ url: apiUrl, method: "GET", throw: false })) };
 		} catch (error) {
 			new Notice(`Could not fetch the quoted post; it is kept inside the note. ${errorMessage(error)}`);
 			return undefined;
+		}
+	}
+
+	private findById(id: string, folder: string): Promise<TFile | undefined> {
+		return this.findExisting({ id, url: "", authorName: "", authorScreenName: "", authorUrl: "", text: "", media: [] }, folder);
+	}
+
+	// Points every link to `from` at `to` (embeds, links and link properties alike).
+	private async relink(from: TFile, to: TFile): Promise<void> {
+		const target = to.path.replace(/\.md$/, "");
+		const sources = Object.entries(this.app.metadataCache.resolvedLinks || {})
+			.filter(([source, targets]) => source !== from.path && Object.prototype.hasOwnProperty.call(targets, from.path)).map(([source]) => source);
+		for (const source of sources) {
+			const file = this.app.vault.getAbstractFileByPath(source);
+			if (!(file instanceof TFile)) continue;
+			await this.app.vault.process(file, (content) => content.replace(/(!?)\[\[([^\]|#^\n]+)((?:[#^|][^\]\n]*)?)\]\]/g, (match: string, bang: string, linkpath: string, rest: string) =>
+				this.app.metadataCache.getFirstLinkpathDest(linkpath.trim(), file.path) === from ? `${bang}[[${target}${rest}]]` : match));
+		}
+	}
+
+	// Replaces a quoted post's note by the clipped note of the same post: links move
+	// to the clip, then the quoted note and its now unused attachments go to the trash.
+	private async upgradeQuotedNote(quoted: TFile, clipped: TFile, settings: XClipperSettings): Promise<void> {
+		try {
+			const attachments = `${quotedFolder(settings.postsFolder)}/attachments/`;
+			const content = await this.app.vault.cachedRead(quoted);
+			const media = [...content.matchAll(/!\[\[([^\]|#^\n]+)/g)]
+				.map((match) => this.app.metadataCache.getFirstLinkpathDest(match[1].trim(), quoted.path))
+				.filter((file): file is TFile => file instanceof TFile && file.path.startsWith(attachments));
+			await this.relink(quoted, clipped);
+			await this.app.fileManager.trashFile(quoted);
+			for (const file of new Set(media)) {
+				const used = Object.entries(this.app.metadataCache.resolvedLinks || {}).some(([source, targets]) => source !== quoted.path && Object.prototype.hasOwnProperty.call(targets, file.path));
+				if (!used && this.app.vault.getAbstractFileByPath(file.path) === file) await this.app.fileManager.trashFile(file);
+			}
+		} catch (error) {
+			new Notice(`Could not fully replace the quoted copy of this post. ${errorMessage(error)}`);
 		}
 	}
 
@@ -284,8 +327,11 @@ export default class XClipperPlugin extends Plugin {
 			new Notice("Fetching post data...");
 			let post = await fetchPostData(reference, (apiUrl) => requestUrl({ url: apiUrl, method: "GET", throw: false }));
 			const existing = await this.findExisting(post, settings.postsFolder);
+			const quotedCopy = await this.findExisting(post, quotedFolder(settings.postsFolder));
+			if (quotedCopy) new Notice("This post was saved as a quoted post; it will be upgraded to a full clip.");
 			if (existing) {
-				new Notice("This post is already saved. The existing note was kept unchanged.");
+				if (quotedCopy) await this.upgradeQuotedNote(quotedCopy, existing, settings);
+				else new Notice("This post is already saved. The existing note was kept unchanged.");
 				await this.afterSave(existing, settings, shouldOpen);
 				return;
 			}
@@ -311,6 +357,7 @@ export default class XClipperPlugin extends Plugin {
 			const content = renderNote({ post, media: batch.items, manualTags, autoTags, savedAt, quoteNote: quoteNote?.path }, settings, compiled);
 			const file = await this.savePostAsNote(renderFileName(post, savedAt, settings, compiled), settings.postsFolder, content);
 			committed = true;
+			if (quotedCopy) await this.upgradeQuotedNote(quotedCopy, file, settings);
 			const count = (status: "downloaded" | "skipped" | "failed"): number => batch.items.filter((item) => item.status === status).length;
 			new Notice(`Post saved. Media: ${count("downloaded")} downloaded, ${count("skipped")} skipped, ${count("failed")} failed.`);
 			const errors = batch.items.filter((item) => item.status === "failed").map((item) => `${item.kind} ${item.index}: ${item.error}`);
