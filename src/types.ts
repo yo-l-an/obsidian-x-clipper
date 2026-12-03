@@ -14,6 +14,10 @@ export interface PostData {
 	authorUrl: string;
 	text: string;
 	media: SourceMedia[];
+	/** Set for X Articles: the article headline. */
+	articleTitle?: string;
+	/** True when text is already safe Markdown (converted X Article content). */
+	textIsMarkdown?: boolean;
 }
 export interface MediaResult extends SourceMedia {
 	status: "downloaded" | "skipped" | "failed";

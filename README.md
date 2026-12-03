@@ -8,6 +8,8 @@ Save X (Twitter) posts as Obsidian notes, with optional local images and videos.
 
 Paste a post URL using the ribbon's X icon or the **Clip post** command. Add space-separated tags, choose whether to open the note, then select **Clip post**. A failed save keeps the dialog's input. Closing the dialog does not cancel an active save.
 
+X Articles (long-form posts) are saved in full: headings, lists, quotes, links, bold/italic, code blocks, LaTeX and embedded posts are converted to Markdown, the article headline becomes the note title, and the cover image and inline images/videos are treated like post media.
+
 The plugin fetches public post data using FxTwitter, with vxTwitter as a fallback. It does not require your X credentials or an API key. These third-party services receive the requested post identifier. Private, deleted or unavailable posts may not be retrievable.
 
 New filenames include the post ID. Saving the same post again keeps the existing note, including your edits, and does not download its media again. Old notes are also recognized when their post_url metadata identifies the post. Existing notes and attachments are never bulk-renamed or migrated.
@@ -80,7 +82,7 @@ Use plain property names and flat scalar values/lists. Quote literal dates. Nest
 
 | Variables | Type / meaning |
 |---|---|
-| title, post_text | Generated title and post text. |
+| title, post_text | Generated title (the headline for X Articles) and post text (full Markdown for X Articles). |
 | post_id, post_url | Post ID as a string, canonical post URL. |
 | author_name, author_screen_name, author_url | Author information. |
 | tags, manual_tags, auto_tags | Lists without #; combined, typed, and extracted tags. |

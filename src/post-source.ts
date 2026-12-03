@@ -1,4 +1,5 @@
 import { record } from "./constants";
+import { articleMedia, articleTitle, articleToMarkdown } from "./article";
 import type { PostData, PostReference, SourceMedia } from "./types";
 
 const POST_HOSTS = new Set(["x.com", "www.x.com", "mobile.x.com", "m.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com", "m.twitter.com"]);
@@ -37,7 +38,10 @@ export function normalizePostResponse(value: unknown, provider: "fx" | "vx", ref
 	if (provider === "vx") items = list(post.media_extended).map((item) => mediaItem(item));
 	else if (Array.isArray(media.all) && media.all.length) items = media.all.map((item) => mediaItem(item));
 	else items = [...list(media.photos).map((item) => mediaItem(item, "image")), ...list(media.videos).map((item) => mediaItem(item, "video"))];
-	if ((post.text !== undefined && typeof post.text !== "string") || (typeof post.text !== "string" && !items.length)) throw new Error("API response does not contain a valid post");
+	const article = provider === "fx" && post.article && typeof post.article === "object" ? post.article : undefined;
+	const articleText = article ? articleToMarkdown(article) : "";
+	if (article) items = [...items, ...articleMedia(article, items.map((item) => item.sourceUrl)).map((item) => ({ ...item, index: 0 }))];
+	if ((post.text !== undefined && typeof post.text !== "string") || (typeof post.text !== "string" && !items.length && !articleText)) throw new Error("API response does not contain a valid post");
 	const returnedId = provider === "fx" ? post.id : post.tweetID;
 	if (returnedId !== undefined && returnedId !== reference.statusId) throw new Error("API returned a different post ID");
 	const author = record(post.author);
@@ -47,8 +51,11 @@ export function normalizePostResponse(value: unknown, provider: "fx" | "vx", ref
 	return {
 		id: reference.statusId, url: `https://x.com/${handle || "i"}/status/${reference.statusId}`,
 		authorName: typeof rawName === "string" && rawName.trim() ? rawName : handle || "Unknown",
-		authorScreenName: handle, authorUrl: handle ? `https://x.com/${handle}` : "", text: typeof post.text === "string" ? post.text : "",
+		authorScreenName: handle, authorUrl: handle ? `https://x.com/${handle}` : "",
+		text: articleText || (typeof post.text === "string" ? post.text : ""),
 		media: items.map((item, index) => ({ ...item, index: index + 1 })),
+		...(articleText ? { textIsMarkdown: true } : {}),
+		...(article && articleTitle(article) ? { articleTitle: articleTitle(article) } : {}),
 	};
 }
 export type PostRequest = (url: string) => Promise<{ status: number; json: unknown }>;

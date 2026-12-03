@@ -254,7 +254,7 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 	const tags = normalizeTags([...data.manualTags, ...data.autoTags]);
 	const saved = formatSavedDate(data.savedAt, settings.dateFormat);
 	const values: Values = new Map<string, Value>([
-		["title", `Post by ${post.authorName.replace(/[\r\n]+/g, " ")}`], ["post_id", post.id], ["post_url", post.url],
+		["title", post.articleTitle || `Post by ${post.authorName.replace(/[\r\n]+/g, " ")}`], ["post_id", post.id], ["post_url", post.url],
 		["author_name", post.authorName], ["author_screen_name", post.authorScreenName], ["author_url", post.authorUrl], ["post_text", post.text],
 		["tags", tags], ["manual_tags", normalizeTags(data.manualTags)], ["auto_tags", normalizeTags(data.autoTags)],
 		["date_saved", data.savedAt.toISOString()], ["saved_display", saved],
@@ -267,6 +267,7 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 	}
 	const frontmatter = frontmatterValues(compiled.frontmatter, values);
 	const body: Values = new Map([...values].map(([key, value]) => [key, typeof value === "string" ? escapeMarkdown(value) : value]));
+	if (post.textIsMarkdown) body.set("post_text", post.text);
 	body.set("tags_inline", tags.map((tag) => `#${tag}`).join(" "));
 	body.set("media", data.media.map((item) => renderMedia(item, settings)).filter(Boolean).join("\n\n"));
 	for (const kind of ["image", "video"] as const) {

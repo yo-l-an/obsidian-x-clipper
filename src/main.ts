@@ -129,7 +129,7 @@ export default class XClipperPlugin extends Plugin {
 
 	private fileName(post: PostData): string {
 		const clean = (value: string, limit: number): string => [...value.replace(/[\u0000-\u001f/\\:*?"<>|#\[\]^]/g, "").replace(/\s+/g, " ").trim()].slice(0, limit).join("").replace(/[. ]+$/, "");
-		return `${clean(post.authorName, 60) || "Unknown"} - ${clean(post.text, 20) || "post"} (${post.id}).md`;
+		return `${clean(post.authorName, 60) || "Unknown"} - ${clean(post.articleTitle || post.text, post.articleTitle ? 60 : 20) || "post"} (${post.id}).md`;
 	}
 
 	private async findExisting(post: PostData, folder: string): Promise<TFile | undefined> {
