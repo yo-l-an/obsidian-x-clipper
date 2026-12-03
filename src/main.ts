@@ -1,6 +1,6 @@
 import { Plugin, Notice, TFile, TFolder, Platform, addIcon, requestUrl, parseYaml } from "obsidian";
 import type { WorkspaceLeaf } from "obsidian";
-import { X_ICON_ID, X_ICON_SVG, normalizeSettings, normalizeFolder, normalizeTags, parseManualTags, extractTags, record, isValidTag, quotedFolder } from "./constants";
+import { X_ICON_ID, X_ICON_SVG, normalizeSettings, normalizeFolder, normalizeTags, parseManualTags, postTags, record, isValidTag, quotedFolder } from "./constants";
 import type { XClipperSettings } from "./constants";
 import { XClipperSettingTab } from "./settings-tab";
 import { ClipPostModal, ShortLinkModal } from "./modal";
@@ -282,7 +282,7 @@ export default class XClipperPlugin extends Plugin {
 		const batch = await downloadMedia(post, quotedSettings, this.app.vault, (path) => this.ensureFolderExists(path, folders));
 		try {
 			const savedAt = new Date();
-			const content = renderNote({ post, media: batch.items, manualTags: [], autoTags: extractTags(post.text), savedAt }, quotedSettings, compiled);
+			const content = renderNote({ post, media: batch.items, manualTags: [], autoTags: postTags(post.text, settings), savedAt }, quotedSettings, compiled);
 			const file = await this.savePostAsNote(renderFileName(post, savedAt, quotedSettings, compiled), quotedSettings.postsFolder, content);
 			return { file, createdFiles: [file, ...batch.createdFiles] };
 		} catch (error) {
@@ -352,7 +352,7 @@ export default class XClipperPlugin extends Plugin {
 			const ownPost = quoteNote ? { ...post, media: post.media.filter((item) => !item.quoted) } : post;
 			const batch = await downloadMedia(ownPost, settings, this.app.vault, (path) => this.ensureFolderExists(path, folders));
 			createdFiles.push(...batch.createdFiles);
-			const autoTags = extractTags(post.text);
+			const autoTags = postTags(post.text, settings);
 			const savedAt = new Date();
 			const content = renderNote({ post, media: batch.items, manualTags, autoTags, savedAt, quoteNote: quoteNote?.path }, settings, compiled);
 			const file = await this.savePostAsNote(renderFileName(post, savedAt, settings, compiled), settings.postsFolder, content);

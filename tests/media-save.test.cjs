@@ -246,3 +246,18 @@ test('quoted attachments still used elsewhere are kept when the quoted copy is r
 	assert(!notes(h).some(f => f.parent.path === 'X_Posts/quoted'));
 	assert(h.files.has('X_Posts/quoted/attachments/post_40_image_1.jpg'));
 });
+
+test('hashtags become tags by default, and are ignored when the setting is off', async () => {
+	for (const enabled of [true, false]) {
+		const h = harness(), plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false;
+		if (!enabled) plugin.settings.tagsFromHashtags = false;
+		api(h, post({ text: 'Shipping #tools today' }));
+		await plugin.clipPost(post().url, false, '#mine');
+		const fm = h.frontmatter(notes(h)[0].content);
+		assert.deepEqual(plain(fm.tags), enabled ? ['mine', 'tools'] : ['mine']);
+		assert(notes(h)[0].content.includes('Shipping \\#tools today'));
+		assert.deepEqual(plain(plugin.settings.recentTagHistory.at(-1).auto), enabled ? ['tools'] : []);
+	}
+	assert.equal(harness().normalizeSettings({}).tagsFromHashtags, true);
+	assert.equal(harness().normalizeSettings({ tagsFromHashtags: false }).tagsFromHashtags, false);
+});

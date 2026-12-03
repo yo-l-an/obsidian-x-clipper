@@ -32,6 +32,10 @@ export class XClipperSettingTab extends PluginSettingTab {
 				await this.persist();
 			}));
 		}
+		new Setting(containerEl).setName("Tags from hashtags").setDesc("Add the post's hashtags to the note's tags. When off, hashtags stay in the text only; tags you type when clipping are still added.").addToggle((toggle) => toggle.setValue(this.plugin.settings.tagsFromHashtags).onChange(async (value) => {
+			this.plugin.settings.tagsFromHashtags = value;
+			await this.persist();
+		}));
 		new Setting(containerEl).setName("Save quoted posts as notes").setDesc("A quoted post gets its own note in the \"quoted\" subfolder (media in \"quoted/attachments\"), embedded in the clipped note. When off, the quote is kept inside the note.").addToggle((toggle) => toggle.setValue(this.plugin.settings.saveQuotedPosts).onChange(async (value) => {
 			this.plugin.settings.saveQuotedPosts = value;
 			await this.persist();

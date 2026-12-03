@@ -32,6 +32,7 @@ Community pluginsからインストールするか、リリースのmain.js、ma
 | Download images | On | 画像を保存。 |
 | Download videos | On | 動画を保存。画像とは独立。 |
 | Media when downloading is disabled | Keep URL links | URLリンク、省略、リモート画像／動画リンクから選択。 |
+| Tags from hashtags | On | ポストのハッシュタグをノートの `tags` に追加します。オフの場合は本文に残るだけです（クリップ時に入力したタグは追加されます）。 |
 | Save quoted posts as notes | On | 引用ポストを `{Posts folder}/quoted/` に独立したノートとして保存し（メディアは `quoted/attachments/`）、元のノートに埋め込み表示します。オフの場合はノート内のカード表示。引用済みのポストをクリップすると、リンクを新しいノートに付け替え、引用用のコピーをゴミ箱に移します。 |
 | Saved date format | YYYY-MM-DD HH:mm | `[saved_display]` と Saved 行の表示形式（Moment.js形式）。日本語表示にする場合は `YYYY年M月D日 HH:mm` などを指定。 |
 | Expand t.co links | Ask each time | 本文にt.co短縮リンクが残っている場合に元のURLを調べるか（毎回確認／常に／しない）。 |

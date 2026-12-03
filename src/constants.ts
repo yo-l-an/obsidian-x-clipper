@@ -129,6 +129,7 @@ export interface XClipperSettings {
 	labels: NoteLabels;
 	expandShortLinks: "ask" | "always" | "never";
 	saveQuotedPosts: boolean;
+	tagsFromHashtags: boolean;
 }
 export const DEFAULT_DATE_FORMAT = "YYYY-MM-DD HH:mm";
 export const DEFAULT_SETTINGS: XClipperSettings = {
@@ -136,7 +137,7 @@ export const DEFAULT_SETTINGS: XClipperSettings = {
 	recentTagHistory: [], lastManualTags: [], downloadImages: true, downloadVideos: true,
 	skippedMediaMode: "links", templateMode: "default", noteTemplate: DEFAULT_NOTE_TEMPLATE,
 	frontmatterTemplate: DEFAULT_FRONTMATTER_TEMPLATE, dateFormat: DEFAULT_DATE_FORMAT,
-	labels: { ...DEFAULT_LABELS }, expandShortLinks: "ask", saveQuotedPosts: true,
+	labels: { ...DEFAULT_LABELS }, expandShortLinks: "ask", saveQuotedPosts: true, tagsFromHashtags: true,
 };
 export function record(value: unknown): Record<string, unknown> {
 	return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -171,6 +172,10 @@ export function parseManualTags(input: string): string[] {
 	if (invalid.length) throw new Error(`Invalid tag(s): ${invalid.join(", ")}`);
 	return tags;
 }
+// The post's hashtags as tags, unless turned off in the settings.
+export function postTags(text: string, settings: Pick<XClipperSettings, "tagsFromHashtags">): string[] {
+	return settings.tagsFromHashtags ? extractTags(text) : [];
+}
 export function extractTags(text: string): string[] {
 	return normalizeTags(text.match(/[#\uff03][\p{L}\p{N}\p{M}\p{Extended_Pictographic}_/\-\uFE0F\u200D]+/gu) || []).filter(isValidTag);
 }
@@ -199,6 +204,7 @@ export function normalizeSettings(value: unknown): XClipperSettings {
 		labels: normalizeLabels(raw.labels, raw.fileNameTextLength),
 		expandShortLinks: raw.expandShortLinks === "always" || raw.expandShortLinks === "never" ? raw.expandShortLinks : "ask",
 		saveQuotedPosts: bool("saveQuotedPosts", true),
+		tagsFromHashtags: bool("tagsFromHashtags", true),
 	};
 }
 
