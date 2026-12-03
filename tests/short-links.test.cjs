@@ -30,7 +30,7 @@ async function clip(h, plugin) {
 		return { status: 200, json: { tweet: { id: '7', text: 'Read https://t.co/Abc', author: { name: 'Alice', screen_name: 'alice' } } } };
 	});
 	await plugin.clipPost('https://x.com/alice/status/7', false, '');
-	const saved = [...h.files.values()].find(f => f.path?.endsWith('(7).md'));
+	const saved = [...h.files.values()].find(f => f.path?.startsWith('X_Posts/') && f.path.endsWith('.md'));
 	return { requests, content: saved.content };
 }
 

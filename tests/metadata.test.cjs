@@ -57,7 +57,7 @@ test('default template shows reply, quote, note and posted time; YAML gets typed
 test('title and file name formats can use the posted date; old default templates migrate', () => {
 	const h = harness(), p = post({ postedAt: new Date('2025-12-31T09:30:00Z') });
 	const settings = h.normalizeSettings({ dateFormat: 'YYYY', templateMode: 'custom', noteTemplate: '# [title]', labels: { title: '[author_name] on [posted_display]', fileName: '[posted_display] [author_screen_name]' } });
-	assert(h.renderNote(note(p), settings).includes('# Alice on 2025')); assert.equal(h.renderFileName(p, new Date(), settings), '2025 alice (123456789).md');
+	assert(h.renderNote(note(p), settings).includes('# Alice on 2025')); assert.equal(h.renderFileName(p, new Date(), settings), '2025 alice.md');
 	const legacy = h.normalizeSettings({ noteTemplate: '# {{title}}', frontmatterTemplate: 'author: "{{author_name}}"\nauthor_url: "{{author_url}}"\npost_url: "{{post_url}}"\ndate_saved: "{{date_saved}}"\ntags: "{{tags}}"' });
 	assert.equal(legacy.frontmatterTemplate, h.DEFAULT_FRONTMATTER_TEMPLATE); assert(legacy.frontmatterTemplate.includes('date_posted'));
 });
@@ -71,5 +71,5 @@ test('date properties are assigned the Date & time type when Obsidian supports i
 	assert.deepEqual(plain(calls), [['date_saved', 'datetime']]);
 	assert.deepEqual(plain(h.dateProperties(h.compileTemplates(h.normalizeSettings({ templateMode: 'custom', noteTemplate: 'x', frontmatterTemplate: 'saved: "[date_saved]"\nlabel: "on [date_saved]"\nposted: "{{date_posted}}"' })))), ['saved', 'posted']);
 	delete h.app.metadataTypeManager; await plugin.clipPost('https://x.com/alice/status/8', false, '');
-	assert([...h.files.keys()].some(path => path.endsWith('(8).md')));
+	assert.deepEqual([...h.files.keys()].filter(path => path.endsWith('.md')).sort(), ['X_Posts/Hello 1.md', 'X_Posts/Hello.md']);
 });

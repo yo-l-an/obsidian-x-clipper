@@ -355,12 +355,20 @@ function frontmatterValues(template: Properties, values: Values): Properties {
 
 // Fill a one-line format such as "Post by [author_name]". Only known scalar data
 // variables are replaced (lists are joined with spaces); other brackets stay literal.
+// [name:48] keeps the first 48 characters and adds "…" only when text was cut.
 export function fillFormat(format: string, values: ReadonlyMap<string, unknown>): string {
-	return format.replace(/\[([a-z_]+)\]/g, (match, name: string) => {
+	return format.replace(/\[([a-z_]+)(?::(\d{1,3}))?\]/g, (match, name: string, limit?: string) => {
 		if (!values.has(name)) return match;
 		const value = values.get(name);
-		return (Array.isArray(value) ? value.join(" ") : value === null || value === undefined ? "" : String(value)).replace(/[\r\n]+/g, " ");
+		const text = (Array.isArray(value) ? value.join(" ") : value === null || value === undefined ? "" : String(value)).replace(/\s+/g, " ").trim();
+		return limit ? truncate(text, Number(limit)) : text;
 	}).replace(/\s+/g, " ").trim();
+}
+
+export function truncate(text: string, limit: number): string {
+	const chars = [...text];
+	if (chars.length <= limit) return text;
+	return `${chars.slice(0, Math.max(0, limit)).join("").trimEnd()}…`;
 }
 
 // Post metadata variables; missing values are null so YAML omits them and [if] hides them.
@@ -404,16 +412,31 @@ export function renderTitle(post: PostData, savedAt: Date, settings: XClipperSet
 	return title || fillFormat(labels.title, values) || fillFormat(DEFAULT_LABELS.title, values);
 }
 
-// The post ID is always appended so the same post is recognized when clipped again.
-export function renderFileName(post: PostData, savedAt: Date, settings: XClipperSettings): string {
-	const clean = (value: string, limit = Infinity): string => [...value.replace(/[\u0000-\u001f/\\:*?"<>|#\[\]^]/g, "").replace(/\s+/g, " ").trim()].slice(0, limit).join("").replace(/[. ]+$/, "");
+// True when the frontmatter stores the post URL, which is how saved posts are
+// recognized; otherwise the file name must carry the post ID.
+function storesPostUrl(settings: XClipperSettings, compiled?: CompiledTemplates): boolean {
+	try {
+		const frontmatter = (compiled || compileTemplates(settings)).frontmatter;
+		return Object.values(frontmatter).some((value) => typeof value === "string" && /^\{\{\s*post_url\s*\}\}$/.test(value));
+	} catch { return false; }
+}
+
+// The note title is the file name. Links are removed from the post text (they make
+// unreadable names); an X Article uses its headline. " (post ID)" is appended when
+// needed to recognize the post later.
+export function renderFileName(post: PostData, savedAt: Date, settings: XClipperSettings, compiled?: CompiledTemplates): string {
+	const clean = (value: string): string => value.replace(/[\u0000-\u001f/\\:*?"<>|#\[\]^]/g, "").replace(/\s+/g, " ").trim();
 	const values = formatValues(post, savedAt, settings);
-	values.set("author_name", clean(post.authorName, 60) || "Unknown");
-	values.set("post_text", clean(post.articleTitle || post.text, settings.fileNameTextLength ?? 20) || "post");
-	values.set("title", clean(renderTitle(post, savedAt, settings), 100));
-	values.set("article_title", clean(post.articleTitle || "", 100));
-	const name = clean(fillFormat((settings.labels || DEFAULT_LABELS).fileName, values), 150);
-	return `${name || "post"} (${post.id}).md`;
+	const text = post.articleTitle || (post.textIsMarkdown ? post.text.replace(/\\(.)/g, "$1") : post.text).replace(/https?:\/\/\S+/g, " ");
+	const title = clean(renderTitle(post, savedAt, settings));
+	values.set("author_name", clean(post.authorName) || "Unknown");
+	values.set("post_text", clean(text) || title);
+	values.set("title", title);
+	values.set("article_title", clean(post.articleTitle || ""));
+	const format = (settings.labels || DEFAULT_LABELS).fileName;
+	const name = truncate(clean(fillFormat(format, values)), 150).replace(/[. ]+$/, "") || title || "post";
+	const needsId = !storesPostUrl(settings, compiled) && !/\[post_id(?::\d+)?\]/.test(format);
+	return `${name}${needsId ? ` (${post.id})` : ""}.md`;
 }
 
 // Local date and time in the form Obsidian recognizes as a "Date & time" property,

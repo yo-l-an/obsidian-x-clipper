@@ -2,11 +2,14 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { harness, plain, post, note } = require('./helpers.cjs');
 
-test('labels default to the previous text and are normalized safely', () => {
+test('labels have defaults, are normalized safely, and old file name settings migrate', () => {
 	const h = harness(), settings = h.normalizeSettings();
-	assert.deepEqual(plain(settings.labels), plain(h.DEFAULT_LABELS)); assert.equal(settings.fileNameTextLength, 20);
-	const custom = h.normalizeSettings({ labels: { title: '  ', author: '', saved: 'Clipped\non', image: 5 }, fileNameTextLength: 999 });
-	assert.equal(custom.labels.title, 'Post by [author_name]'); assert.equal(custom.labels.author, ''); assert.equal(custom.labels.saved, 'Clipped on'); assert.equal(custom.labels.image, 'Image'); assert.equal(custom.fileNameTextLength, 20);
+	assert.deepEqual(plain(settings.labels), plain(h.DEFAULT_LABELS)); assert.equal(settings.labels.fileName, '[post_text:48]');
+	const custom = h.normalizeSettings({ labels: { title: '  ', author: '', saved: 'Clipped\non', image: 5 } });
+	assert.equal(custom.labels.title, 'Post by [author_name]'); assert.equal(custom.labels.author, ''); assert.equal(custom.labels.saved, 'Clipped on'); assert.equal(custom.labels.image, 'Image');
+	const old = h.normalizeSettings({ labels: { fileName: '[author_name] - [post_text]' }, fileNameTextLength: 20, keep: 1 });
+	assert.equal(old.labels.fileName, '[post_text:48]'); assert(!('fileNameTextLength' in old)); assert.equal(old.keep, 1);
+	assert.equal(h.normalizeSettings({ labels: { fileName: '[author_screen_name] [post_text]' }, fileNameTextLength: 30 }).labels.fileName, '[author_screen_name] [post_text:30]');
 });
 
 test('custom title, line labels and media labels are used in notes', () => {
@@ -20,20 +23,38 @@ test('custom title, line labels and media labels are used in notes', () => {
 	assert(output.includes('[Picture 1](<https://pbs.twimg.com/a.jpg>)')); assert(!output.includes('Post by'));
 });
 
-test('file name format always keeps the post ID and respects the text length', () => {
-	const h = harness(), when = new Date('2026-01-01T12:00:00Z');
-	const p = post({ text: 'A long post about #tools and more', authorName: 'Ali/ce' });
-	assert.equal(h.renderFileName(p, when, h.normalizeSettings()), 'Alice - A long post about to (123456789).md');
-	assert.equal(h.renderFileName(p, when, h.normalizeSettings({ labels: { fileName: '[author_screen_name] [post_text]' }, fileNameTextLength: 6 })), 'alice A long (123456789).md');
-	assert.equal(h.renderFileName(p, when, h.normalizeSettings({ labels: { fileName: '[title]' } })), 'Post by Alice (123456789).md');
-	assert.equal(h.renderFileName({ ...p, articleTitle: 'Big: Ideas?' }, when, h.normalizeSettings()), 'Alice - Big Ideas (123456789).md');
+test('[name:N] truncates with an ellipsis only when the text is longer', () => {
+	const h = harness(), values = new Map([['post_text', 'A'.repeat(47) + ' tail'], ['author_name', 'Alice']]);
+	assert.equal(h.truncate('short', 48), 'short'); assert.equal(h.truncate('x'.repeat(48), 48), 'x'.repeat(48)); assert.equal(h.truncate('x'.repeat(49), 48), 'x'.repeat(48) + '…');
+	assert.equal(h.truncate('😀'.repeat(3), 2), '😀😀…'); assert.equal(h.fillFormat('[post_text:48]', values), 'A'.repeat(47) + '…');
+	assert.equal(h.fillFormat('[author_name:3] [unknown:5] [author_name]', values), 'Ali… [unknown:5] Alice');
+});
+
+test('default note title is the first 48 characters of the post, without links or the ID', () => {
+	const h = harness(), when = new Date('2026-01-01T12:00:00Z'), settings = h.normalizeSettings();
+	const long = post({ text: 'Just shipped: https://example.com/x a new release of our app with dark mode & more' });
+	assert.equal(h.renderFileName(long, when, settings), 'Just shipped a new release of our app with dark….md');
+	assert.equal(h.renderFileName(post({ text: 'Short post' }), when, settings), 'Short post.md');
+	assert.equal(h.renderFileName(post({ text: 'https://example.com only a link' }), when, settings), 'only a link.md');
+	assert.equal(h.renderFileName(post({ text: '' }), when, settings), 'Post by Alice.md');
+	assert.equal(h.renderFileName(post({ text: 'ignored', articleTitle: 'Big: Ideas?' }), when, settings), 'Big Ideas.md');
+	assert.equal(h.renderFileName(post({ text: 'A [b] \\c', textIsMarkdown: true }), when, settings), 'A b c.md');
+});
+
+test('the post ID is added when the YAML cannot identify the post, and custom formats work', () => {
+	const h = harness(), when = new Date('2026-01-01T12:00:00Z'), p = post({ text: 'Hello world' });
+	const noUrl = h.normalizeSettings({ templateMode: 'custom', noteTemplate: '[post_text]', frontmatterTemplate: 'author: "[author_name]"' });
+	assert.equal(h.renderFileName(p, when, noUrl), 'Hello world (123456789).md');
+	assert.equal(h.renderFileName(p, when, { ...noUrl, labels: { ...noUrl.labels, fileName: '[post_id] [author_name]' } }), '123456789 Alice.md');
+	assert.equal(h.renderFileName(p, when, h.normalizeSettings({ labels: { fileName: '[author_screen_name] - [post_text:5]' } })), 'alice - Hello….md');
+	assert.equal(h.renderFileName(p, when, h.normalizeSettings({ labels: { fileName: '[title]' } })), 'Post by Alice.md');
 });
 
 test('template editor edits labels with live preview and saves them', async () => {
 	const h = harness(), plugin = new h.Plugin(); await plugin.loadSettings(); let closed = 0;
 	const container = new h.Element(), editor = new h.TemplateEditor(h.app, plugin, container, () => { closed++; }); editor.load(); await editor.refreshPreview();
-	await h.widgets.find(w => w.setting === 'Title').input('Saved from [author_name]'); await h.widgets.find(w => w.setting === 'File name').input('[title]'); await editor.refreshPreview();
-	assert.equal(container.querySelectorAll('.x-clipper-template-file-name')[0].text, 'File name: Saved from Example Author (123456789).md'); assert.equal(plugin.settings.labels.title, 'Post by [author_name]');
+	await h.widgets.find(w => w.setting === '[title] variable').input('Saved from [author_name]'); await h.widgets.find(w => w.setting === 'Note title').input('[title]'); await editor.refreshPreview();
+	assert.equal(container.querySelectorAll('.x-clipper-template-file-name')[0].text, 'Note title: Saved from Example Author'); assert.equal(plugin.settings.labels.title, 'Post by [author_name]');
 	await editor.save(); assert.equal(plugin.settings.labels.title, 'Saved from [author_name]'); assert.equal(plugin.settings.templateMode, 'default'); assert.equal(closed, 1);
 });
 

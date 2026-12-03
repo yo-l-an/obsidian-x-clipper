@@ -1,7 +1,7 @@
 import { App, ButtonComponent, Component, DropdownComponent, ItemView, MarkdownRenderer, Modal, Notice, Setting, TextAreaComponent, TextComponent } from "obsidian";
 import type { WorkspaceLeaf } from "obsidian";
 import type XClipperPlugin from "./main";
-import { DEFAULT_FILE_NAME_TEXT_LENGTH, DEFAULT_FRONTMATTER_TEMPLATE, DEFAULT_LABELS, DEFAULT_NOTE_TEMPLATE, normalizeFileNameTextLength, normalizeLabels } from "./constants";
+import { DEFAULT_FRONTMATTER_TEMPLATE, DEFAULT_LABELS, DEFAULT_NOTE_TEMPLATE, normalizeLabels } from "./constants";
 import type { NoteLabels, XClipperSettings } from "./constants";
 import { compileTemplates, isYamlVariable, previewData, renderFileName, renderNote, VARIABLE_GROUPS } from "./note-template";
 import { errorMessage } from "./types";
@@ -10,9 +10,8 @@ import type { NoteData } from "./types";
 export const TEMPLATE_EDITOR_VIEW = "x-clipper-template-editor";
 
 const LABEL_FIELDS: ReadonlyArray<[keyof NoteLabels, string, string]> = [
-	["title", "Title", "Value of [title] for regular posts. Variables: [author_name], [author_screen_name], [post_id], [posted_display], [saved_display], [post_text], [lang] and more."],
-	["articleTitle", "Article title", "Value of [title] for X Articles. [article_title] is the headline; leave as is to use it."],
-	["fileName", "File name", "New note file names. Also accepts [title] and [article_title]. The post ID is always appended, e.g. \"… (123).md\", so re-clipping finds the note."],
+	["title", "[title] variable", "Value of [title] for regular posts. [name:N] shortens a value to N characters with …. Variables: [author_name], [author_screen_name], [post_id], [posted_display], [saved_display], [post_text], [lang] and more."],
+	["articleTitle", "[title] variable for X Articles", "Value of [title] for X Articles. [article_title] is the headline; leave as is to use it."],
 	["author", "Author label", "Prefix of [author_line]. Leave empty for the author link alone."],
 	["original", "Original post label", "Prefix of [original_line]. Leave empty for the link alone."],
 	["originalLink", "Original post link text", "Text of the link to the post in [original_line]."],
@@ -72,9 +71,7 @@ export class TemplateEditor extends Component {
 	private body: string;
 	private yaml: string;
 	private labels: NoteLabels;
-	private fileNameTextLength: number;
 	private labelInputs = new Map<keyof NoteLabels, TextComponent>();
-	private lengthInput!: TextComponent;
 	private fileNamePreview!: HTMLElement;
 	private insertTarget: "body" | "yaml" = "body";
 	private savedSignature: string;
@@ -98,20 +95,19 @@ export class TemplateEditor extends Component {
 		this.body = plugin.settings.templateMode === "default" ? DEFAULT_NOTE_TEMPLATE : plugin.settings.noteTemplate;
 		this.yaml = plugin.settings.templateMode === "default" ? DEFAULT_FRONTMATTER_TEMPLATE : plugin.settings.frontmatterTemplate;
 		this.labels = normalizeLabels(plugin.settings.labels);
-		this.fileNameTextLength = normalizeFileNameTextLength(plugin.settings.fileNameTextLength);
 		this.savedSignature = this.signature();
 	}
 
 	private signature(settings?: XClipperSettings): string {
-		return settings ? JSON.stringify([settings.noteTemplate, settings.frontmatterTemplate, settings.labels, settings.fileNameTextLength])
-			: JSON.stringify([this.body, this.yaml, normalizeLabels(this.labels), this.fileNameTextLength]);
+		return settings ? JSON.stringify([settings.noteTemplate, settings.frontmatterTemplate, settings.labels])
+			: JSON.stringify([this.body, this.yaml, normalizeLabels(this.labels)]);
 	}
 	private draft(): XClipperSettings {
 		return {
 			...this.plugin.settings,
 			templateMode: this.body === DEFAULT_NOTE_TEMPLATE && this.yaml === DEFAULT_FRONTMATTER_TEMPLATE ? "default" : "custom",
 			noteTemplate: this.body, frontmatterTemplate: this.yaml,
-			labels: normalizeLabels(this.labels), fileNameTextLength: this.fileNameTextLength,
+			labels: normalizeLabels(this.labels),
 		};
 	}
 	private validate(settings = this.draft()): ReturnType<typeof compileTemplates> {
@@ -129,6 +125,12 @@ export class TemplateEditor extends Component {
 		const columns = this.container.createDiv({ cls: "x-clipper-template-columns" });
 		const editor = columns.createDiv({ cls: "x-clipper-template-pane x-clipper-template-inputs" });
 		editor.createEl("h3", { text: "Template" });
+		new Setting(editor).setName("Note title").setDesc("The note's file name, which Obsidian shows as its title. [post_text:48] keeps the first 48 characters and adds … when the text is longer; links are left out, and X Articles use their headline. Any variable works, e.g. [author_name] - [post_text:30] or [posted_display] [author_screen_name]. \" (post ID)\" is added only if the YAML has no post_url property.").addText((input) => {
+			this.labelInputs.set("fileName", input);
+			input.setPlaceholder(DEFAULT_LABELS.fileName).setValue(this.labels.fileName).onChange((value) => { this.labels = { ...this.labels, fileName: value }; this.schedulePreview(); });
+			input.inputEl.setAttribute("aria-label", "Note title");
+			input.inputEl.classList.add("x-clipper-template-title");
+		});
 		new Setting(editor).setName("Markdown body").setDesc("Use [name] and [if name]...[/if]. Editing automatically creates a custom template.").addTextArea((input) => {
 			this.bodyInput = input;
 			input.setValue(this.body).onChange((value) => { this.body = value; this.schedulePreview(); });
@@ -148,7 +150,7 @@ export class TemplateEditor extends Component {
 		this.renderVariablePicker(editor);
 		const texts = editor.createEl("details", { cls: "x-clipper-template-help x-clipper-template-labels" });
 		texts.open = true;
-		texts.createEl("summary", { text: "Title, labels and file name" });
+		texts.createEl("summary", { text: "Labels" });
 		for (const [key, name, description] of LABEL_FIELDS) {
 			new Setting(texts).setName(name).setDesc(description).addText((input) => {
 				this.labelInputs.set(key, input);
@@ -156,14 +158,6 @@ export class TemplateEditor extends Component {
 				input.inputEl.setAttribute("aria-label", name);
 			});
 		}
-		new Setting(texts).setName("Post text length in file name").setDesc("Maximum characters of [post_text] in the file name (0–200).").addText((input) => {
-			this.lengthInput = input;
-			input.setPlaceholder(String(DEFAULT_FILE_NAME_TEXT_LENGTH)).setValue(String(this.fileNameTextLength)).onChange((value) => {
-				this.fileNameTextLength = normalizeFileNameTextLength(value.trim() === "" ? undefined : Number(value));
-				this.schedulePreview();
-			});
-			input.inputEl.setAttribute("aria-label", "Post text length in file name");
-		});
 		const help = editor.createEl("details", { cls: "x-clipper-template-help" });
 		help.createEl("summary", { text: "Syntax details" });
 		help.createEl("p", { text: "Use [tags_inline] and [media]/[images]/[videos] to display lists. *_paths contain successful downloads only. [image_links]/[video_links] explicitly include URL links even with omit selected. A whole quoted YAML placeholder preserves its type. Use flat values/lists and plain keys; quote literal dates. Backslash before a bracket token keeps it literal. Only listed bracket names are variables; other labels, Markdown links and [[wiki links]] remain unchanged. Legacy {{name}} and {{#if name}}...{{/if}} also work. Nested conditions, else, scripts, YAML anchors and duplicate keys are not supported." });
@@ -192,11 +186,9 @@ export class TemplateEditor extends Component {
 					this.body = DEFAULT_NOTE_TEMPLATE;
 					this.yaml = DEFAULT_FRONTMATTER_TEMPLATE;
 					this.labels = { ...DEFAULT_LABELS };
-					this.fileNameTextLength = DEFAULT_FILE_NAME_TEXT_LENGTH;
 					this.bodyInput.setValue(this.body);
 					this.yamlInput.setValue(this.yaml);
 					for (const [key, input] of this.labelInputs) input.setValue(this.labels[key]);
-					this.lengthInput.setValue(String(this.fileNameTextLength));
 					this.schedulePreview();
 				});
 			}).addButton((button) => {
@@ -267,7 +259,7 @@ export class TemplateEditor extends Component {
 			const compiled = this.validate(settings);
 			const sample = previewData(settings);
 			const output = renderNote(sample, settings, compiled);
-			const fileName = renderFileName(sample.post, sample.savedAt, settings);
+			const fileName = renderFileName(sample.post, sample.savedAt, settings, compiled);
 			const match = output.match(/^---\n([\s\S]*?)\n---\n\n/);
 			const content = match ? output.slice(match[0].length) : output;
 			const stage = this.container.ownerDocument.createElement("div");
@@ -283,7 +275,7 @@ export class TemplateEditor extends Component {
 			this.previewOwner?.unload();
 			this.previewOwner = owner;
 			this.previewEl.replaceChildren(stage);
-			this.fileNamePreview.setText(`File name: ${fileName}`);
+			this.fileNamePreview.setText(`Note title: ${fileName.replace(/\.md$/, "")}`);
 			this.yamlPreview.empty();
 			if (match && this.previewMode === "rendered") {
 				const details = this.yamlPreview.createEl("details");
@@ -309,8 +301,8 @@ export class TemplateEditor extends Component {
 
 	async save(): Promise<void> {
 		if (this.saving || this.closed) return;
-		const { templateMode, noteTemplate, frontmatterTemplate, labels, fileNameTextLength } = this.plugin.settings;
-		const previous = { templateMode, noteTemplate, frontmatterTemplate, labels, fileNameTextLength };
+		const { templateMode, noteTemplate, frontmatterTemplate, labels } = this.plugin.settings;
+		const previous = { templateMode, noteTemplate, frontmatterTemplate, labels };
 		try {
 			const settings = this.draft();
 			this.validate(settings);
@@ -319,12 +311,11 @@ export class TemplateEditor extends Component {
 			this.resetButton.setDisabled(true);
 			this.bodyInput.setDisabled(true);
 			this.yamlInput.setDisabled(true);
-			for (const input of [...this.labelInputs.values(), this.lengthInput]) input.setDisabled(true);
+			for (const input of this.labelInputs.values()) input.setDisabled(true);
 			this.plugin.settings.templateMode = settings.templateMode;
 			this.plugin.settings.noteTemplate = settings.noteTemplate;
 			this.plugin.settings.frontmatterTemplate = settings.frontmatterTemplate;
 			this.plugin.settings.labels = settings.labels;
-			this.plugin.settings.fileNameTextLength = settings.fileNameTextLength;
 			await this.plugin.saveSettings();
 			this.savedSignature = this.signature(settings);
 			if (!this.closed) {
@@ -344,7 +335,7 @@ export class TemplateEditor extends Component {
 				this.resetButton.setDisabled(false);
 				this.bodyInput.setDisabled(false);
 				this.yamlInput.setDisabled(false);
-				for (const input of [...this.labelInputs.values(), this.lengthInput]) input.setDisabled(false);
+				for (const input of this.labelInputs.values()) input.setDisabled(false);
 			}
 		}
 	}

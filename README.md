@@ -25,7 +25,8 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - New post data: posted time, likes, reposts, replies, quotes, bookmarks, views, language, reply and quote details, community note, author bio, followers and profile picture. (`3bca198`)
 
 **Templates and editor**
-- Editable title, file name and line labels ("Post by…", "Author", "Saved", …) with live preview. (`2b86b81`)
+- Note title template (the file name), default `[post_text:48]`, with `[name:N]` shortening and an ellipsis. (`PENDING`)
+- Editable line labels ("Post by…", "Author", "Saved", …) with live preview. (`2b86b81`)
 - An **Available variables** list in the editor documents every variable; selecting one inserts it. (`9c0be27`)
 - X-style author header (`[author_header]`) with a remote profile picture. (`b29e3be`)
 - Fixed the template editor panes overlapping on phones. (`dc82c5e`)
@@ -44,7 +45,7 @@ The plugin fetches public post data using FxTwitter, with vxTwitter as a fallbac
 
 X shortens every link to t.co. FxTwitter and vxTwitter normally return the full URLs, but a few t.co links can remain, for example at the end of long posts when the vxTwitter fallback is used. When that happens, X Clipper asks whether to expand them. Expanding sends one request per link to t.co and reads the destination from its reply; the linked sites are not visited. Links that cannot be resolved stay as they are. Select **Remember my choice** to stop being asked, and change it later under **Expand t.co links** in the settings.
 
-New filenames include the post ID. Saving the same post again keeps the existing note, including your edits, and does not download its media again. Old notes are also recognized when their post_url metadata identifies the post. Existing notes and attachments are never bulk-renamed or migrated.
+Saving the same post again keeps the existing note, including your edits, and does not download its media again. Posts are recognized by their `post_url` property, or by the post ID in older file names. Existing notes and attachments are never bulk-renamed or migrated.
 
 ### Clip from other apps
 
@@ -108,16 +109,22 @@ Editing automatically creates a custom template. **Save template** applies valid
 
 The default template uses only some of the variables. The editor's **Available variables** list shows all of them, grouped (Post, Author, Dates, Engagement, Replies/quotes/notes, Tags, Media, Ready-made lines), each with a short description. Select one to insert it at the cursor. With the YAML editor focused, it is added as a `name: "[name]"` property, unless that property already exists. Ready-made lines and media are Markdown only, so they always go into the body. The full reference is in the variable table below.
 
-### Title, labels and file name
+### Note title
 
-The template editor's **Title, labels and file name** section changes the text the plugin writes around your data. The preview updates as you type, and the preview shows the resulting file name.
+The note's file name is its title in Obsidian. Set it with **Note title** at the top of the template editor; the preview shows the result as you type. The default, `[post_text:48]`, is the first 48 characters of the post followed by `…` when the post is longer. Links are left out of the text, and X Articles use their headline. An empty post falls back to the `[title]` variable ("Post by Author").
+
+`[name:N]` works with any variable in the note title and `[title]` formats: it keeps the first N characters and adds `…` only when it cut something. Examples: `[author_name] - [post_text:30]`, `[posted_display] [author_screen_name]`, `[post_id]`.
+
+X Clipper recognizes already-saved posts by their `post_url` property. If your YAML template has no `post_url: "[post_url]"` and the note title has no `[post_id]`, ` (post ID)` is added to the file name so duplicates are still detected. Two different posts with the same title get a number appended.
+
+### Labels
+
+The template editor's **Labels** section changes the text the plugin writes around your data, with live preview.
 
 | Field | Default | Used for |
 |---|---|---|
 | Title | `Post by [author_name]` | `[title]` for regular posts |
 | Article title | `[article_title]` | `[title]` for X Articles |
-| File name | `[author_name] - [post_text]` | New note names; ` (post ID)` is always appended so re-clipping finds the note |
-| Post text length in file name | 20 | Characters of `[post_text]` kept in the file name |
 | Author label | Author | Prefix of `[author_line]` |
 | Original post label / link text | Original Tweet / View on X | `[original_line]` |
 | Saved label | Saved | Prefix of `[saved_line]` |
@@ -127,7 +134,7 @@ The template editor's **Title, labels and file name** section changes the text t
 | Community note title | Community note | Callout title of `[community_note_block]` |
 | Stats format | `[likes] likes · [reposts] reposts · [replies] replies · [views] views` | `[stats_line]`; a ` · ` segment is dropped when its number is unavailable |
 
-Title and file name formats accept data variables such as `[author_name]`, `[author_screen_name]`, `[post_id]`, `[saved_display]` and `[post_text]`; unknown brackets stay as typed. Leave a line label empty to drop its `**Label:**` prefix. **Reset draft to default** also resets these fields.
+Title formats accept data variables such as `[author_name]`, `[author_screen_name]`, `[post_id]`, `[saved_display]` and `[post_text]`; unknown brackets stay as typed. Leave a line label empty to drop its `**Label:**` prefix. **Reset draft to default** also resets these fields.
 
 Markdown uses `[variable]` and `[if variable]...[/if]`. There are no nested conditions, else branches, loops, expressions or executable scripts. In Markdown, `\[title]` displays a literal `[title]`. Only listed bracket names are variables: unrelated labels, normal Markdown links and `[[wiki links]]` remain literal. Reference-link labels remain intact. Legacy `{{variable}}` and `{{#if variable}}...{{/if}}` are still supported, including in custom templates. Values are inserted once, so brackets or braces inside post data are not evaluated. Text values are escaped for Markdown, preserving line breaks. Invalid conditions and unknown legacy variables are errors. Optional empty values/lists are false in conditions; zero and false are retained in YAML.
 

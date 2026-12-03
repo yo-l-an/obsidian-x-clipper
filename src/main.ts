@@ -251,7 +251,7 @@ export default class XClipperPlugin extends Plugin {
 			const autoTags = extractTags(post.text);
 			const savedAt = new Date();
 			const content = renderNote({ post, media: batch.items, manualTags, autoTags, savedAt }, settings, compiled);
-			const file = await this.savePostAsNote(renderFileName(post, savedAt, settings), settings.postsFolder, content);
+			const file = await this.savePostAsNote(renderFileName(post, savedAt, settings, compiled), settings.postsFolder, content);
 			committed = true;
 			const count = (status: "downloaded" | "skipped" | "failed"): number => batch.items.filter((item) => item.status === status).length;
 			new Notice(`Post saved. Media: ${count("downloaded")} downloaded, ${count("skipped")} skipped, ${count("failed")} failed.`);

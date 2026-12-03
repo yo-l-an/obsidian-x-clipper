@@ -83,7 +83,7 @@ export interface NoteLabels {
 	pollVotes: string;
 }
 export const DEFAULT_LABELS: NoteLabels = {
-	title: "Post by [author_name]", articleTitle: "[article_title]", fileName: "[author_name] - [post_text]",
+	title: "Post by [author_name]", articleTitle: "[article_title]", fileName: "[post_text:48]",
 	author: "Author", original: "Original Tweet", originalLink: "View on X", saved: "Saved",
 	image: "Image", video: "Video", downloadFailed: "download failed",
 	posted: "Posted", replyingTo: "Replying to", quoting: "Quoting", communityNote: "Community note",
@@ -92,18 +92,20 @@ export const DEFAULT_LABELS: NoteLabels = {
 };
 // Labels that must never be empty, because they name the note or a link.
 const REQUIRED_LABELS: ReadonlyArray<keyof NoteLabels> = ["title", "articleTitle", "fileName", "originalLink", "image", "video", "communityNote"];
-export const DEFAULT_FILE_NAME_TEXT_LENGTH = 20;
-export function normalizeLabels(value: unknown): NoteLabels {
+// Before [name:N] existed, file names used a separate length setting (default 20).
+const PREVIOUS_DEFAULT_FILE_NAME = "[author_name] - [post_text]";
+export function normalizeLabels(value: unknown, legacyTextLength?: unknown): NoteLabels {
 	const raw = record(value);
 	const labels = { ...DEFAULT_LABELS };
 	for (const key of Object.keys(DEFAULT_LABELS) as Array<keyof NoteLabels>) {
 		const item = raw[key];
 		if (typeof item === "string" && (item.trim() || !REQUIRED_LABELS.includes(key))) labels[key] = item.replace(/[\r\n]+/g, " ");
 	}
+	if (labels.fileName === PREVIOUS_DEFAULT_FILE_NAME) labels.fileName = DEFAULT_LABELS.fileName;
+	else if (typeof legacyTextLength === "number" && Number.isSafeInteger(legacyTextLength) && legacyTextLength > 0) {
+		labels.fileName = labels.fileName.replace(/\[post_text\]/g, `[post_text:${Math.min(legacyTextLength, 200)}]`);
+	}
 	return labels;
-}
-export function normalizeFileNameTextLength(value: unknown): number {
-	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 && value <= 200 ? value : DEFAULT_FILE_NAME_TEXT_LENGTH;
 }
 
 export interface TagHistoryEntry { manual: string[]; auto: string[]; all: string[]; }
@@ -123,7 +125,6 @@ export interface XClipperSettings {
 	frontmatterTemplate: string;
 	dateFormat: string;
 	labels: NoteLabels;
-	fileNameTextLength: number;
 	expandShortLinks: "ask" | "always" | "never";
 }
 export const DEFAULT_DATE_FORMAT = "YYYY-MM-DD HH:mm";
@@ -132,7 +133,7 @@ export const DEFAULT_SETTINGS: XClipperSettings = {
 	recentTagHistory: [], lastManualTags: [], downloadImages: true, downloadVideos: true,
 	skippedMediaMode: "links", templateMode: "default", noteTemplate: DEFAULT_NOTE_TEMPLATE,
 	frontmatterTemplate: DEFAULT_FRONTMATTER_TEMPLATE, dateFormat: DEFAULT_DATE_FORMAT,
-	labels: { ...DEFAULT_LABELS }, fileNameTextLength: DEFAULT_FILE_NAME_TEXT_LENGTH, expandShortLinks: "ask",
+	labels: { ...DEFAULT_LABELS }, expandShortLinks: "ask",
 };
 export function record(value: unknown): Record<string, unknown> {
 	return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -182,7 +183,8 @@ export function normalizeSettings(value: unknown): XClipperSettings {
 	const bool = (key: string, fallback: boolean): boolean => typeof raw[key] === "boolean" ? raw[key] as boolean : fallback;
 	const last = history[history.length - 1];
 	return {
-		...raw, settingsVersion: 1, postsFolder: folder,
+		// fileNameTextLength was replaced by [post_text:N] in the file name format.
+		...Object.fromEntries(Object.entries(raw).filter(([key]) => key !== "fileNameTextLength")), settingsVersion: 1, postsFolder: folder,
 		copyPathToClipboard: bool("copyPathToClipboard", true), openAfterSave: bool("openAfterSave", false), recentTagHistory: history,
 		lastManualTags: normalizeTags(Array.isArray(raw.lastManualTags) ? strings(raw.lastManualTags) : last?.manual || []).filter(isValidTag),
 		downloadImages: bool("downloadImages", true), downloadVideos: bool("downloadVideos", true),
@@ -191,7 +193,7 @@ export function normalizeSettings(value: unknown): XClipperSettings {
 		noteTemplate: typeof raw.noteTemplate === "string" && ![LEGACY_DEFAULT_NOTE_TEMPLATE, PREVIOUS_DEFAULT_NOTE_TEMPLATE].includes(raw.noteTemplate) ? raw.noteTemplate : DEFAULT_NOTE_TEMPLATE,
 		frontmatterTemplate: typeof raw.frontmatterTemplate === "string" && raw.frontmatterTemplate !== LEGACY_DEFAULT_FRONTMATTER_TEMPLATE ? raw.frontmatterTemplate : DEFAULT_FRONTMATTER_TEMPLATE,
 		dateFormat: typeof raw.dateFormat === "string" && raw.dateFormat.trim() ? raw.dateFormat : DEFAULT_DATE_FORMAT,
-		labels: normalizeLabels(raw.labels), fileNameTextLength: normalizeFileNameTextLength(raw.fileNameTextLength),
+		labels: normalizeLabels(raw.labels, raw.fileNameTextLength),
 		expandShortLinks: raw.expandShortLinks === "always" || raw.expandShortLinks === "never" ? raw.expandShortLinks : "ask",
 	};
 }
