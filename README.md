@@ -18,7 +18,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 
 **Content and media**
 - X Articles (long-form posts) are saved in full as Markdown, with their cover and inline media. (`a1b0642`, ported from [lucassynnott/x-clipper](https://github.com/lucassynnott/x-clipper))
-- Articles: `x.com/<user>/article/…` links accepted, images placed inline, `type: article` property, full headline as note title, quoted articles show headline and preview. (`PENDING`)
+- Articles: `x.com/<user>/article/…` links accepted, images placed inline, `type: article` property, full headline as note title, quoted articles show headline and preview. (`5d57ca4`)
 - Images download at original resolution; videos at the highest-bitrate MP4. (`5872cdd`, `b29e3be`)
 - Quoted posts keep their images and videos; polls are saved with results. (`5872cdd`)
 - Links and @mentions in the text stay clickable; URLs containing `_` are no longer broken. (`5872cdd`)
