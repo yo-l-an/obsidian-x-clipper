@@ -290,6 +290,46 @@ video[data-x-clipper-sized="true"] {
   overflow-wrap: anywhere;
 }
 
+.x-clipper-variable-picker > p {
+  margin: 6px 0 8px;
+}
+
+.x-clipper-variable-group {
+  margin: 12px 0 6px;
+  font-size: var(--font-ui-small);
+  color: var(--text-normal);
+}
+
+.x-clipper-variable-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 6px;
+}
+
+.x-clipper-variable {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  height: auto;
+  min-width: 0;
+  padding: 6px 10px;
+  text-align: left;
+  white-space: normal;
+  cursor: pointer;
+}
+
+.x-clipper-variable > code {
+  font-size: var(--font-ui-small);
+  color: var(--text-accent);
+}
+
+.x-clipper-variable > span {
+  font-size: var(--font-ui-smaller, 12px);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
 .x-clipper-template-feedback {
   color: var(--text-muted);
   font-size: var(--font-ui-small);

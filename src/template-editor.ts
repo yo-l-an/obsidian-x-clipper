@@ -3,7 +3,7 @@ import type { WorkspaceLeaf } from "obsidian";
 import type XClipperPlugin from "./main";
 import { DEFAULT_FILE_NAME_TEXT_LENGTH, DEFAULT_FRONTMATTER_TEMPLATE, DEFAULT_LABELS, DEFAULT_NOTE_TEMPLATE, normalizeFileNameTextLength, normalizeLabels } from "./constants";
 import type { NoteLabels, XClipperSettings } from "./constants";
-import { compileTemplates, DATA_VARIABLES, DISPLAY_VARIABLES, previewData, renderFileName, renderNote } from "./note-template";
+import { compileTemplates, isYamlVariable, previewData, renderFileName, renderNote, VARIABLE_GROUPS } from "./note-template";
 import { errorMessage } from "./types";
 import type { NoteData } from "./types";
 
@@ -71,6 +71,7 @@ export class TemplateEditor extends Component {
 	private labelInputs = new Map<keyof NoteLabels, TextComponent>();
 	private lengthInput!: TextComponent;
 	private fileNamePreview!: HTMLElement;
+	private insertTarget: "body" | "yaml" = "body";
 	private savedSignature: string;
 	private previewMode = "rendered";
 	private sequence = 0;
@@ -128,6 +129,7 @@ export class TemplateEditor extends Component {
 			input.setValue(this.body).onChange((value) => { this.body = value; this.schedulePreview(); });
 			input.inputEl.classList.add("x-clipper-template-editor", "x-clipper-template-body");
 			input.inputEl.setAttribute("aria-label", "Markdown note template");
+			input.inputEl.addEventListener("focus", () => { this.insertTarget = "body"; });
 			input.inputEl.spellcheck = false;
 		});
 		new Setting(editor).setName("YAML frontmatter").setDesc('Without --- delimiters. Quote placeholders, e.g. tags: "[tags]". Empty removes frontmatter.').addTextArea((input) => {
@@ -135,8 +137,10 @@ export class TemplateEditor extends Component {
 			input.setValue(this.yaml).onChange((value) => { this.yaml = value; this.schedulePreview(); });
 			input.inputEl.classList.add("x-clipper-template-editor", "x-clipper-template-yaml");
 			input.inputEl.setAttribute("aria-label", "YAML frontmatter template");
+			input.inputEl.addEventListener("focus", () => { this.insertTarget = "yaml"; });
 			input.inputEl.spellcheck = false;
 		});
+		this.renderVariablePicker(editor);
 		const texts = editor.createEl("details", { cls: "x-clipper-template-help x-clipper-template-labels" });
 		texts.open = true;
 		texts.createEl("summary", { text: "Title, labels and file name" });
@@ -156,9 +160,7 @@ export class TemplateEditor extends Component {
 			input.inputEl.setAttribute("aria-label", "Post text length in file name");
 		});
 		const help = editor.createEl("details", { cls: "x-clipper-template-help" });
-		help.createEl("summary", { text: "Variables and syntax" });
-		help.createEl("p", { text: "Data variables (Markdown and YAML): " + DATA_VARIABLES.join(", ") });
-		help.createEl("p", { text: "Markdown display variables: " + DISPLAY_VARIABLES.join(", ") });
+		help.createEl("summary", { text: "Syntax details" });
 		help.createEl("p", { text: "Use [tags_inline] and [media]/[images]/[videos] to display lists. *_paths contain successful downloads only. [image_links]/[video_links] explicitly include URL links even with omit selected. A whole quoted YAML placeholder preserves its type. Use flat values/lists and plain keys; quote literal dates. Backslash before a bracket token keeps it literal. Only listed bracket names are variables; other labels, Markdown links and [[wiki links]] remain unchanged. Legacy {{name}} and {{#if name}}...{{/if}} also work. Nested conditions, else, scripts, YAML anchors and duplicate keys are not supported." });
 		const sizing = editor.createEl("details", { cls: "x-clipper-template-help" });
 		sizing.createEl("summary", { text: "Image and video display sizes" });
@@ -197,6 +199,48 @@ export class TemplateEditor extends Component {
 				button.setButtonText("Save template").setCta().onClick(() => this.save());
 			});
 		void this.refreshPreview();
+	}
+
+	// Every variable with a short description; selecting one inserts it where the
+	// cursor was in the last focused editor (as a property line in YAML).
+	private renderVariablePicker(parent: HTMLElement): void {
+		const picker = parent.createEl("details", { cls: "x-clipper-template-help x-clipper-variable-picker" });
+		picker.open = true;
+		picker.createEl("summary", { text: "Available variables" });
+		picker.createEl("p", { text: "Select a variable to insert it at the cursor. In the YAML editor it is added as a property; ready-made lines and media are Markdown only. Wrap optional parts in [if name]...[/if] to hide them when the post has no value." });
+		for (const group of VARIABLE_GROUPS) {
+			picker.createEl("h4", { text: group.name, cls: "x-clipper-variable-group" });
+			const list = picker.createDiv({ cls: "x-clipper-variable-list" });
+			for (const [name, description] of group.variables) {
+				const button = list.createEl("button", { cls: "x-clipper-variable", attr: { type: "button", title: `Insert [${name}]` } });
+				button.createEl("code", { text: `[${name}]` });
+				button.createEl("span", { text: isYamlVariable(name) ? description : `${description} · Markdown only` });
+				button.addEventListener("click", () => this.insertVariable(name));
+			}
+		}
+	}
+
+	insertVariable(name: string): void {
+		if (this.saving) return;
+		const yaml = this.insertTarget === "yaml" && isYamlVariable(name);
+		const input = yaml ? this.yamlInput : this.bodyInput;
+		const current = yaml ? this.yaml : this.body;
+		if (yaml && new RegExp(`^${name}\\s*:`, "m").test(current)) { new Notice(`The YAML already has a ${name} property.`); return; }
+		const element = input.inputEl;
+		const start = typeof element.selectionStart === "number" ? element.selectionStart : current.length;
+		const end = typeof element.selectionEnd === "number" ? element.selectionEnd : start;
+		let snippet = `[${name}]`;
+		if (yaml) {
+			const before = current.slice(0, start);
+			snippet = `${before && !before.endsWith("\n") ? "\n" : ""}${name}: "[${name}]"${current.slice(end).startsWith("\n") || end >= current.length ? "" : "\n"}`;
+		}
+		const next = current.slice(0, start) + snippet + current.slice(end);
+		if (yaml) this.yaml = next; else this.body = next;
+		input.setValue(next);
+		element.focus?.();
+		element.setSelectionRange?.(start + snippet.length, start + snippet.length);
+		if (this.insertTarget === "yaml" && !yaml) new Notice(`[${name}] works in the Markdown body only, so it was inserted there.`);
+		this.schedulePreview();
 	}
 
 	private schedulePreview(): void {

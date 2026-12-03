@@ -60,6 +60,10 @@ Edit the Markdown body and YAML on the left; the right updates automatically aft
 
 Editing automatically creates a custom template. **Save template** applies valid changes and closes the editor after saving succeeds. Invalid drafts or save failures keep the editor open and retain the draft. The footer buttons are ordered Close, Reset draft to default, Save template. **Reset draft to default** changes only the draft, so select Save template to apply the reset. Closing the editor discards unsaved edits. Media settings and tag history are not changed. Saved invalid templates are preserved for correction and fall back to the default when clipping. Unmodified built-in templates from 1.1.0/1.1.1 are updated to bracket notation and the old Properties footer is removed; unrelated custom templates are preserved.
 
+### Available variables
+
+The default template uses only some of the variables. The editor's **Available variables** list shows all of them, grouped (Post, Author, Dates, Engagement, Replies/quotes/notes, Tags, Media, Ready-made lines), each with a short description. Select one to insert it at the cursor. With the YAML editor focused, it is added as a `name: "[name]"` property, unless that property already exists. Ready-made lines and media are Markdown only, so they always go into the body. The full reference is in the variable table below.
+
 ### Title, labels and file name
 
 The template editor's **Title, labels and file name** section changes the text the plugin writes around your data. The preview updates as you type, and the preview shows the resulting file name.

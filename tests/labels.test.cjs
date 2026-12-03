@@ -35,3 +35,19 @@ test('template editor edits labels with live preview and saves them', async () =
 	assert(h.renderCalls.at(-1).markdown.includes('# Saved from Example Author')); assert.equal(plugin.settings.labels.title, 'Post by [author_name]');
 	await editor.save(); assert.equal(plugin.settings.labels.title, 'Saved from [author_name]'); assert.equal(plugin.settings.templateMode, 'default'); assert.equal(closed, 1);
 });
+
+test('variable picker documents every variable once and inserts into the focused editor', async () => {
+	const h = harness();
+	const listed = h.VARIABLE_GROUPS.flatMap(group => group.variables.map(([name]) => name));
+	assert.deepEqual([...listed].sort(), [...h.DATA_VARIABLES, ...h.DISPLAY_VARIABLES].sort());
+	const plugin = new h.Plugin(); await plugin.loadSettings();
+	const editor = new h.TemplateEditor(h.app, plugin, new h.Element(), () => {}); editor.load();
+	const body = h.widgets.find(w => w.setting === 'Markdown body'), yaml = h.widgets.find(w => w.setting === 'YAML frontmatter');
+	editor.insertVariable('likes'); assert(body.value.endsWith('[saved_line][likes]'));
+	yaml.inputEl.events.focus(); editor.insertVariable('lang'); editor.insertVariable('views');
+	assert(yaml.value.endsWith('tags: "[tags]"\nlang: "[lang]"\nviews: "[views]"'));
+	const before = yaml.value; editor.insertVariable('date_posted'); assert.equal(yaml.value, before); assert.match(h.notices.at(-1), /already has a date_posted/);
+	editor.insertVariable('stats_line'); assert(body.value.endsWith('[likes][stats_line]')); assert.match(h.notices.at(-1), /Markdown body only/);
+	await editor.refreshPreview(); await editor.save();
+	assert(plugin.settings.frontmatterTemplate.includes('views: "[views]"')); assert.equal(plugin.settings.templateMode, 'custom');
+});

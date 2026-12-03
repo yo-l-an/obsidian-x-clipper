@@ -17,6 +17,46 @@ export const DATA_VARIABLES = [
 export const DISPLAY_VARIABLES = ["tags_inline", "media", "images", "videos", "image_links", "video_links", "author_line", "original_line", "saved_line", "properties",
 	"posted_line", "reply_line", "quote_block", "community_note_block", "stats_line"] as const;
 const knownVariables = new Set<string>([...DATA_VARIABLES, ...DISPLAY_VARIABLES]);
+
+export type VariableName = typeof DATA_VARIABLES[number] | typeof DISPLAY_VARIABLES[number];
+// Reference shown in the template editor's variable picker, grouped by topic.
+export const VARIABLE_GROUPS: ReadonlyArray<{ name: string; variables: ReadonlyArray<[VariableName, string]> }> = [
+	{ name: "Post", variables: [
+		["title", "Note title (Title / Article title format)"], ["post_text", "Post text, or the full X Article as Markdown"],
+		["article_title", "X Article headline; empty for regular posts"], ["post_url", "Link to the post"], ["post_id", "Post ID"], ["lang", "Language code, e.g. en"],
+	] },
+	{ name: "Author", variables: [
+		["author_name", "Display name"], ["author_screen_name", "Handle without @"], ["author_url", "Profile link"],
+		["author_description", "Profile bio"], ["author_followers", "Follower count"], ["author_avatar_url", "Profile picture URL"],
+	] },
+	{ name: "Dates", variables: [
+		["date_posted", "When the post was published (ISO)"], ["posted_display", "Publishing date in your date format"],
+		["date_saved", "When you clipped it (ISO)"], ["saved_display", "Clipping date in your date format"],
+	] },
+	{ name: "Engagement", variables: [
+		["likes", "Likes"], ["reposts", "Reposts"], ["replies", "Replies"], ["quotes", "Quote posts"], ["bookmarks", "Bookmarks"], ["views", "Views"],
+	] },
+	{ name: "Replies, quotes and notes", variables: [
+		["reply_to", "Handle of the replied-to author"], ["reply_to_url", "Link to the replied-to post"],
+		["quote_url", "Link to the quoted post"], ["quote_author_name", "Quoted author's name"], ["quote_author_screen_name", "Quoted author's handle"],
+		["quote_text", "Quoted post text"], ["community_note", "Community note text"],
+	] },
+	{ name: "Tags", variables: [
+		["tags", "All tags (list)"], ["manual_tags", "Tags you typed (list)"], ["auto_tags", "Hashtags found in the post (list)"], ["tags_inline", "All tags as #tag text"],
+	] },
+	{ name: "Media", variables: [
+		["media", "Images and videos, in post order"], ["images", "Images only"], ["videos", "Videos only"],
+		["image_links", "Image URL links"], ["video_links", "Video URL links"], ["image_urls", "Image URLs (list)"], ["video_urls", "Video URLs (list)"],
+		["image_paths", "Downloaded image paths (list)"], ["video_paths", "Downloaded video paths (list)"],
+		["image_count", "Number of images"], ["video_count", "Number of videos"], ["downloaded_media_count", "Files downloaded"],
+	] },
+	{ name: "Ready-made lines", variables: [
+		["author_line", "**Author:** linked name"], ["posted_line", "**Posted:** date"], ["saved_line", "**Saved:** date"],
+		["original_line", "**Original Tweet:** link"], ["reply_line", "**Replying to:** link"], ["quote_block", "Quoted post as a blockquote"],
+		["community_note_block", "Community note callout"], ["stats_line", "Engagement counts (Stats format)"], ["properties", "Table of the frontmatter values"],
+	] },
+];
+export function isYamlVariable(name: string): boolean { return (DATA_VARIABLES as readonly string[]).includes(name); }
 type Value = string | number | boolean | null | string[];
 type Values = Map<string, Value>;
 type Scalar = string | number | boolean | null;
