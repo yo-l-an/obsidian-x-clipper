@@ -12,7 +12,7 @@ export const DATA_VARIABLES = [
 	"tags", "manual_tags", "auto_tags", "image_urls", "video_urls", "image_paths", "video_paths",
 	"image_count", "video_count", "downloaded_media_count", "date_saved", "saved_display", "post_type",
 	"date_posted", "posted_display", "likes", "reposts", "replies", "quotes", "bookmarks", "views", "lang",
-	"reply_to", "reply_to_url", "quote_url", "quote_author_name", "quote_author_screen_name", "quote_author_avatar_url", "quote_text", "community_note",
+	"reply_to", "reply_to_url", "quote_url", "quote_author_name", "quote_author_screen_name", "quote_author_avatar_url", "quote_text", "quote_note", "community_note",
 	"author_avatar_url", "author_description", "author_followers",
 ] as const;
 export const DISPLAY_VARIABLES = ["tags_inline", "media", "images", "videos", "image_links", "video_links", "author_line", "original_line", "saved_line", "properties",
@@ -40,7 +40,7 @@ export const VARIABLE_GROUPS: ReadonlyArray<{ name: string; variables: ReadonlyA
 	] },
 	{ name: "Replies, quotes and notes", variables: [
 		["reply_to", "Handle of the replied-to author"], ["reply_to_url", "Link to the replied-to post"],
-		["quote_url", "Link to the quoted post"], ["quote_author_name", "Quoted author's name"], ["quote_author_screen_name", "Quoted author's handle"], ["quote_author_avatar_url", "Quoted author's profile picture URL"],
+		["quote_url", "Link to the quoted post"], ["quote_author_name", "Quoted author's name"], ["quote_author_screen_name", "Quoted author's handle"], ["quote_author_avatar_url", "Quoted author's profile picture URL"], ["quote_note", "Link to the quoted post's own note"],
 		["quote_text", "Quoted post text"], ["community_note", "Community note text"],
 	] },
 	{ name: "Tags", variables: [
@@ -54,7 +54,7 @@ export const VARIABLE_GROUPS: ReadonlyArray<{ name: string; variables: ReadonlyA
 	] },
 	{ name: "Ready-made lines", variables: [
 		["author_line", "**Author:** linked name"], ["posted_line", "**Posted:** date"], ["saved_line", "**Saved:** date"],
-		["original_line", "**Original Tweet:** link"], ["reply_line", "**Replying to:** link"], ["quote_block", "Quoted post as a blockquote"],
+		["original_line", "**Original Tweet:** link"], ["reply_line", "**Replying to:** link"], ["quote_block", "Quoted post: its own note embedded, or an X-style card"],
 		["community_note_block", "Community note callout"], ["poll_block", "Poll options with results"], ["stats_line", "Engagement counts (Stats format)"], ["properties", "Table of the frontmatter values"],
 	] },
 ];
@@ -487,6 +487,7 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 		["tags", tags], ["manual_tags", normalizeTags(data.manualTags)], ["auto_tags", normalizeTags(data.autoTags)],
 		["date_saved", propertyDate(data.savedAt)], ["saved_display", saved],
 		["downloaded_media_count", data.media.filter((item) => item.status === "downloaded").length],
+		["quote_note", data.quoteNote ? `[[${data.quoteNote.replace(/\.md$/, "")}]]` : null],
 		...metadataValues(post, settings),
 	]);
 	for (const kind of ["image", "video"] as const) {
@@ -496,6 +497,7 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 	}
 	const frontmatter = frontmatterValues(compiled.frontmatter, values);
 	const body: Values = new Map([...values].map(([key, value]) => [key, typeof value === "string" ? escapeMarkdown(value) : value]));
+	body.set("quote_note", values.get("quote_note") ?? null);
 	// Article media goes where it appears in the article; the rest is in [media].
 	const inlineMedia = (url: string): string => {
 		const item = data.media.find((media) => media.inline && media.sourceUrl === url);
@@ -518,7 +520,7 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 	const replyName = post.replyTo ? `@${post.replyTo}` : "";
 	body.set("reply_line", post.replyTo || post.replyToUrl ? labeled(labels.replyingTo, post.replyToUrl ? link(replyName || "post", post.replyToUrl) : escapeMarkdown(replyName)) : "");
 	const quotedMedia = data.media.filter((item) => item.quoted).map((item) => renderMedia(item, settings)).filter(Boolean);
-	body.set("quote_block", post.quoteUrl || post.quoteText ? renderQuote(post, quotedMedia, labels) : "");
+	body.set("quote_block", data.quoteNote ? `![[${data.quoteNote.replace(/\.md$/, "")}]]` : post.quoteUrl || post.quoteText ? renderQuote(post, quotedMedia, labels) : "");
 	body.set("community_note_block", post.communityNote
 		? [`> [!note] ${escapeMarkdown(labels.communityNote.trim() || DEFAULT_LABELS.communityNote)}`, ...escapeMarkdown(post.communityNote).split(/\r?\n/).map((line) => `> ${line}`.trimEnd())].join("\n") : "");
 	body.set("stats_line", escapeMarkdown(renderStats(labels.stats, values)));

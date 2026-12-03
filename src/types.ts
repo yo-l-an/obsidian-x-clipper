@@ -56,6 +56,8 @@ export interface MediaResult extends SourceMedia {
 export interface NoteData {
 	post: PostData;
 	media: MediaResult[];
+	// Vault path of the quoted post's own note, embedded in place of the quote card.
+	quoteNote?: string;
 	manualTags: string[];
 	autoTags: string[];
 	savedAt: Date;

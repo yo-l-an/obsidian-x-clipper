@@ -32,6 +32,10 @@ export class XClipperSettingTab extends PluginSettingTab {
 				await this.persist();
 			}));
 		}
+		new Setting(containerEl).setName("Save quoted posts as notes").setDesc("A quoted post gets its own note in the \"quoted\" subfolder (media in \"quoted/attachments\"), embedded in the clipped note. When off, the quote is kept inside the note.").addToggle((toggle) => toggle.setValue(this.plugin.settings.saveQuotedPosts).onChange(async (value) => {
+			this.plugin.settings.saveQuotedPosts = value;
+			await this.persist();
+		}));
 		new Setting(containerEl).setName("Media when downloading is disabled").setDesc("Links avoid automatic media requests. Remote mode embeds images; videos remain links. Remote URLs may stop working. Synced settings can affect other devices.").addDropdown((dropdown) => dropdown
 			.addOption("links", "Keep URL links").addOption("omit", "Omit media").addOption("remote", "Remote images / video links")
 			.setValue(this.plugin.settings.skippedMediaMode).onChange(async (value) => {

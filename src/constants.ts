@@ -128,6 +128,7 @@ export interface XClipperSettings {
 	dateFormat: string;
 	labels: NoteLabels;
 	expandShortLinks: "ask" | "always" | "never";
+	saveQuotedPosts: boolean;
 }
 export const DEFAULT_DATE_FORMAT = "YYYY-MM-DD HH:mm";
 export const DEFAULT_SETTINGS: XClipperSettings = {
@@ -135,7 +136,7 @@ export const DEFAULT_SETTINGS: XClipperSettings = {
 	recentTagHistory: [], lastManualTags: [], downloadImages: true, downloadVideos: true,
 	skippedMediaMode: "links", templateMode: "default", noteTemplate: DEFAULT_NOTE_TEMPLATE,
 	frontmatterTemplate: DEFAULT_FRONTMATTER_TEMPLATE, dateFormat: DEFAULT_DATE_FORMAT,
-	labels: { ...DEFAULT_LABELS }, expandShortLinks: "ask",
+	labels: { ...DEFAULT_LABELS }, expandShortLinks: "ask", saveQuotedPosts: true,
 };
 export function record(value: unknown): Record<string, unknown> {
 	return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -197,5 +198,12 @@ export function normalizeSettings(value: unknown): XClipperSettings {
 		dateFormat: typeof raw.dateFormat === "string" && raw.dateFormat.trim() ? raw.dateFormat : DEFAULT_DATE_FORMAT,
 		labels: normalizeLabels(raw.labels, raw.fileNameTextLength),
 		expandShortLinks: raw.expandShortLinks === "always" || raw.expandShortLinks === "never" ? raw.expandShortLinks : "ask",
+		saveQuotedPosts: bool("saveQuotedPosts", true),
 	};
+}
+
+// Quoted posts get their own notes (and attachments) here, apart from clipped posts.
+export const QUOTED_FOLDER = "quoted";
+export function quotedFolder(postsFolder: string): string {
+	return postsFolder ? `${postsFolder}/${QUOTED_FOLDER}` : QUOTED_FOLDER;
 }

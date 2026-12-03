@@ -465,6 +465,25 @@ video[data-x-clipper-sized="true"] {
   border-radius: 12px;
 }
 
+/* A saved post embedded in another note (quoted posts): shown as a card. */
+.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-author"]) {
+  margin: 1em 0;
+  padding: 12px 16px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 16px;
+}
+
+.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-author"]) .callout[data-callout="x-author"] img,
+.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-author"]) .callout[data-callout="x-author"] .x-clipper-avatar-placeholder {
+  width: 40px;
+  height: 40px;
+}
+
+.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-author"]) .callout[data-callout="x-author"] > .callout-content > p {
+  min-height: 40px;
+  line-height: 20px;
+}
+
 .x-clipper-avatar-placeholder {
   display: inline-block;
   width: 48px;

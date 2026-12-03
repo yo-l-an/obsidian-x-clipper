@@ -151,3 +151,48 @@ test('special MIME names cannot use inherited object properties as extensions', 
 	const result = await h.downloadMedia(post({ media: [sourceMedia[0]] }), h.normalizeSettings(), h.vault, path => plugin.ensureFolderExists(path, folders), async () => response('__proto__'));
 	assert.equal(result.items[0].status, 'failed'); assert.equal(folders.length, 0);
 });
+
+function quoteApi(h, { failQuoted = false } = {}) {
+	const quoted = { id: '40', url: 'https://x.com/carol/status/40', text: 'The original', author: { name: 'Carol', screen_name: 'carol' }, media: { all: [{ type: 'photo', url: 'https://pbs.twimg.com/media/q.jpg' }] } };
+	const tweets = {
+		42: { id: '42', url: 'https://x.com/alice/status/42', text: 'My take', author: { name: 'Alice', screen_name: 'alice' }, media: { all: [{ type: 'photo', url: 'https://pbs.twimg.com/media/a.jpg' }] }, quote: quoted },
+		43: { id: '43', url: 'https://x.com/bob/status/43', text: 'Also this', author: { name: 'Bob', screen_name: 'bob' }, quote: quoted },
+		40: quoted,
+	};
+	h.setRequest(async ({ url }) => {
+		const id = url.match(/status\/(\d+)/)?.[1];
+		if (/api\.(fx|vx)twitter/.test(url)) return id === '40' && failQuoted ? { status: 500, json: {} } : { status: 200, json: { tweet: tweets[id] } };
+		return response('image/jpeg');
+	});
+}
+
+test('a quoted post is saved as its own note in "quoted" and embedded in the clipped note', async () => {
+	const h = harness(), plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; quoteApi(h);
+	await plugin.clipPost('https://x.com/alice/status/42', false, '#mine');
+	const all = notes(h); assert.equal(all.length, 2);
+	const quotedNote = all.find(f => f.parent.path === 'X_Posts/quoted'), main = all.find(f => f.parent.path === 'X_Posts');
+	assert(quotedNote && main);
+	assert(main.content.includes(`![[${quotedNote.path.slice(0, -3)}]]`), main.content);
+	assert(!main.content.includes('[!x-quote]') && !main.content.includes('q.jpg'));
+	assert(quotedNote.content.includes('The original') && quotedNote.content.includes('![[X_Posts/quoted/attachments/post_40_image_1.jpg]]'), quotedNote.content);
+	assert(!quotedNote.content.includes('mine'), 'manual tags belong to the clipped post');
+	const binaries = h.operations.filter(op => op[0] === 'binary').map(op => op[1]);
+	assert.deepEqual(plain(binaries.sort()), ['X_Posts/attachments/post_42_image_1.jpg', 'X_Posts/quoted/attachments/post_40_image_1.jpg']);
+	// Another post quoting the same post reuses its note.
+	await plugin.clipPost('https://x.com/bob/status/43', false, '');
+	assert.equal(notes(h).length, 3); assert.equal(notes(h).filter(f => f.parent.path === 'X_Posts/quoted').length, 1);
+	assert(notes(h).find(f => f.content.includes('Also this')).content.includes(`![[${quotedNote.path.slice(0, -3)}]]`));
+});
+
+test('quoted notes can be turned off, and a failed quoted fetch keeps the quote inside the note', async () => {
+	for (const mode of ['off', 'fail']) {
+		const h = harness(), plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false;
+		if (mode === 'off') plugin.settings.saveQuotedPosts = false;
+		quoteApi(h, { failQuoted: mode === 'fail' });
+		await plugin.clipPost('https://x.com/alice/status/42', false, '');
+		assert.equal(notes(h).length, 1); assert(!h.files.has('X_Posts/quoted'));
+		const content = notes(h)[0].content;
+		assert(content.includes('> [!x-quote]') && content.includes('![[X_Posts/attachments/post_42_image_2.jpg]]'), content);
+		assert.equal(h.notices.some(n => n.includes('Could not fetch the quoted post')), mode === 'fail');
+	}
+});

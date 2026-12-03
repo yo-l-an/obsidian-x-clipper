@@ -1,6 +1,6 @@
 import { Plugin, Notice, TFile, TFolder, Platform, addIcon, requestUrl, parseYaml } from "obsidian";
 import type { WorkspaceLeaf } from "obsidian";
-import { X_ICON_ID, X_ICON_SVG, normalizeSettings, normalizeFolder, normalizeTags, parseManualTags, extractTags, record, isValidTag } from "./constants";
+import { X_ICON_ID, X_ICON_SVG, normalizeSettings, normalizeFolder, normalizeTags, parseManualTags, extractTags, record, isValidTag, quotedFolder } from "./constants";
 import type { XClipperSettings } from "./constants";
 import { XClipperSettingTab } from "./settings-tab";
 import { ClipPostModal, ShortLinkModal } from "./modal";
@@ -9,6 +9,7 @@ import { expandShortLinks, findShortLinks } from "./short-links";
 import { parsePostUrl, postUrlError, fetchPostData } from "./post-source";
 import { downloadMedia } from "./media";
 import { compileTemplates, dateProperties, renderFileName, renderNote, previewData } from "./note-template";
+import type { CompiledTemplates } from "./note-template";
 import { errorMessage } from "./types";
 import type { PostData } from "./types";
 import { TEMPLATE_EDITOR_VIEW, TemplateEditorModal, TemplateEditorView } from "./template-editor";
@@ -189,21 +190,62 @@ export default class XClipperPlugin extends Plugin {
 		return new Promise((resolve) => new ShortLinkModal(this.app, count, resolve).open());
 	}
 
-	// Leftover t.co links are expanded only with the user's approval (or a remembered choice).
-	private async maybeExpandShortLinks(post: PostData): Promise<PostData> {
-		const links = findShortLinks(post);
-		if (!links.length || this.settings.expandShortLinks === "never") return post;
+	// Leftover t.co links are expanded only with the user's approval (or a remembered
+	// choice). The clipped post and its quoted post share one prompt.
+	private async maybeExpandShortLinks(posts: PostData[]): Promise<PostData[]> {
+		const links = posts.map(findShortLinks);
+		const total = new Set(links.flat()).size;
+		if (!total || this.settings.expandShortLinks === "never") return posts;
 		if (this.settings.expandShortLinks === "ask") {
-			const choice = await this.askToExpandShortLinks(links.length);
+			const choice = await this.askToExpandShortLinks(total);
 			if (choice.remember) {
 				this.settings.expandShortLinks = choice.expand ? "always" : "never";
 				try { await this.saveSettings(); } catch { new Notice("Could not save the t.co link choice."); }
 			}
-			if (!choice.expand) return post;
+			if (!choice.expand) return posts;
 		}
-		const result = await expandShortLinks(post, links, (url) => requestUrl({ url, method: "GET", throw: false, headers: { "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36" } }));
-		new Notice(`Expanded ${result.expanded} of ${links.length} t.co ${links.length === 1 ? "link" : "links"}.`);
-		return result.post;
+		let expanded = 0;
+		const result: PostData[] = [];
+		for (const [index, post] of posts.entries()) {
+			if (!links[index].length) { result.push(post); continue; }
+			const outcome = await expandShortLinks(post, links[index], (url) => requestUrl({ url, method: "GET", throw: false, headers: { "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36" } }));
+			expanded += outcome.expanded;
+			result.push(outcome.post);
+		}
+		new Notice(`Expanded ${Math.min(expanded, total)} of ${total} t.co ${total === 1 ? "link" : "links"}.`);
+		return result;
+	}
+
+	// The quoted post's own note: an existing one (clipped or quoted before), or the
+	// fully fetched post to save in the "quoted" folder. Undefined keeps the inline card.
+	private async findQuotedPost(post: PostData, settings: XClipperSettings): Promise<{ existing?: TFile; post?: PostData } | undefined> {
+		const reference = post.quoteUrl ? parsePostUrl(post.quoteUrl) : undefined;
+		if (!settings.saveQuotedPosts || !reference || reference.statusId === post.id) return undefined;
+		try {
+			const quoted = await fetchPostData(reference, (apiUrl) => requestUrl({ url: apiUrl, method: "GET", throw: false }));
+			const existing = await this.findExisting(quoted, quotedFolder(settings.postsFolder)) ?? await this.findExisting(quoted, settings.postsFolder);
+			return existing ? { existing } : { post: quoted };
+		} catch (error) {
+			new Notice(`Could not fetch the quoted post; it is kept inside the note. ${errorMessage(error)}`);
+			return undefined;
+		}
+	}
+
+	// Saves the quoted post like a clip, with its media in "quoted/attachments".
+	// Its own quote (if any) stays an inline card, so this never recurses.
+	private async saveQuotedNote(post: PostData, settings: XClipperSettings, compiled: CompiledTemplates, folders: TFolder[]): Promise<{ file: TFile; createdFiles: TFile[] }> {
+		const quotedSettings: XClipperSettings = { ...settings, postsFolder: quotedFolder(settings.postsFolder) };
+		await this.ensureFolderExists(quotedSettings.postsFolder, folders);
+		const batch = await downloadMedia(post, quotedSettings, this.app.vault, (path) => this.ensureFolderExists(path, folders));
+		try {
+			const savedAt = new Date();
+			const content = renderNote({ post, media: batch.items, manualTags: [], autoTags: extractTags(post.text), savedAt }, quotedSettings, compiled);
+			const file = await this.savePostAsNote(renderFileName(post, savedAt, quotedSettings, compiled), quotedSettings.postsFolder, content);
+			return { file, createdFiles: [file, ...batch.createdFiles] };
+		} catch (error) {
+			await this.cleanup(batch.createdFiles, []);
+			throw error;
+		}
 	}
 
 	// Obsidian keeps one type per property name for the whole vault, so a name first
@@ -226,7 +268,7 @@ export default class XClipperPlugin extends Plugin {
 		if (this.inProgress.has(reference.statusId)) throw new Error("This post is already being saved.");
 		this.inProgress.add(reference.statusId);
 		const folders: TFolder[] = [];
-		let createdFiles: TFile[] = [];
+		const createdFiles: TFile[] = [];
 		let committed = false;
 		try {
 			let settings: XClipperSettings = { ...this.settings, postsFolder: normalizeFolder(this.settings.postsFolder) };
@@ -247,14 +289,26 @@ export default class XClipperPlugin extends Plugin {
 				await this.afterSave(existing, settings, shouldOpen);
 				return;
 			}
-			post = await this.maybeExpandShortLinks(post);
+			const quote = await this.findQuotedPost(post, settings);
+			let quotedPost = quote?.post;
+			[post, quotedPost] = await this.maybeExpandShortLinks([post, ...(quotedPost ? [quotedPost] : [])]);
 			this.ensureDateTimeProperties(dateProperties(compiled));
 			await this.ensureFolderExists(settings.postsFolder, folders);
-			const batch = await downloadMedia(post, settings, this.app.vault, (path) => this.ensureFolderExists(path, folders));
-			createdFiles = batch.createdFiles;
+			let quoteNote = quote?.existing;
+			if (quotedPost) {
+				try {
+					const saved = await this.saveQuotedNote(quotedPost, settings, compiled, folders);
+					quoteNote = saved.file;
+					createdFiles.push(...saved.createdFiles);
+				} catch (error) { new Notice(`Could not save the quoted post as a note; it is kept inside the note. ${errorMessage(error)}`); }
+			}
+			// With its own note, the quoted post's media lives there, not in this post's attachments.
+			const ownPost = quoteNote ? { ...post, media: post.media.filter((item) => !item.quoted) } : post;
+			const batch = await downloadMedia(ownPost, settings, this.app.vault, (path) => this.ensureFolderExists(path, folders));
+			createdFiles.push(...batch.createdFiles);
 			const autoTags = extractTags(post.text);
 			const savedAt = new Date();
-			const content = renderNote({ post, media: batch.items, manualTags, autoTags, savedAt }, settings, compiled);
+			const content = renderNote({ post, media: batch.items, manualTags, autoTags, savedAt, quoteNote: quoteNote?.path }, settings, compiled);
 			const file = await this.savePostAsNote(renderFileName(post, savedAt, settings, compiled), settings.postsFolder, content);
 			committed = true;
 			const count = (status: "downloaded" | "skipped" | "failed"): number => batch.items.filter((item) => item.status === status).length;

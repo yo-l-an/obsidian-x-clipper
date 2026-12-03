@@ -31,6 +31,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - An **Available variables** list in the editor documents every variable; selecting one inserts it. (`9c0be27`)
 - X-style author header (`[author_header]`) with a remote profile picture. (`b29e3be`)
 - Quoted posts are shown as an X-style card with the quoted author's picture, name and @handle (`[quote_block]`). (`cc66198`)
+- Quoted posts are saved as their own notes in `quoted/` (media in `quoted/attachments/`) and embedded in the clipped note. (`QHASH`)
 - Fixed the template editor panes overlapping on phones. (`dc82c5e`)
 
 **Other**
@@ -50,6 +51,12 @@ You can clip an article with the link of the post that published it (`x.com/<use
 The plugin fetches public post data using FxTwitter, with vxTwitter as a fallback. It does not require your X credentials or an API key. These third-party services receive the requested post identifier. Private, deleted or unavailable posts may not be retrievable.
 
 X shortens every link to t.co. FxTwitter and vxTwitter normally return the full URLs, but a few t.co links can remain, for example at the end of long posts when the vxTwitter fallback is used. When that happens, X Clipper asks whether to expand them. Expanding sends one request per link to t.co and reads the destination from its reply; the linked sites are not visited. Links that cannot be resolved stay as they are. Select **Remember my choice** to stop being asked, and change it later under **Expand t.co links** in the settings.
+
+### Quoted posts
+
+When a clipped post quotes another post, X Clipper fetches the quoted post in full and saves it as its own note in `{Posts folder}/quoted/`, with its images and videos in `{Posts folder}/quoted/attachments/`. Quoted posts stay apart from the posts you clipped yourself. The clipped note embeds the quoted note (`![[…]]`) where the quote appears, styled as a card. The quoted note uses the same templates, without your manual tags. If that post quotes yet another post, the deeper quote stays inside its note as a card.
+
+If the quoted post already has a note (in `quoted/` or in the posts folder), it is embedded instead of saved again. If the quoted post cannot be fetched or saved, the quote is kept inside the clipped note as a card, as when **Save quoted posts as notes** is off. With t.co expansion set to ask, one prompt covers both posts.
 
 Saving the same post again keeps the existing note, including your edits, and does not download its media again. Posts are recognized by their `post_url` property, or by the post ID in older file names. Existing notes and attachments are never bulk-renamed or migrated.
 
@@ -80,6 +87,7 @@ Install X Clipper from Community plugins, or copy main.js, manifest.json and sty
 | Download images | On | Saves images under `{Posts folder}/attachments/`. |
 | Download videos | On | Independently controls videos. |
 | Media when downloading is disabled | Keep URL links | Choose links, omit, or remote images / video links. |
+| Save quoted posts as notes | On | Save a quoted post as its own note in `{Posts folder}/quoted/` and embed it. When off, the quote is a card inside the note. |
 | Saved date format | YYYY-MM-DD HH:mm | [Moment.js format](https://momentjs.com/docs/#/displaying/format/) for `[saved_display]` and the Saved line, e.g. `MMMM D, YYYY h:mm A`. Month and weekday names follow Obsidian's display language. |
 | Expand t.co links | Ask each time | When a post still contains t.co short links, look up their full URLs: ask each time, always or never. |
 | Note template | Default | Open the dedicated two-pane editor to customize new notes with live preview. |
@@ -90,7 +98,7 @@ Downloaded media is fetched sequentially at the best available quality: images a
 
 ## Templates
 
-The default note contains only the post, laid out like on X: **profile picture, name and @handle → Replying to → article headline (X Articles) → text → images / videos → poll → quoted post (with its media) → community note**. There is no title heading (the file name is the title) and no Author / Saved / Original link lines. Empty sections are omitted. Everything technical is stored as Properties (frontmatter) so you can sort, filter and search by it:
+The default note contains only the post, laid out like on X: **profile picture, name and @handle → Replying to → article headline (X Articles) → text → images / videos → poll → quoted post (embedded from its own note) → community note**. There is no title heading (the file name is the title) and no Author / Saved / Original link lines. Empty sections are omitted. Everything technical is stored as Properties (frontmatter) so you can sort, filter and search by it:
 
 | Property | Content |
 |---|---|
@@ -193,6 +201,7 @@ Use plain property names and flat scalar values/lists. Quote literal dates. Nest
 | lang | Language code reported by X, e.g. en. |
 | reply_to, reply_to_url | Handle and URL of the post being replied to. |
 | quote_url, quote_author_name, quote_author_screen_name, quote_author_avatar_url, quote_text | The quoted post, if any (the picture URL needs FxTwitter). |
+| quote_note | Wiki link to the quoted post's own note, e.g. `quoted_note: "[quote_note]"`. |
 | community_note | Community note text, if any. |
 | author_avatar_url, author_description, author_followers | Author profile picture URL (400px), bio and follower count. |
 | tags_inline | Markdown tags with #. |
@@ -200,7 +209,7 @@ Use plain property names and flat scalar values/lists. Quote literal dates. Nest
 | image_links, video_links | Explicit safe URL links, even when skip mode is omit. |
 | author_line, original_line, saved_line, posted_line, reply_line | Complete Markdown lines using the configured labels. |
 | author_header, author_avatar | Profile picture, name and @handle laid out like on X (an `x-author` callout styled by the plugin), or just the picture. The picture is shown from X, not downloaded. |
-| quote_block, community_note_block | Quoted post as an X-style card (`[!x-quote]` callout: profile picture, name, @handle, then its text, images and videos); community note as a `[!note]` callout. |
+| quote_block, community_note_block | Quoted post: an embed of its own note, or (when that note is off or unavailable, and in the editor preview) an X-style card (`[!x-quote]` callout: profile picture, name, @handle, then its text, images and videos); community note as a `[!note]` callout. |
 | poll_block | Poll options with their final or current percentages. |
 | stats_line | Engagement counts using the Stats format. |
 | properties | Static table of final frontmatter values. |

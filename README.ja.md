@@ -32,6 +32,7 @@ Community pluginsからインストールするか、リリースのmain.js、ma
 | Download images | On | 画像を保存。 |
 | Download videos | On | 動画を保存。画像とは独立。 |
 | Media when downloading is disabled | Keep URL links | URLリンク、省略、リモート画像／動画リンクから選択。 |
+| Save quoted posts as notes | On | 引用ポストを `{Posts folder}/quoted/` に独立したノートとして保存し（メディアは `quoted/attachments/`）、元のノートに埋め込み表示します。オフの場合はノート内のカード表示。 |
 | Saved date format | YYYY-MM-DD HH:mm | `[saved_display]` と Saved 行の表示形式（Moment.js形式）。日本語表示にする場合は `YYYY年M月D日 HH:mm` などを指定。 |
 | Expand t.co links | Ask each time | 本文にt.co短縮リンクが残っている場合に元のURLを調べるか（毎回確認／常に／しない）。 |
 | Note template | Default | 専用の左右2ペイン編集画面を開き、ライブプレビューで確認して保存。 |
@@ -109,13 +110,14 @@ rating: 0
 | lang | Xが判定した言語コード。 |
 | reply_to、reply_to_url | 返信先のユーザー名とURL。 |
 | quote_url、quote_author_name、quote_author_screen_name、quote_text | 引用ポスト。 |
+| quote_note | 引用ポストのノートへのリンク。 |
 | community_note | コミュニティノート本文。 |
 | author_avatar_url、author_description、author_followers | 著者のアイコンURL、自己紹介、フォロワー数。 |
 | tags_inline | #付きの本文表示タグ。 |
 | media、images、videos | 取得設定・結果を反映した表示。 |
 | image_links、video_links | 明示的な元URLリンク。omit設定でも出力します。 |
 | author_line、original_line、saved_line、posted_line、reply_line | ラベル付きの表示行。 |
-| quote_block、community_note_block、stats_line | 引用（X風カード：プロフィール画像、名前、@ハンドル）、コミュニティノート（`[!note]`コールアウト）、反応数（Stats format）。 |
+| quote_block、community_note_block、stats_line | 引用（引用ポストのノートの埋め込み、またはX風カード）、コミュニティノート（`[!note]`コールアウト）、反応数（Stats format）。 |
 | properties | 最終Frontmatterの静的要約表。 |
 
 YAMLではデータ変数を使い、本文用の表示変数は使用できません。本文に配列を直接置かず、tags_inlineやmedia等を使ってください。テンプレートがダウンロードを発生させることはありません。取得を有効にしたままメディア・パス変数を削除すると未参照の添付が生じるため、保存時に案内を表示します。不要なら取得設定も無効にします。
