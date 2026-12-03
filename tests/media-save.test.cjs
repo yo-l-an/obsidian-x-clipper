@@ -247,10 +247,10 @@ test('quoted attachments still used elsewhere are kept when the quoted copy is r
 	assert(h.files.has('X_Posts/quoted/attachments/post_40_image_1.jpg'));
 });
 
-test('hashtags become tags by default, and are ignored when the setting is off', async () => {
+test('hashtags are ignored by default, and become tags when the setting is on', async () => {
 	for (const enabled of [true, false]) {
 		const h = harness(), plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false;
-		if (!enabled) plugin.settings.tagsFromHashtags = false;
+		plugin.settings.tagsFromHashtags = enabled;
 		api(h, post({ text: 'Shipping #tools today' }));
 		await plugin.clipPost(post().url, false, '#mine');
 		const fm = h.frontmatter(notes(h)[0].content);
@@ -258,6 +258,9 @@ test('hashtags become tags by default, and are ignored when the setting is off',
 		assert(notes(h)[0].content.includes('Shipping \\#tools today'));
 		assert.deepEqual(plain(plugin.settings.recentTagHistory.at(-1).auto), enabled ? ['tools'] : []);
 	}
-	assert.equal(harness().normalizeSettings({}).tagsFromHashtags, true);
-	assert.equal(harness().normalizeSettings({ tagsFromHashtags: false }).tagsFromHashtags, false);
+	const n = harness().normalizeSettings;
+	assert.equal(n({}).tagsFromHashtags, false);
+	assert.equal(n({ settingsVersion: 1, tagsFromHashtags: true }).tagsFromHashtags, false, 'the old default is reset once');
+	assert.equal(n({ settingsVersion: 2, tagsFromHashtags: true }).tagsFromHashtags, true);
+	assert.equal(n(n({ settingsVersion: 1 })).settingsVersion, 2);
 });

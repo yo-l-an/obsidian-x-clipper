@@ -133,11 +133,11 @@ export interface XClipperSettings {
 }
 export const DEFAULT_DATE_FORMAT = "YYYY-MM-DD HH:mm";
 export const DEFAULT_SETTINGS: XClipperSettings = {
-	settingsVersion: 1, postsFolder: "X_Posts", copyPathToClipboard: true, openAfterSave: false,
+	settingsVersion: 2, postsFolder: "X_Posts", copyPathToClipboard: true, openAfterSave: false,
 	recentTagHistory: [], lastManualTags: [], downloadImages: true, downloadVideos: true,
 	skippedMediaMode: "links", templateMode: "default", noteTemplate: DEFAULT_NOTE_TEMPLATE,
 	frontmatterTemplate: DEFAULT_FRONTMATTER_TEMPLATE, dateFormat: DEFAULT_DATE_FORMAT,
-	labels: { ...DEFAULT_LABELS }, expandShortLinks: "ask", saveQuotedPosts: true, tagsFromHashtags: true,
+	labels: { ...DEFAULT_LABELS }, expandShortLinks: "ask", saveQuotedPosts: true, tagsFromHashtags: false,
 };
 export function record(value: unknown): Record<string, unknown> {
 	return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -192,7 +192,7 @@ export function normalizeSettings(value: unknown): XClipperSettings {
 	const last = history[history.length - 1];
 	return {
 		// fileNameTextLength was replaced by [post_text:N] in the file name format.
-		...Object.fromEntries(Object.entries(raw).filter(([key]) => key !== "fileNameTextLength")), settingsVersion: 1, postsFolder: folder,
+		...Object.fromEntries(Object.entries(raw).filter(([key]) => key !== "fileNameTextLength")), settingsVersion: 2, postsFolder: folder,
 		copyPathToClipboard: bool("copyPathToClipboard", true), openAfterSave: bool("openAfterSave", false), recentTagHistory: history,
 		lastManualTags: normalizeTags(Array.isArray(raw.lastManualTags) ? strings(raw.lastManualTags) : last?.manual || []).filter(isValidTag),
 		downloadImages: bool("downloadImages", true), downloadVideos: bool("downloadVideos", true),
@@ -204,7 +204,8 @@ export function normalizeSettings(value: unknown): XClipperSettings {
 		labels: normalizeLabels(raw.labels, raw.fileNameTextLength),
 		expandShortLinks: raw.expandShortLinks === "always" || raw.expandShortLinks === "never" ? raw.expandShortLinks : "ask",
 		saveQuotedPosts: bool("saveQuotedPosts", true),
-		tagsFromHashtags: bool("tagsFromHashtags", true),
+		// Off by default since settings version 2; earlier saves stored the old default.
+		tagsFromHashtags: raw.settingsVersion === 2 && bool("tagsFromHashtags", false),
 	};
 }
 

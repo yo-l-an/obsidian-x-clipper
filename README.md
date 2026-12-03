@@ -32,7 +32,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - X-style author header (`[author_header]`) with a remote profile picture. (`b29e3be`)
 - Quoted posts are shown as an X-style card with the quoted author's picture, name and @handle (`[quote_block]`). (`cc66198`)
 - Quoted posts are saved as their own notes in `quoted/` (media in `quoted/attachments/`) and embedded in the clipped note. (`19c4b35`)
-- Setting to turn off tags from the post's hashtags. (`f54b3d6`)
+- Tags from the post's hashtags are now optional and off by default. (`f54b3d6`)
 - Clipping a post that was only quoted upgrades it: links move to the full clip and the quoted copy is removed. (`a9f9b94`)
 - Fixed the template editor panes overlapping on phones. (`dc82c5e`)
 
@@ -91,7 +91,7 @@ Install X Clipper from Community plugins, or copy main.js, manifest.json and sty
 | Download images | On | Saves images under `{Posts folder}/attachments/`. |
 | Download videos | On | Independently controls videos. |
 | Media when downloading is disabled | Keep URL links | Choose links, omit, or remote images / video links. |
-| Tags from hashtags | On | Add the post's hashtags to the note's `tags`. When off, hashtags stay in the text only; tags typed when clipping are still added. |
+| Tags from hashtags | Off | Add the post's hashtags to the note's `tags`. When off, hashtags stay in the text only; tags typed when clipping are always added. |
 | Save quoted posts as notes | On | Save a quoted post as its own note in `{Posts folder}/quoted/` and embed it. When off, the quote is a card inside the note. |
 | Saved date format | YYYY-MM-DD HH:mm | [Moment.js format](https://momentjs.com/docs/#/displaying/format/) for `[saved_display]` and the Saved line, e.g. `MMMM D, YYYY h:mm A`. Month and weekday names follow Obsidian's display language. |
 | Expand t.co links | Ask each time | When a post still contains t.co short links, look up their full URLs: ask each time, always or never. |

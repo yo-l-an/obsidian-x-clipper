@@ -32,7 +32,7 @@ export class XClipperSettingTab extends PluginSettingTab {
 				await this.persist();
 			}));
 		}
-		new Setting(containerEl).setName("Tags from hashtags").setDesc("Add the post's hashtags to the note's tags. When off, hashtags stay in the text only; tags you type when clipping are still added.").addToggle((toggle) => toggle.setValue(this.plugin.settings.tagsFromHashtags).onChange(async (value) => {
+		new Setting(containerEl).setName("Tags from hashtags").setDesc("Add the post's hashtags to the note's tags. Off by default: hashtags stay in the text only. Tags you type when clipping are always added.").addToggle((toggle) => toggle.setValue(this.plugin.settings.tagsFromHashtags).onChange(async (value) => {
 			this.plugin.settings.tagsFromHashtags = value;
 			await this.persist();
 		}));
