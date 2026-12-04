@@ -62,8 +62,8 @@ test('default body order, missing sections and safe typed YAML', () => {
 	const sections = ['> [!x-author]', 'content $& {{title}}', '![[X Posts/attachments/a.jpg]]'];
 	let index = -1; for (const section of sections) { const next = body.indexOf(section); assert(next > index, section); index = next; }
 	for (const absent of ['# Post by', '#bookmarks', '**Author:**', '**Original Tweet:**', '**Saved:**']) assert(!body.includes(absent), absent);
-	assert.equal(fm.post_url, p.url); assert.equal(fm.image_count, 1); assert.equal(fm.video_count, 0);
-	assert.deepEqual(Object.keys(fm), ['tags', 'type', 'author_handle', 'author_url', 'post_url', 'date_saved', 'image_count', 'video_count', 'cover']); assert.equal(fm.cover, '[[X Posts/attachments/a.jpg]]');
+	assert.equal(fm.post_url, p.url); assert.equal(fm.image_count, 1); assert.equal(fm.video_count, undefined);
+	assert.deepEqual(Object.keys(fm), ['tags', 'type', 'author_handle', 'author_url', 'post_url', 'date_saved', 'image_count', 'cover']); assert.equal(fm.cover, '[[X Posts/attachments/a.jpg]]');
 	assert(!body.includes('## Properties')); assert(!body.includes('| Property |'));
 	assert(body.includes('\n\n\nlast')); assert(body.includes('\\!\\[\\[secret\\]\\]'));
 	const empty = h.renderNote(note(post({ text: '' }), { manualTags: [], autoTags: [] }), settings);
@@ -103,7 +103,7 @@ test('custom tags must be valid lists; intentionally empty lists and missing met
 test('bracket variables and conditions work in Markdown and preserve native YAML types', () => {
 	const h = harness(), settings = h.normalizeSettings({ templateMode: 'custom', noteTemplate: '# [title]\n[if tags_inline][tags_inline][/if]\n[if media][media][/if]\n[post_text]\n[original_line]', frontmatterTemplate: 'author: "[author_name]"\ntags: "[tags]"\ncount: "[image_count]"\nreviewed: false\nrating: 0' });
 	const output = h.renderNote(note(post({ authorName: 'Artist "A"' })), settings), fm = h.frontmatter(output);
-	assert.equal(fm.author, 'Artist "A"'); assert.deepEqual(fm.tags, ['bookmarks', 'tools']); assert.equal(fm.count, 0); assert.equal(fm.reviewed, false); assert.equal(fm.rating, 0);
+	assert.equal(fm.author, 'Artist "A"'); assert.deepEqual(fm.tags, ['bookmarks', 'tools']); assert.equal(fm.count, undefined, 'no images: left out'); assert.equal(fm.reviewed, false); assert.equal(fm.rating, 0);
 	assert(output.includes('# Post by Artist "A"')); assert(output.includes('#bookmarks #tools')); assert(output.includes('**Original Tweet:**')); assert(!output.includes('[if'));
 	const empty = h.renderNote(note(post({ text: '' }), { manualTags: [], autoTags: [] }), settings);
 	assert(!empty.includes('#bookmarks')); assert(!empty.includes('tags:'));

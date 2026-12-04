@@ -46,6 +46,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - Clip whole threads in one note, with a dot between posts (dialog toggle and setting). (`759f56b`)
 - Quoted posts in thread replies get their own notes; clearer "Post already saved" dialog (one description of what is kept and replaced); less space around thread dots. (`8dc2fcb`)
 - The clip dialog's fields tell password managers and autofill to stay away. (`7298d1a`)
+- `image_count` and `video_count` are left out when there are no images or videos. (`PENDING`)
 - X Articles start with their cover image and headline, as on X. (`df7b9b0`)
 - Removed automatic settings migrations and upstream legacy handling: settings are only written when you change them. (`482fa59`) (`f54b3d6`)
 - Clipping a post that was only quoted upgrades it: links move to the full clip and the quoted copy is removed. (`a9f9b94`)
@@ -139,7 +140,7 @@ The default note contains only the post, laid out like on X: **article cover and
 | author_handle, author_url | Handle and profile link. The link uses the permanent user ID (`x.com/i/user/…`), so it keeps working after a handle change; without an ID (vxTwitter fallback) it uses the handle. |
 | post_url | Link to the post (also used to recognize already-saved posts) |
 | date_posted, date_saved | Date & time properties (local time) |
-| image_count, video_count | Number of images and videos (of the whole thread for a thread) |
+| image_count, video_count | Number of images and videos (of the whole thread for a thread); left out when there are none |
 | thread_count | Number of posts, for a thread |
 | quoted_post_url | Link to the quoted post |
 | reply_to | Link to the replied-to post |

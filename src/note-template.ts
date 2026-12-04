@@ -546,13 +546,19 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 		["thread_count", data.thread?.length ? data.thread.length + 1 : null],
 		...metadataValues(post, settings),
 	]);
+	const counts = new Map<string, number>();
 	for (const kind of ["image", "video"] as const) {
 		values.set(`${kind}_urls`, post.media.filter((item) => item.kind === kind && !item.quoted).map((item) => item.sourceUrl));
 		values.set(`${kind}_paths`, data.media.filter((item) => item.kind === kind && item.status === "downloaded" && item.localPath).map((item) => item.localPath as string));
-		values.set(`${kind}_count`, [post, ...(data.thread ?? []).map((part) => part.post)].flatMap((item) => item.media).filter((item) => item.kind === kind && !item.quoted).length);
+		// No media: the property is left out (null) rather than written as 0. The
+		// Markdown body still shows 0 (set below).
+		const count = [post, ...(data.thread ?? []).map((part) => part.post)].flatMap((item) => item.media).filter((item) => item.kind === kind && !item.quoted).length;
+		counts.set(`${kind}_count`, count);
+		values.set(`${kind}_count`, count || null);
 	}
 	const frontmatter = frontmatterValues(compiled.frontmatter, values);
 	const body: Values = new Map([...values].map(([key, value]) => [key, typeof value === "string" ? escapeMarkdown(value) : value]));
+	for (const [key, count] of counts) body.set(key, count);
 	body.set("quote_note", values.get("quote_note") ?? null);
 	// Article media goes where it appears in the article; the rest is in [media].
 	const inlineMedia = (url: string): string => {
