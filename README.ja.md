@@ -35,7 +35,7 @@ Community pluginsからインストールするか、リリースのmain.js、ma
 | Tags from hashtags | Off | ポストのハッシュタグをノートの `tags` に追加します。オフ（初期値）の場合は本文に残るだけです（クリップ時に入力したタグは追加されます）。 |
 | Save quoted posts as notes | On | 引用ポストを `{Posts folder}/quoted/` に独立したノートとして保存し（メディアは `quoted/attachments/`）、元のノートに埋め込み表示します。オフの場合はノート内のカード表示。引用済みのポストをクリップすると、リンクを新しいノートに付け替え、引用用のコピーをゴミ箱に移します。 |
 | Saved date format | YYYY-MM-DD HH:mm | `[saved_display]` と Saved 行の表示形式（Moment.js形式）。日本語表示にする場合は `YYYY年M月D日 HH:mm` などを指定。 |
-| Expand t.co links | Ask each time | 本文にt.co短縮リンクが残っている場合に元のURLを調べるか（毎回確認／常に／しない）。 |
+| Expand remaining t.co links | Ask each time | リンクは通常すでに元のURLで保存されます。一部がt.co短縮リンクのまま残った場合（バックアップの取得元を使った長いポストの末尾など）に、元のURLを調べるか（毎回確認／常に／しない）。 |
 | Note template | Default | 専用の左右2ペイン編集画面を開き、ライブプレビューで確認して保存。 |
 
 メディアは `{Posts folder}/attachments/` に直列保存します。無効にした種類については媒体のHTTP取得、ファイル保存、添付フォルダ作成を行いません。ポスト情報を得るAPI通信は必要です。設定を変えても既存メディアは削除しません。プラグイン設定を端末間で同期する場合、この設定も他端末に適用される可能性があります。

@@ -54,7 +54,7 @@ You can clip an article with the link of the post that published it (`x.com/<use
 
 The plugin fetches public post data using FxTwitter, with vxTwitter as a fallback. It does not require your X credentials or an API key. These third-party services receive the requested post identifier. Private, deleted or unavailable posts may not be retrievable.
 
-X shortens every link to t.co. FxTwitter and vxTwitter normally return the full URLs, but a few t.co links can remain, for example at the end of long posts when the vxTwitter fallback is used. When that happens, X Clipper asks whether to expand them. Expanding sends one request per link to t.co and reads the destination from its reply; the linked sites are not visited. Links that cannot be resolved stay as they are. Select **Remember my choice** to stop being asked, and change it later under **Expand t.co links** in the settings.
+X shortens every link to t.co. FxTwitter and vxTwitter normally return the full URLs, but a few t.co links can remain, for example at the end of long posts when the vxTwitter fallback is used. When that happens, X Clipper asks whether to expand them. Expanding sends one request per link to t.co and reads the destination from its reply; the linked sites are not visited. Links that cannot be resolved stay as they are. Select **Remember my choice** to stop being asked, and change it later under **Expand remaining t.co links** in the settings.
 
 ### Quoted posts
 
@@ -96,7 +96,7 @@ Install X Clipper from Community plugins, or copy main.js, manifest.json and sty
 | Tags from hashtags | Off | Add the post's hashtags to the note's `tags`. When off, hashtags stay in the text only; tags typed when clipping are always added. |
 | Save quoted posts as notes | On | Save a quoted post as its own note in `{Posts folder}/quoted/` and embed it. When off, the quote is a card inside the note. |
 | Saved date format | YYYY-MM-DD HH:mm | [Moment.js format](https://momentjs.com/docs/#/displaying/format/) for `[saved_display]` and the Saved line, e.g. `MMMM D, YYYY h:mm A`. Month and weekday names follow Obsidian's display language. |
-| Expand t.co links | Ask each time | When a post still contains t.co short links, look up their full URLs: ask each time, always or never. |
+| Expand remaining t.co links | Ask each time | Links are already saved as full URLs. When a few stay shortened as t.co links (for example at the end of long posts fetched from the backup source), ask each time, always look up their full URLs, or keep them. |
 | Note template | Default | Open the dedicated two-pane editor to customize new notes with live preview. |
 
 Disabling downloads prevents media requests, attachment writes and attachment-directory creation for that media type. The post-data API is still requested. Remote images load when the note is viewed and can use network traffic, memory and application caches. Videos in remote mode remain ordinary links. Remote URLs may stop working; they are not an offline archive. Linked media is requested only when followed. Existing downloaded files are not deleted when the setting changes. If your plugin settings sync between devices, these settings can apply to those devices too.

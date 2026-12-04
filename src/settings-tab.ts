@@ -46,7 +46,7 @@ export class XClipperSettingTab extends PluginSettingTab {
 				this.plugin.settings.skippedMediaMode = value as SkippedMediaMode;
 				await this.persist();
 			}));
-		new Setting(containerEl).setName("Expand t.co links").setDesc("When a post still contains shortened t.co links, look up their full URLs. This sends one request per link to t.co, X's link shortener.").addDropdown((dropdown) => dropdown
+		new Setting(containerEl).setName("Expand remaining t.co links").setDesc("Links in posts are already saved as full URLs. Occasionally a few stay shortened as t.co links, for example at the end of long posts fetched from the backup source. This chooses what happens then: ask each time, always look up their full URLs, or keep them. Each lookup sends one request to t.co, X's link shortener.").addDropdown((dropdown) => dropdown
 			.addOption("ask", "Ask each time").addOption("always", "Always").addOption("never", "Never")
 			.setValue(this.plugin.settings.expandShortLinks).onChange(async (value) => {
 				this.plugin.settings.expandShortLinks = value === "always" || value === "never" ? value : "ask";
