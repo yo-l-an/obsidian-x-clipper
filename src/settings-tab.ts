@@ -39,6 +39,10 @@ export class XClipperSettingTab extends PluginSettingTab {
 			this.plugin.settings.clipThreads = value;
 			await this.persist();
 		}));
+		new Setting(containerEl).setName("Ask for tags when sharing").setDesc("When a post arrives from an obsidian://x-clipper link, such as a share shortcut, open the clip dialog with it so you can add tags. When off, the post is saved right away.").addToggle((toggle) => toggle.setValue(this.plugin.settings.askTagsOnShare).onChange(async (value) => {
+			this.plugin.settings.askTagsOnShare = value;
+			await this.persist();
+		}));
 
 		new Setting(containerEl).setName("Media").setHeading();
 		toggles([["downloadImages", "Download images"], ["downloadVideos", "Download videos"]]);

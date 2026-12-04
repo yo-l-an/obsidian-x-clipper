@@ -86,6 +86,8 @@ export interface XClipperSettings {
 	copyPathToClipboard: boolean;
 	openAfterSave: boolean;
 	clipThreads: boolean;
+	// A post from an obsidian://x-clipper link (a share shortcut) opens the clip dialog first.
+	askTagsOnShare: boolean;
 	recentTagHistory: TagHistoryEntry[];
 	lastManualTags: string[];
 	downloadImages: boolean;
@@ -102,7 +104,7 @@ export interface XClipperSettings {
 }
 export const DEFAULT_DATE_FORMAT = "YYYY-MM-DD HH:mm";
 export const DEFAULT_SETTINGS: XClipperSettings = {
-	settingsVersion: 1, postsFolder: "X Posts", copyPathToClipboard: true, openAfterSave: false, clipThreads: true,
+	settingsVersion: 1, postsFolder: "X Posts", copyPathToClipboard: true, openAfterSave: false, clipThreads: true, askTagsOnShare: true,
 	recentTagHistory: [], lastManualTags: [], downloadImages: true, downloadVideos: true,
 	skippedMediaMode: "links", templateMode: "default", noteTemplate: DEFAULT_NOTE_TEMPLATE,
 	frontmatterTemplate: DEFAULT_FRONTMATTER_TEMPLATE, dateFormat: DEFAULT_DATE_FORMAT,
@@ -159,7 +161,7 @@ export function normalizeSettings(value: unknown): XClipperSettings {
 	const bool = (key: string, fallback: boolean): boolean => typeof raw[key] === "boolean" ? raw[key] as boolean : fallback;
 	return {
 		...raw, settingsVersion: 1, postsFolder: folder,
-		copyPathToClipboard: bool("copyPathToClipboard", true), openAfterSave: bool("openAfterSave", false), clipThreads: bool("clipThreads", true), recentTagHistory: history,
+		copyPathToClipboard: bool("copyPathToClipboard", true), openAfterSave: bool("openAfterSave", false), clipThreads: bool("clipThreads", true), askTagsOnShare: bool("askTagsOnShare", true), recentTagHistory: history,
 		lastManualTags: normalizeTags(strings(raw.lastManualTags)).filter(isValidTag),
 		downloadImages: bool("downloadImages", true), downloadVideos: bool("downloadVideos", true),
 		skippedMediaMode: ["omit", "links", "remote"].includes(String(raw.skippedMediaMode)) ? raw.skippedMediaMode as SkippedMediaMode : "links",

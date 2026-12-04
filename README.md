@@ -146,6 +146,8 @@ Third post
   obsidian://x-clipper?url=https://x.com/alice/status/42&tags=tools&open=true&thread=true
   ```
 
+- A shared post opens the clip dialog first, to add tags (setting **Ask for tags when sharing**, on by default). Turn it off to save shared posts right away.
+
 - **Settings:** grouped under Media, Tags, Quotes and links, and Templates.
 - **No migrations:** settings are never changed automatically.
 - **Fixes:** the template editor panes no longer overlap on phones.
@@ -185,7 +187,7 @@ Saving the same post again keeps the existing note, including your edits, and do
 
 ### Clip from other apps
 
-Open `obsidian://x-clipper?url=<encoded post URL>` to save a post without the dialog, for example from an Android share-sheet automation (Tasker, MacroDroid, HTTP Shortcuts) or an iOS Shortcut. Optional parameters:
+Open `obsidian://x-clipper?url=<encoded post URL>` to clip a post from another app, for example from an Android share-sheet automation (Tasker, MacroDroid, HTTP Shortcuts) or an iOS Shortcut. With **Ask for tags when sharing** on (the default), the clip dialog opens with the post, so you can add tags before saving; the parameters below fill it in. Turn the setting off to save the post right away, without the dialog. Optional parameters:
 
 | Parameter | Meaning |
 |---|---|
@@ -211,6 +213,7 @@ After the folder and after-save options, settings are grouped under **Media**, *
 | Copy note link to clipboard | On | Copies a link including the vault-relative path. Failure does not fail the saved note. |
 | Open saved note after saving | Off | Also configurable for each clip. |
 | Clip whole threads | On | Default for the dialog's **Clip whole thread** toggle: save the author's whole thread in one note. |
+| Ask for tags when sharing | On | A post from an `obsidian://x-clipper` link opens the clip dialog first, to add tags. Off: it is saved right away. |
 | Download images | On | Saves images under `{Posts folder}/attachments/`. |
 | Download videos | On | Independently controls videos. |
 | Media when downloading is disabled | Keep URL links | Choose links, omit, or remote images / video links. |

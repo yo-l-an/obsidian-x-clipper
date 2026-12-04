@@ -62,7 +62,10 @@ export default class XClipperPlugin extends Plugin {
 			new Notice(/\/i\/article\/\d+/.test(input) ? `X Clipper: ${postUrlError(input.match(/\S*\/i\/article\/\d+/)?.[0] || "")}` : "X Clipper: no valid X post URL was provided.");
 			return;
 		}
-		try { await this.clipPost(clip.url, clip.open ?? this.settings.openAfterSave, clip.tags, clip.thread ?? this.settings.clipThreads); }
+		const request = { urls: [clip.url], tags: clip.tags, shouldOpen: clip.open ?? this.settings.openAfterSave, thread: clip.thread ?? this.settings.clipThreads };
+		// The dialog starts with the link's tags, else the last used ones, as when opened by hand.
+		if (this.settings.askTagsOnShare) { this.openClipPostModal({ ...request, tags: clip.tags || this.settings.lastManualTags.map((tag) => `#${tag}`).join(" ") }); return; }
+		try { await this.clipPost(request.urls[0], request.shouldOpen, request.tags, request.thread); }
 		catch (error) { new Notice(`Could not save post: ${errorMessage(error)}`); }
 	}
 
@@ -123,11 +126,12 @@ export default class XClipperPlugin extends Plugin {
 		await this.saveSettings();
 	}
 
-	// `retry` reopens the dialog with the links that failed and the choices made for them.
-	openClipPostModal(retry?: ClipRequest): void {
+	// `prefill` fills the dialog: the links that failed and the choices made for
+	// them, or a shared post.
+	openClipPostModal(prefill?: ClipRequest): void {
 		const submit = (request: ClipRequest): void => { void this.clipFromDialog(request); };
-		const tags = retry ? normalizeTags(retry.tags.trim().split(/\s+/).filter(Boolean)) : this.settings.lastManualTags;
-		new ClipPostModal(this.app, submit, retry?.shouldOpen ?? this.settings.openAfterSave, this.getTopRecentTags(), tags, retry?.thread ?? this.settings.clipThreads, retry?.urls.join("\n") ?? "").open();
+		const tags = prefill ? normalizeTags(prefill.tags.trim().split(/\s+/).filter(Boolean)) : this.settings.lastManualTags;
+		new ClipPostModal(this.app, submit, prefill?.shouldOpen ?? this.settings.openAfterSave, this.getTopRecentTags(), tags, prefill?.thread ?? this.settings.clipThreads, prefill?.urls.join("\n") ?? "").open();
 	}
 
 	// Runs a clip from the dialog behind a progress dialog (a notice once that is
