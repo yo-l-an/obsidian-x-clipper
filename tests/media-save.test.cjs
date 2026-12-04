@@ -364,7 +364,7 @@ test('the already-saved prompt names the notes, explains both choices and resolv
 		let result; const modal = new h.ExistingPostModal(h.app, notes, inBatch, value => { result = value; }); modal.open();
 		const shown = texts(modal.contentEl).join(' ');
 		if (!inBatch) assert.match(shown, /This post is already saved as “A”\./);
-		else { assert.match(shown, new RegExp(`${notes.length} posts in this batch are already saved`)); assert(shown.includes(notes.length > 5 ? 'and 2 more' : '“B”')); assert.match(shown, /applies to every post listed/); }
+		else { assert.match(shown, new RegExp(`${notes.length} posts in this batch are already saved`)); assert(shown.includes(notes.length > 5 ? 'and 2 more' : '“B”')); }
 		assert.match(shown, /renames (it|each note) to match/); assert.match(shown, /Tags and links to (it|the notes) are kept; your edits are lost/); assert(!/Skip leaves/.test(shown));
 		if (label) h.widgets.filter(w => w.label === label).at(-1).click(); else modal.close();
 		assert.equal(result, expected);

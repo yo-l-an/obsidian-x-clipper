@@ -22,7 +22,6 @@ export class ExistingPostModal extends Modal {
 			for (const name of names) list.createEl("li", { text: name });
 		}
 		this.contentEl.createEl("p", { text: `Updating replaces ${many ? "each note's" : "the note's"} content with the post as it is now, including its media, and renames ${many ? "each note" : "it"} to match. Tags and links to ${many ? "the notes" : "it"} are kept; your edits are lost.`, cls: "setting-item-description" });
-		if (inBatch) this.contentEl.createEl("p", { text: "Your choice applies to every post listed. The other posts are saved either way.", cls: "setting-item-description" });
 		new Setting(this.contentEl)
 			.addButton((button) => button.setButtonText(many ? "Skip all" : "Skip").onClick(() => { this.update = false; this.close(); }))
 			.addButton((button) => button.setButtonText(many ? "Update all" : "Update").setCta().onClick(() => { this.update = true; this.close(); }));
