@@ -2,6 +2,7 @@ import { App, Modal, Setting, TextComponent, TextAreaComponent, ButtonComponent,
 import { normalizeTags, parseManualTags } from "./constants";
 import { parsePostUrls } from "./post-source";
 import { errorMessage } from "./types";
+import { ClipProgressPanel } from "./progress";
 
 export type ShortLinkChoice = { expand: boolean; remember: boolean };
 
@@ -65,8 +66,9 @@ export type ClipSubmit = (urls: string[], shouldOpen: boolean, tags: string, pro
 
 export class ClipPostModal extends Modal {
 	private shown = false;
+	private whenHidden?: () => void;
 	onOpen(): void { this.shown = true; }
-	onClose(): void { this.shown = false; }
+	onClose(): void { this.shown = false; this.whenHidden?.(); }
 	// `initialUrls` prefills the links, as when the dialog reopens with failed links.
 	constructor(app: App, onSubmit: ClipSubmit, openAfterSave = false, suggestedTags: string[] = [], lastUsedTags: string[] = [], clipThreads = false, initialUrls = "") {
 		super(app);
@@ -161,7 +163,7 @@ export class ClipPostModal extends Modal {
 			}
 			finally {
 				busy = false;
-				progressBox.hide();
+				endProgress();
 				button.setDisabled(false);
 				syncSubmit();
 				urlInput.setDisabled(false);
@@ -170,56 +172,38 @@ export class ClipPostModal extends Modal {
 				syncButtons();
 			}
 		}));
-		// Progress of the whole clip, from the click to the end, under the buttons:
-		// fetching counts for a fifth of the bar, saving (with its downloads) for the rest.
-		const progressBox = this.contentEl.createDiv({ cls: "x-clipper-download x-clipper-download-dialog" });
-		const progressTitle = progressBox.createDiv();
-		const progressBar = progressBox.createEl("progress");
-		const progressStatus = progressBox.createDiv({ cls: "x-clipper-download-status" });
-		const progressButtons = progressBox.createDiv({ cls: "x-clipper-download-buttons" });
-		const downloadCancel = progressButtons.createEl("button", { text: "Cancel download", attr: { type: "button" } });
-		// Closing goes on with the clip: long downloads keep their notice and failed links reopen the dialog.
-		const background = progressButtons.createEl("button", { text: "Continue in background", attr: { type: "button" } });
-		background.addEventListener("click", () => this.close());
-		const FETCH_SHARE = 0.2;
-		let saving = { current: 0, total: 0 };
-		let done = 0;
-		let cancelDownload: (() => void) | undefined;
-		downloadCancel.addEventListener("click", () => { cancelDownload?.(); downloadCancel.disabled = true; progressStatus.setText("Canceling..."); });
-		progressBox.hide();
-		// The bar never moves back (a post's second video starts again from 0 bytes).
-		const advance = (value: number): void => { done = Math.max(done, Math.min(value, 1)); progressBar.value = done; };
+		// Progress of the whole clip, under the buttons. Closing the dialog during the
+		// clip moves it to a notice, which stays until the clip ends.
+		const progressHost = this.contentEl.createDiv({ cls: "x-clipper-download-dialog" });
+		progressHost.hide();
+		let panel: ClipProgressPanel | undefined;
+		let backgroundNotice: Notice | undefined;
+		let finished = false;
 		const startProgress = (): void => {
-			done = 0; saving = { current: 0, total: 0 }; cancelDownload = undefined;
-			progressBar.max = 1; progressBar.value = 0;
-			progressTitle.setText("Starting...");
-			progressStatus.setText("");
-			downloadCancel.hide();
-			progressBox.show();
+			finished = false;
+			panel = new ClipProgressPanel();
+			progressHost.empty();
+			panel.attach(progressHost, (row) => {
+				const background = row.createEl("button", { text: "Continue in background", attr: { type: "button" } });
+				background.addEventListener("click", () => this.close());
+			});
+			progressHost.show();
 		};
-		const finishProgress = (): void => { advance(1); progressTitle.setText("Done"); progressStatus.setText(""); downloadCancel.hide(); };
-		const posts = (count: number): string => count === 1 ? "post" : "posts";
-		const showProgress: ClipProgress = (step, current, total, download) => {
-			if (step === "Fetching") {
-				progressTitle.setText(total > 1 ? `Fetching post ${current} of ${total}...` : "Fetching post...");
-				advance(FETCH_SHARE * (current - 1) / Math.max(total, 1));
-			} else if (step === "Saving") {
-				saving = { current, total };
-				progressTitle.setText(total > 1 ? `Saving post ${current} of ${total}...` : `Saving ${posts(total)}...`);
-				progressStatus.setText("");
-				advance(FETCH_SHARE + (1 - FETCH_SHARE) * (current - 1) / Math.max(total, 1));
-			} else if (step === "Downloading" && download) {
-				if (cancelDownload !== download.cancel) { downloadCancel.disabled = false; cancelDownload = download.cancel; }
-				downloadCancel.show();
-				progressTitle.setText(saving.total > 1 ? `Saving post ${saving.current} of ${saving.total}: ${download.title.charAt(0).toLowerCase()}${download.title.slice(1)}...` : `${download.title}...`);
-				if (!downloadCancel.disabled) progressStatus.setText(download.status);
-				const part = total ? current / total : 0;
-				advance(FETCH_SHARE + (1 - FETCH_SHARE) * (Math.max(saving.current, 1) - 1 + part) / Math.max(saving.total, 1));
-			} else if (step === "Downloaded") {
-				cancelDownload = undefined;
-				downloadCancel.hide();
-				progressStatus.setText("");
-			}
+		const showProgress: ClipProgress = (...args) => panel?.update(...args);
+		const finishProgress = (): void => { finished = true; panel?.finish(); };
+		this.whenHidden = (): void => {
+			if (!busy || !panel || finished || backgroundNotice) return;
+			backgroundNotice = new Notice("", 0);
+			const box = backgroundNotice.messageEl.createDiv();
+			// A click on the notice would hide it while the clip goes on.
+			box.addEventListener("click", (event) => event.stopPropagation());
+			panel.attach(box);
+		};
+		const endProgress = (): void => {
+			progressHost.hide();
+			backgroundNotice?.hide();
+			backgroundNotice = undefined;
+			panel = undefined;
 		};
 		urlInput.inputEl.addEventListener("keydown", (event: KeyboardEvent) => {
 			if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); submitButton?.buttonEl.click(); }

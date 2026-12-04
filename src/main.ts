@@ -593,7 +593,8 @@ export default class XClipperPlugin extends Plugin {
 			cancel.addEventListener("click", stop);
 			// A click on the notice would hide it while the download goes on.
 			box.addEventListener("click", (event) => event.stopPropagation());
-			const notice = new Notice(fragment, 0);
+			// The clip dialog (or its background notice) shows the download; else a notice of its own.
+			const notice = progress ? undefined : new Notice(fragment, 0);
 			const mb = (bytes: number): string => (bytes / 1024 / 1024).toFixed(bytes < 100 * 1024 * 1024 ? 1 : 0);
 			return {
 				get canceled() { return canceled; },
@@ -603,7 +604,7 @@ export default class XClipperPlugin extends Plugin {
 					status.textContent = total ? `${mb(received)} of ${mb(total)} MB · ${Math.floor(received / total * 100)}%` : `${mb(received)} MB`;
 					progress?.("Downloading", received, total ?? 0, { title, status: status.textContent, cancel: stop });
 				},
-				done() { notice.hide(); progress?.("Downloaded", 0, 0); },
+				done() { notice?.hide(); progress?.("Downloaded", 0, 0); },
 			};
 		};
 	}
