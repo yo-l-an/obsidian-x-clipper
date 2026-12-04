@@ -23,6 +23,9 @@ function harness() {
 		createEl(tag, options = {}) { const el = new Element(); el.tag = tag; el.text = options.text || ''; for (const c of (options.cls || '').split(' ')) if (c) el.classes.add(c); this.children.push(el); return el; }
 		setText(text) { this.text = text; }
 		setAttribute(key, value) { this.attributes[key] = value; }
+		removeAttribute(key) { delete this.attributes[key]; }
+		show() { this.hidden = false; }
+		hide() { this.hidden = true; }
 		addEventListener(name, callback) { this.events[name] = callback; }
 		querySelectorAll(selector) { return this.children.flatMap(el => [...(el.classes.has(selector.slice(1)) ? [el] : []), ...el.querySelectorAll(selector)]); }
 		empty() { this.children = []; }

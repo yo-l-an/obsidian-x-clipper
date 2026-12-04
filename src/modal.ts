@@ -56,8 +56,10 @@ function noAutofill(el: HTMLInputElement | HTMLTextAreaElement): void {
 		["data-1p-ignore", "true"], ["data-lpignore", "true"], ["data-bwignore", "true"], ["data-form-type", "other"]]) el.setAttribute(name, value);
 }
 
-// "Downloading" means a long media download started; it goes on in the background.
-export type ClipProgress = (step: "Fetching" | "Saving" | "Downloading", current: number, total: number) => void;
+// "Downloading" reports a long video download (bytes received of total, 0 if
+// unknown) until "Downloaded"; it goes on if the dialog is closed.
+export interface DownloadProgress { title: string; status: string; cancel(): void; }
+export type ClipProgress = (step: "Fetching" | "Saving" | "Downloading" | "Downloaded", current: number, total: number, download?: DownloadProgress) => void;
 // Resolves with the links that could not be clipped; they stay in the dialog.
 export type ClipSubmit = (urls: string[], shouldOpen: boolean, tags: string, progress: ClipProgress, thread: boolean) => Promise<string[]>;
 
@@ -146,9 +148,9 @@ export class ClipPostModal extends Modal {
 				tagInput.setDisabled(true);
 				paste.setDisabled(true);
 				syncButtons();
-				const failed = await onSubmit(urls, shouldOpen, tags, (step, current, total) => {
-					// A long download shows its own notice and goes on without the dialog.
-					if (step === "Downloading" && this.shown) this.close();
+				const failed = await onSubmit(urls, shouldOpen, tags, (step, current, total, download) => {
+					if (step === "Downloading" && download) showDownload(current, total, download);
+					else if (step === "Downloaded") downloadBox.hide();
 					else button.setButtonText(`${step} ${current} of ${total}...`);
 				}, thread);
 				if (!failed.length) { this.close(); return; }
@@ -161,6 +163,7 @@ export class ClipPostModal extends Modal {
 			}
 			finally {
 				busy = false;
+				downloadBox.hide();
 				button.setDisabled(false);
 				syncSubmit();
 				urlInput.setDisabled(false);
@@ -169,6 +172,23 @@ export class ClipPostModal extends Modal {
 				syncButtons();
 			}
 		}));
+		// Progress of a long video download, under the buttons.
+		const downloadBox = this.contentEl.createDiv({ cls: "x-clipper-download x-clipper-download-dialog" });
+		const downloadTitle = downloadBox.createDiv();
+		const downloadBar = downloadBox.createEl("progress");
+		const downloadStatus = downloadBox.createDiv({ cls: "x-clipper-download-status" });
+		const downloadCancel = downloadBox.createEl("button", { text: "Cancel download", attr: { type: "button" } });
+		let cancelDownload: (() => void) | undefined;
+		downloadCancel.addEventListener("click", () => { cancelDownload?.(); downloadCancel.disabled = true; downloadStatus.setText("Canceling..."); });
+		downloadBox.hide();
+		const showDownload = (received: number, total: number, download: DownloadProgress): void => {
+			if (cancelDownload !== download.cancel) downloadCancel.disabled = false;
+			cancelDownload = download.cancel;
+			downloadBox.show();
+			downloadTitle.setText(download.title);
+			if (total) { downloadBar.max = total; downloadBar.value = received; } else downloadBar.removeAttribute("value");
+			if (!downloadCancel.disabled) downloadStatus.setText(download.status);
+		};
 		urlInput.inputEl.addEventListener("keydown", (event: KeyboardEvent) => {
 			if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); submitButton?.buttonEl.click(); }
 		});

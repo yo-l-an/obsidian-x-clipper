@@ -570,24 +570,25 @@ export default class XClipperPlugin extends Plugin {
 	// Saves a prepared clip. Vault lookups are repeated here because, in a batch,
 	// an earlier post may have saved this post or its quoted post in the meantime.
 	// A video download that takes several parts shows a notice with its progress and
-	// a Cancel button; a canceled video is linked instead. The clip dialog is told,
-	// so it closes and the save goes on in the background.
+	// a Cancel button, and the same in the clip dialog while it is open. A canceled
+	// video is linked instead. Closing the dialog does not stop the download.
 	private trackDownloads(progress?: ClipProgress): TrackDownload {
 		return (post, item, total): DownloadTracker => {
-			progress?.("Downloading", 0, 0);
 			let canceled = false;
+			const title = `Downloading video ${item.index} of @${post.authorScreenName}`;
 			const fragment = document.createDocumentFragment();
 			const box = fragment.appendChild(document.createElement("div"));
 			box.className = "x-clipper-download";
 			const label = box.appendChild(document.createElement("div"));
-			label.textContent = `Downloading video ${item.index} of @${post.authorScreenName}`;
+			label.textContent = title;
 			const bar = box.appendChild(document.createElement("progress"));
 			if (total) bar.max = total; else bar.removeAttribute("value");
 			const status = box.appendChild(document.createElement("div"));
 			status.className = "x-clipper-download-status";
 			const cancel = box.appendChild(document.createElement("button"));
 			cancel.textContent = "Cancel";
-			cancel.addEventListener("click", () => { canceled = true; cancel.disabled = true; status.textContent = "Canceling..."; });
+			const stop = (): void => { canceled = true; cancel.disabled = true; status.textContent = "Canceling..."; };
+			cancel.addEventListener("click", stop);
 			// A click on the notice would hide it while the download goes on.
 			box.addEventListener("click", (event) => event.stopPropagation());
 			const notice = new Notice(fragment, 0);
@@ -598,8 +599,9 @@ export default class XClipperPlugin extends Plugin {
 					if (canceled) return;
 					if (total) bar.value = received;
 					status.textContent = total ? `${mb(received)} of ${mb(total)} MB · ${Math.floor(received / total * 100)}%` : `${mb(received)} MB`;
+					progress?.("Downloading", received, total ?? 0, { title, status: status.textContent, cancel: stop });
 				},
-				done() { notice.hide(); },
+				done() { notice.hide(); progress?.("Downloaded", 0, 0); },
 			};
 		};
 	}

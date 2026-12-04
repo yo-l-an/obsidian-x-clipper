@@ -660,3 +660,6 @@ video[data-x-clipper-sized="true"] {
 .x-clipper-download button {
 	align-self: flex-end;
 }
+.x-clipper-download-dialog {
+	margin-top: var(--size-4-3);
+}

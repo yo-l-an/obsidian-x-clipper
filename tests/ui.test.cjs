@@ -37,33 +37,47 @@ test('several links are clipped in one go; failed links stay in the dialog', asy
 	assert(!modal.closed); assert.equal(area.value, 'https://x.com/b/status/2'); assert.equal(submit.label, 'Clip post');
 });
 
-test('a long download closes the dialog; failed links reopen it for retry', async () => {
+test('a long download shows its progress in the dialog, with Cancel', async () => {
 	const h = harness();
-	const modal = new h.ClipPostModal(h.app, async (urls, open, tags, progress) => { progress('Downloading', 0, 0); return urls.slice(1); }, false, [], [], true);
+	let canceled = 0, box, checked = false;
+	const modal = new h.ClipPostModal(h.app, async (urls, open, tags, progress) => {
+		const download = { title: 'Downloading video 1 of @a', status: '8.0 of 57.0 MB · 14%', cancel: () => { canceled++; } };
+		progress('Downloading', 8, 57, download);
+		box = modal.contentEl.querySelectorAll('.x-clipper-download-dialog')[0];
+		assert.equal(box.hidden, false); assert.equal(box.children[0].text, 'Downloading video 1 of @a');
+		assert.equal(box.children[1].value, 8); assert.equal(box.children[1].max, 57); assert.equal(box.children[2].text, '8.0 of 57.0 MB · 14%');
+		box.children[3].events.click(); assert.equal(canceled, 1); assert.equal(box.children[2].text, 'Canceling...');
+		progress('Downloading', 16, 57, download); assert.equal(box.children[2].text, 'Canceling...');
+		progress('Downloaded', 0, 0); assert.equal(box.hidden, true);
+		checked = true;
+		return urls.slice(1);
+	});
 	modal.open();
-	const area = h.widgets.find(w => w.kind === 'text' && !w.setting); const submit = h.widgets.find(w => w.label === 'Clip post');
-	await area.input('https://x.com/a/status/1\nhttps://x.com/b/status/2\nhttps://x.com/c/status/3'); await h.widgets.find(w => w.setting === 'Tags').input('#art');
-	await submit.click();
-	assert(modal.closed);
-	const areas = h.widgets.filter(w => w.kind === 'text' && !w.setting);
-	assert.equal(areas.length, 2); assert.equal(areas[1].value, 'https://x.com/b/status/2\nhttps://x.com/c/status/3');
-	assert.equal(h.widgets.filter(w => w.setting === 'Tags').at(-1).value, '#art');
-	assert.equal(h.widgets.filter(w => w.label === 'Clip 2 posts').length, 1);
-	// Closed by hand during the save: failed links reopen it too.
+	assert.equal(modal.contentEl.querySelectorAll('.x-clipper-download-dialog')[0].hidden, true);
+	await h.widgets.find(w => w.kind === 'text' && !w.setting).input('https://x.com/a/status/1\nhttps://x.com/b/status/2');
+	await h.widgets.find(w => w.label === 'Clip 2 posts').click();
+	assert(checked); assert(!modal.closed);
+});
+
+test('failed links reopen the dialog when it was closed during the save', async () => {
+	const h = harness();
 	let finish; const start = h.widgets.length;
-	const manual = new h.ClipPostModal(h.app, () => new Promise(resolve => { finish = resolve; }));
+	const manual = new h.ClipPostModal(h.app, () => new Promise(resolve => { finish = resolve; }), false, [], [], true);
 	manual.open();
 	await h.widgets.slice(start).find(w => w.kind === 'text' && !w.setting).input('https://x.com/a/status/1\nhttps://x.com/b/status/2');
+	await h.widgets.find(w => w.setting === 'Tags').input('#art');
 	const clicked = h.widgets.slice(start).find(w => w.label === 'Clip 2 posts').click();
 	manual.close(); finish(['https://x.com/b/status/2']); await clicked;
 	const reopened = h.widgets.slice(start).filter(w => w.kind === 'text' && !w.setting);
 	assert.equal(reopened.length, 2); assert.equal(reopened[1].value, 'https://x.com/b/status/2');
+	assert.equal(h.widgets.filter(w => w.setting === 'Tags').at(-1).value, '#art');
 	// Nothing failed: no new dialog.
 	const before = h.widgets.length;
-	const ok = new h.ClipPostModal(h.app, async (urls, open, tags, progress) => { progress('Downloading', 0, 0); return []; });
-	const okArea = h.widgets.slice(before).find(w => w.kind === 'text' && !w.setting);
-	await okArea.input('https://x.com/a/status/1'); await h.widgets.slice(before).find(w => w.label === 'Clip post').click();
-	assert(ok.closed); assert.equal(h.widgets.slice(before).filter(w => w.kind === 'text' && !w.setting).length, 1);
+	const ok = new h.ClipPostModal(h.app, async () => []);
+	ok.open();
+	await h.widgets.slice(before).find(w => w.kind === 'text' && !w.setting).input('https://x.com/a/status/1');
+	const click = h.widgets.slice(before).find(w => w.label === 'Clip post').click(); ok.close(); await click;
+	assert.equal(h.widgets.slice(before).filter(w => w.kind === 'text' && !w.setting).length, 1);
 });
 
 test('batch clipping saves each post, summarizes once and copies every link', async () => {
