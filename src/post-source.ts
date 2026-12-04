@@ -55,13 +55,21 @@ export function originalImageUrl(value: string): string {
 		return url.href;
 	} catch { return value; }
 }
-// Use the highest-bitrate MP4 when the API lists the available encodings.
+// Videos above 1080p (4K is around 25 Mbit/s) are too large to hold in memory on phones.
+const MAX_VIDEO_SIDE = 1080;
+function videoShortSide(url: string): number | undefined {
+	const size = url.match(/\/(\d{2,5})x(\d{2,5})\//);
+	return size ? Math.min(Number(size[1]), Number(size[2])) : undefined;
+}
+// Use the highest-bitrate MP4 up to 1080p when the API lists the available encodings.
 export function bestVideoUrl(fallback: string, variants: unknown): string {
 	if (!Array.isArray(variants)) return fallback;
-	const best = variants.map(record)
-		.filter((variant) => typeof variant.url === "string" && (variant.content_type === "video/mp4" || /\.mp4(?:$|\?)/.test(variant.url)))
-		.sort((a, b) => (Number(b.bitrate) || 0) - (Number(a.bitrate) || 0))[0];
-	return typeof best?.url === "string" ? best.url : fallback;
+	const mp4 = variants.map(record)
+		.filter((variant): variant is Record<string, unknown> & { url: string } => typeof variant.url === "string" && (variant.content_type === "video/mp4" || /\.mp4(?:$|\?)/.test(variant.url)))
+		.sort((a, b) => (Number(b.bitrate) || 0) - (Number(a.bitrate) || 0));
+	const fitting = mp4.filter((variant) => (videoShortSide(variant.url) ?? 0) <= MAX_VIDEO_SIDE);
+	const best = fitting[0] ?? mp4[mp4.length - 1];
+	return best?.url ?? fallback;
 }
 function fxMedia(post: Record<string, unknown>): SourceMedia[] {
 	const media = record(post.media);

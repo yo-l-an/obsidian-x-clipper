@@ -63,6 +63,15 @@ test('videos use the highest-bitrate MP4 variant', () => {
 	assert.equal(h.bestVideoUrl('https://video.twimg.com/a.mp4', undefined), 'https://video.twimg.com/a.mp4');
 });
 
+test('video download is capped at 1080p, falling back to the smallest encoding', () => {
+	const h = harness();
+	const v = (size, bitrate) => ({ content_type: 'video/mp4', bitrate, url: `https://video.twimg.com/vid/avc1/${size}/x.mp4` });
+	const all = [v('480x270', 256000), v('1920x1080', 10368000), v('3840x2160', 25128000), v('1280x720', 2176000)];
+	assert.equal(h.bestVideoUrl('f', all), 'https://video.twimg.com/vid/avc1/1920x1080/x.mp4');
+	assert.equal(h.bestVideoUrl('f', [v('1080x1920', 9000000), v('2160x3840', 20000000)]), 'https://video.twimg.com/vid/avc1/1080x1920/x.mp4');
+	assert.equal(h.bestVideoUrl('f', [v('3840x2160', 25000000), v('2560x1440', 15000000)]), 'https://video.twimg.com/vid/avc1/2560x1440/x.mp4');
+});
+
 test('quote card falls back to a link when the quoted author is unknown, and uses the link label', () => {
 	const h = harness();
 	const settings = h.normalizeSettings({ templateMode: 'custom', frontmatterTemplate: '', noteTemplate: '[quote_block]', labels: { quoteLink: 'Open quote' } });

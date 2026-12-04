@@ -54,7 +54,7 @@ cover: "[[X Posts/attachments/post_42_image_1.jpg]]"
 
 ### Content and media
 
-- Images are saved at original resolution and videos at the highest-bitrate MP4.
+- Images are saved at original resolution and videos at the best MP4 up to 1080p (4K files are too large for phones to download).
 - Polls are saved with their results.
 - Links and @mentions stay clickable.
 - More post data is available: posted time, engagement counts, language, community note, author bio, followers and profile picture.
