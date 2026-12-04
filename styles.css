@@ -494,7 +494,15 @@ video[data-x-clipper-sized="true"] {
 
 .callout[data-callout="x-quote"] > .callout-content {
   padding: 0;
+  margin-top: 0;
   overflow: visible;
+}
+
+/* The "View post" link floats in the corner; nothing should add space above
+   the author (Obsidian gives callouts and blocks their own top margins). */
+.callout[data-callout="x-quote"] > .callout-content > :first-child,
+.callout[data-callout="x-quote"] > .callout-content > .callout[data-callout="x-author"] {
+  margin-top: 0 !important;
 }
 
 .callout[data-callout="x-quote"] > .callout-content > :last-child {
