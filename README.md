@@ -48,6 +48,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - The clip dialog's fields tell password managers and autofill to stay away. (`7298d1a`)
 - `image_count` and `video_count` are left out when there are no images or videos. (`1ebe588`)
 - No Clear all button under the tags in the clip dialog. (`e7aee31`)
+- The link field sits right under its description in the clip dialog. (`PENDING`)
 - X Articles start with their cover image and headline, as on X. (`df7b9b0`)
 - Removed automatic settings migrations and upstream legacy handling: settings are only written when you change them. (`482fa59`) (`f54b3d6`)
 - Clipping a post that was only quoted upgrades it: links move to the full clip and the quoted copy is removed. (`a9f9b94`)

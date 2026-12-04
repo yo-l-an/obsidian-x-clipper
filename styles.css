@@ -5,9 +5,20 @@
   display: flex;
   gap: var(--spacing-xs, 0.5rem);
   align-items: center;
-  margin-top: var(--spacing-xs, 0.5rem);
-  /* No side padding: the field lines up with the setting names and inputs. */
-  padding: var(--spacing-xs, 0.5rem) 0;
+  /* No side padding: the field lines up with the setting names and inputs.
+     No top space: it sits right under the "Post URLs" description. */
+  margin-top: 0;
+  padding: 0 0 var(--spacing-xs, 0.5rem);
+}
+
+/* The "Post URLs" name and description above the field: a small gap only, and
+   no empty control area (stacked under the text on mobile). */
+.setting-item:has(+ .x-post-saver-controls-row) {
+  padding-bottom: var(--size-4-2, 0.5rem);
+}
+
+.setting-item:has(+ .x-post-saver-controls-row) > .setting-item-control:empty {
+  display: none;
 }
 
 .x-post-saver-text {
