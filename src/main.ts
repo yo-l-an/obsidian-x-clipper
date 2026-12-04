@@ -3,7 +3,7 @@ import type { WorkspaceLeaf } from "obsidian";
 import { X_ICON_ID, X_ICON_SVG, normalizeSettings, normalizeFolder, normalizeTags, parseManualTags, postTags, record, isValidTag, quotedFolder } from "./constants";
 import type { XClipperSettings } from "./constants";
 import { XClipperSettingTab } from "./settings-tab";
-import { ClipPostModal, ExistingPostModal, ShortLinkModal } from "./modal";
+import { ClipPostModal, ExistingPostModal, ShareTagsModal, ShortLinkModal } from "./modal";
 import type { ClipRequest, ShortLinkChoice } from "./modal";
 import { expandShortLinks, findShortLinks } from "./short-links";
 import { parsePostUrl, postUrlError, fetchPostData, fetchThreadIds } from "./post-source";
@@ -62,10 +62,14 @@ export default class XClipperPlugin extends Plugin {
 			new Notice(/\/i\/article\/\d+/.test(input) ? `X Clipper: ${postUrlError(input.match(/\S*\/i\/article\/\d+/)?.[0] || "")}` : "X Clipper: no valid X post URL was provided.");
 			return;
 		}
-		const request = { urls: [clip.url], tags: clip.tags, shouldOpen: clip.open ?? this.settings.openAfterSave, thread: clip.thread ?? this.settings.clipThreads };
-		// The dialog starts with the link's tags, else the last used ones, as when opened by hand.
-		if (this.settings.askTagsOnShare) { this.openClipPostModal({ ...request, tags: clip.tags || this.settings.lastManualTags.map((tag) => `#${tag}`).join(" ") }); return; }
-		try { await this.clipPost(request.urls[0], request.shouldOpen, request.tags, request.thread); }
+		let tags = clip.tags;
+		if (this.settings.askTagsOnShare) {
+			const typed = await new Promise<string | null>((resolve) => new ShareTagsModal(this.app, normalizeTags([...this.settings.lastManualTags, ...this.getTopRecentTags()]), resolve).open());
+			if (typed === null) return;
+			// The link's own tags (if any) are kept with the typed ones.
+			tags = [clip.tags, typed].filter((value) => value.trim()).join(" ");
+		}
+		try { await this.clipPost(clip.url, clip.open ?? this.settings.openAfterSave, tags, clip.thread ?? this.settings.clipThreads); }
 		catch (error) { new Notice(`Could not save post: ${errorMessage(error)}`); }
 	}
 
@@ -126,8 +130,7 @@ export default class XClipperPlugin extends Plugin {
 		await this.saveSettings();
 	}
 
-	// `prefill` fills the dialog: the links that failed and the choices made for
-	// them, or a shared post.
+	// `prefill` fills the dialog with the links that failed and the choices made for them.
 	openClipPostModal(prefill?: ClipRequest): void {
 		const submit = (request: ClipRequest): void => { void this.clipFromDialog(request); };
 		const tags = prefill ? normalizeTags(prefill.tags.trim().split(/\s+/).filter(Boolean)) : this.settings.lastManualTags;

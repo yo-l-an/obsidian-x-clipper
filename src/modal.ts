@@ -56,6 +56,67 @@ function noAutofill(el: HTMLInputElement | HTMLTextAreaElement): void {
 		["data-1p-ignore", "true"], ["data-lpignore", "true"], ["data-bwignore", "true"], ["data-form-type", "other"]]) el.setAttribute(name, value);
 }
 
+// A "Tags" field with the recent tags under it as buttons that add or remove
+// themselves. `value` reads the field as typed.
+function addTagField(container: HTMLElement, initial: string, recent: string[]): { value: () => string; input: TextComponent } {
+	let tags = initial;
+	let field: TextComponent | undefined;
+	const buttons = new Map<string, HTMLButtonElement>();
+	const sync = (): void => {
+		const selected = new Set(normalizeTags(tags.trim().split(/\s+/)).map((tag) => tag.toLowerCase()));
+		for (const [tag, button] of buttons) {
+			const active = selected.has(tag.toLowerCase());
+			button.classList.toggle("x-post-saver-tag-btn-active", active);
+			button.setAttribute("aria-pressed", String(active));
+		}
+	};
+	new Setting(container).setName("Tags").setDesc("Space-separated tags, for example #tools #art/rigging").addText((input) => {
+		field = input;
+		noAutofill(input.inputEl);
+		input.setValue(tags).setPlaceholder("#tools #art/rigging").onChange((value) => { tags = value; sync(); });
+	});
+	if (recent.length) {
+		const suggestions = container.createDiv({ cls: "x-post-saver-tag-suggest" });
+		suggestions.createEl("div", { text: "Recent tags:", cls: "x-post-saver-tag-suggest-label" });
+		const row = suggestions.createDiv({ cls: "x-post-saver-tag-buttons" });
+		for (const tag of recent) {
+			const button = row.createEl("button", { text: `#${tag}`, cls: "x-post-saver-tag-btn", attr: { type: "button" } });
+			buttons.set(tag, button);
+			button.addEventListener("click", () => {
+				const current = normalizeTags(tags.trim().split(/\s+/).filter(Boolean));
+				const selected = current.some((item) => item.toLowerCase() === tag.toLowerCase());
+				tags = (selected ? current.filter((item) => item.toLowerCase() !== tag.toLowerCase()) : [...current, tag]).map((item) => `#${item}`).join(" ");
+				field?.setValue(tags);
+				sync();
+			});
+		}
+	}
+	sync();
+	return { value: () => tags, input: field as TextComponent };
+}
+
+// Asks for tags for a post shared from another app (an obsidian://x-clipper link).
+// Resolves with the typed tags, "" for Skip, or null when closed (nothing is saved).
+export class ShareTagsModal extends Modal {
+	private result: string | null = null;
+	constructor(app: App, recent: string[], private readonly resolve: (tags: string | null) => void) {
+		super(app);
+		this.setTitle("Add tags");
+		const tags = addTagField(this.contentEl, "", recent);
+		const confirm = (): void => {
+			try { parseManualTags(tags.value()); }
+			catch (error) { new Notice(errorMessage(error)); return; }
+			this.result = tags.value();
+			this.close();
+		};
+		tags.input.inputEl.addEventListener("keydown", (event: KeyboardEvent) => { if (event.key === "Enter") { event.preventDefault(); confirm(); } });
+		new Setting(this.contentEl)
+			.addButton((button) => button.setButtonText("Skip").setTooltip("Save without tags").onClick(() => { this.result = ""; this.close(); }))
+			.addButton((button) => button.setButtonText("Confirm").setCta().onClick(confirm));
+	}
+	onClose(): void { this.resolve(this.result); }
+}
+
 // What the clip dialog asks for. The dialog closes once it is sent.
 export interface ClipRequest { urls: string[]; tags: string; shouldOpen: boolean; thread: boolean }
 export type ClipSubmit = (request: ClipRequest) => void;
@@ -67,18 +128,8 @@ export class ClipPostModal extends Modal {
 		this.setTitle("Clip post");
 		let url = initialUrls;
 
-		let tags = normalizeTags(lastUsedTags).map((tag) => `#${tag}`).join(" ");
 		let shouldOpen = openAfterSave;
 		let thread = clipThreads;
-		const buttons = new Map<string, HTMLButtonElement>();
-		const syncButtons = (): void => {
-			const selected = new Set(normalizeTags(tags.trim().split(/\s+/)).map((tag) => tag.toLowerCase()));
-			for (const [tag, button] of buttons) {
-				const active = selected.has(tag.toLowerCase());
-				button.classList.toggle("x-post-saver-tag-btn-active", active);
-				button.setAttribute("aria-pressed", String(active));
-			}
-		};
 		let submitButton: ButtonComponent | undefined;
 		const linkCount = (): number => url.split(/[\s,]+/).filter(Boolean).length;
 		const syncSubmit = (): void => { submitButton?.setButtonText(linkCount() > 1 ? `Clip ${linkCount()} posts` : "Clip post"); };
@@ -98,43 +149,20 @@ export class ClipPostModal extends Modal {
 				else new Notice("Clipboard is empty");
 			} catch { new Notice("Failed to read clipboard"); }
 		});
-		let tagInput: TextComponent;
-		new Setting(this.contentEl).setName("Tags").setDesc("Space-separated tags, for example #tools #art/rigging").addText((input) => {
-			tagInput = input;
-			noAutofill(input.inputEl);
-			input.setValue(tags).setPlaceholder("#tools #art/rigging").onChange((value) => { tags = value; syncButtons(); });
-		});
-		const candidates = normalizeTags([...lastUsedTags, ...suggestedTags]);
-		if (candidates.length) {
-			const container = this.contentEl.createDiv({ cls: "x-post-saver-tag-suggest" });
-			container.createEl("div", { text: "Recent tags:", cls: "x-post-saver-tag-suggest-label" });
-			const row = container.createDiv({ cls: "x-post-saver-tag-buttons" });
-			for (const tag of candidates) {
-				const button = row.createEl("button", { text: `#${tag}`, cls: "x-post-saver-tag-btn", attr: { type: "button" } });
-				buttons.set(tag, button);
-				button.addEventListener("click", () => {
-					const current = normalizeTags(tags.trim().split(/\s+/).filter(Boolean));
-					const selected = current.some((item) => item.toLowerCase() === tag.toLowerCase());
-					tags = (selected ? current.filter((item) => item.toLowerCase() !== tag.toLowerCase()) : [...current, tag]).map((item) => `#${item}`).join(" ");
-					tagInput.setValue(tags);
-					syncButtons();
-				});
-			}
-		}
+		const tags = addTagField(this.contentEl, normalizeTags(lastUsedTags).map((tag) => `#${tag}`).join(" "), normalizeTags([...lastUsedTags, ...suggestedTags]));
 		new Setting(this.contentEl).setName("Clip whole thread").setDesc("Save the author's whole thread in one note, from any of its posts").addToggle((toggle) => toggle.setValue(thread).onChange((value) => { thread = value; }));
 		new Setting(this.contentEl).setName("Open after saving").addToggle((toggle) => toggle.setValue(shouldOpen).onChange((value) => { shouldOpen = value; }));
 		new Setting(this.contentEl)
 			.addButton((button) => button.setButtonText("Close").onClick(() => this.close()))
 			.addButton((button) => (submitButton = button).setButtonText(linkCount() > 1 ? `Clip ${linkCount()} posts` : "Clip post").setCta().onClick(() => {
 				let urls: string[];
-				try { urls = parsePostUrls(url); parseManualTags(tags); }
+				try { urls = parsePostUrls(url); parseManualTags(tags.value()); }
 				catch (error) { new Notice(`Could not save post: ${errorMessage(error)}`); return; }
 				this.close();
-				onSubmit({ urls, tags, shouldOpen, thread });
+				onSubmit({ urls, tags: tags.value(), shouldOpen, thread });
 			}));
 		urlInput.inputEl.addEventListener("keydown", (event: KeyboardEvent) => {
 			if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); submitButton?.buttonEl.click(); }
 		});
-		syncButtons();
 	}
 }
