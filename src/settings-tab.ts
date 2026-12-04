@@ -26,22 +26,32 @@ export class XClipperSettingTab extends PluginSettingTab {
 				} catch (error) { new Notice(errorMessage(error)); text.setValue(this.plugin.settings.postsFolder); }
 			});
 		});
-		for (const [key, name] of [["copyPathToClipboard", "Copy note link to clipboard"], ["openAfterSave", "Open saved note after saving"], ["downloadImages", "Download images"], ["downloadVideos", "Download videos"]] as const) {
-			new Setting(containerEl).setName(name).addToggle((toggle) => toggle.setValue(this.plugin.settings[key]).onChange(async (value) => {
-				this.plugin.settings[key] = value;
-				await this.persist();
-			}));
-		}
+		const toggles = (items: ReadonlyArray<readonly ["copyPathToClipboard" | "openAfterSave" | "downloadImages" | "downloadVideos", string]>): void => {
+			for (const [key, name] of items) {
+				new Setting(containerEl).setName(name).addToggle((toggle) => toggle.setValue(this.plugin.settings[key]).onChange(async (value) => {
+					this.plugin.settings[key] = value;
+					await this.persist();
+				}));
+			}
+		};
+		toggles([["copyPathToClipboard", "Copy note link to clipboard"], ["openAfterSave", "Open saved note after saving"]]);
+
+		new Setting(containerEl).setName("Media").setHeading();
+		toggles([["downloadImages", "Download images"], ["downloadVideos", "Download videos"]]);
 		new Setting(containerEl).setName("Media when downloading is disabled").setDesc("Links avoid automatic media requests. Remote mode embeds images; videos remain links. Remote URLs may stop working. Synced settings can affect other devices.").addDropdown((dropdown) => dropdown
 			.addOption("links", "Keep URL links").addOption("omit", "Omit media").addOption("remote", "Remote images / video links")
 			.setValue(this.plugin.settings.skippedMediaMode).onChange(async (value) => {
 				this.plugin.settings.skippedMediaMode = value as SkippedMediaMode;
 				await this.persist();
 			}));
+
+		new Setting(containerEl).setName("Tags").setHeading();
 		new Setting(containerEl).setName("Tags from hashtags").setDesc("Add the post's hashtags to the note's tags. Off by default: hashtags stay in the text only. Tags you type when clipping are always added.").addToggle((toggle) => toggle.setValue(this.plugin.settings.tagsFromHashtags).onChange(async (value) => {
 			this.plugin.settings.tagsFromHashtags = value;
 			await this.persist();
 		}));
+
+		new Setting(containerEl).setName("Quotes and links").setHeading();
 		new Setting(containerEl).setName("Save quoted posts as notes").setDesc("A quoted post gets its own note in the \"quoted\" subfolder (media in \"quoted/attachments\"), embedded in the clipped note. When off, the quote is kept inside the note.").addToggle((toggle) => toggle.setValue(this.plugin.settings.saveQuotedPosts).onChange(async (value) => {
 			this.plugin.settings.saveQuotedPosts = value;
 			await this.persist();
@@ -52,6 +62,8 @@ export class XClipperSettingTab extends PluginSettingTab {
 				this.plugin.settings.expandShortLinks = value === "always" || value === "never" ? value : "ask";
 				await this.persist();
 			}));
+
+		new Setting(containerEl).setName("Templates").setHeading();
 		const dateSetting = new Setting(containerEl).setName("Saved date format");
 		const describeDate = (format: string): void => { dateSetting.setDesc(`Moment.js format used for the saved and posted dates ([saved_display], [posted_display], Saved and Posted lines). Preview: ${formatSavedDate(new Date(), format)}`); };
 		describeDate(this.plugin.settings.dateFormat);

@@ -12,7 +12,7 @@ const bundle = esbuild.buildSync({
 }).outputFiles[0].text;
 
 function harness() {
-	const notices = [], widgets = [], renderCalls = [];
+	const notices = [], widgets = [], renderCalls = [], headings = [];
 	class Element {
 		constructor() {
 			this.children = []; this.classes = new Set(); this.events = {}; this.attributes = {};
@@ -49,6 +49,7 @@ function harness() {
 	}
 	class Setting {
 		setName(name) { this.name = name; return this; } setDesc() { return this; }
+		setHeading() { this.heading = true; headings.push(this.name); return this; }
 		addText(callback) { const input = new Text(); input.setting = this.name; callback(input); return this; }
 		addTextArea(callback) { const input = new Text(); input.kind = 'textarea'; input.setting = this.name; callback(input); return this; }
 		addButton(callback) { const button = new Button(); callback(button); return this; }
@@ -107,7 +108,7 @@ function harness() {
 	};
 	const module = { exports: {} };
 	vm.runInNewContext(bundle, { module, exports: module.exports, require: name => { if (name === 'obsidian') return mock; throw Error(name); }, URL, Date, setTimeout, clearTimeout, console, navigator: { clipboard } });
-	return { ...module.exports, app, vault, files, operations, notices, widgets, clipboard, TFile, TFolder, Element, mock, renderCalls, insert, frontmatter, setRequest: fn => { request = fn; } };
+	return { ...module.exports, app, vault, files, operations, notices, widgets, headings, clipboard, TFile, TFolder, Element, mock, renderCalls, insert, frontmatter, setRequest: fn => { request = fn; } };
 }
 function plain(value) { return JSON.parse(JSON.stringify(value)); }
 function post(overrides = {}) { return { id: '123456789', url: 'https://x.com/alice/status/123456789', authorName: 'Alice', authorScreenName: 'alice', authorUrl: 'https://x.com/alice', text: 'A post about #tools', media: [], ...overrides }; }

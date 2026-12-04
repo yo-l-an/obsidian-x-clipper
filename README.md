@@ -85,6 +85,8 @@ Install X Clipper from Community plugins, or copy main.js, manifest.json and sty
 
 ## Settings
 
+After the folder and after-save options, settings are grouped under **Media**, **Tags**, **Quotes and links** and **Templates**, in the order below.
+
 | Setting | Default | Behavior |
 |---|---|---|
 | Posts folder | X Posts | Vault-relative folder; empty means the vault root. Saved when the field loses focus. |
