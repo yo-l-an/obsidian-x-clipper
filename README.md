@@ -33,7 +33,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - Quoted posts are shown as an X-style card with the quoted author's picture, name and @handle (`[quote_block]`). (`cc66198`)
 - Quoted posts are saved as their own notes in `quoted/` (media in `quoted/attachments/`) and embedded in the clipped note. (`19c4b35`)
 - Tags from the post's hashtags are now optional and off by default.
-- Default posts folder is `X Posts` (was `X_Posts`). (`FHASH`)
+- Default posts folder is `X Posts` (was `X_Posts`). (`02eae0d`)
 - Removed automatic settings migrations and upstream legacy handling: settings are only written when you change them. (`482fa59`) (`f54b3d6`)
 - Clipping a post that was only quoted upgrades it: links move to the full clip and the quoted copy is removed. (`a9f9b94`)
 - Fixed the template editor panes overlapping on phones. (`dc82c5e`)
