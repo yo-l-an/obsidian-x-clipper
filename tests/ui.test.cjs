@@ -37,26 +37,34 @@ test('several links are clipped in one go; failed links stay in the dialog', asy
 	assert(!modal.closed); assert.equal(area.value, 'https://x.com/b/status/2'); assert.equal(submit.label, 'Clip post');
 });
 
-test('a long download shows its progress in the dialog, with Cancel', async () => {
+test('the dialog shows the progress of every step, with Cancel download and Continue in background', async () => {
 	const h = harness();
-	let canceled = 0, box, checked = false;
+	let canceled = 0, checked = false;
 	const modal = new h.ClipPostModal(h.app, async (urls, open, tags, progress) => {
-		const download = { title: 'Downloading video 1 of @a', status: '8.0 of 57.0 MB · 14%', cancel: () => { canceled++; } };
-		progress('Downloading', 8, 57, download);
-		box = modal.contentEl.querySelectorAll('.x-clipper-download-dialog')[0];
-		assert.equal(box.hidden, false); assert.equal(box.children[0].text, 'Downloading video 1 of @a');
-		assert.equal(box.children[1].value, 8); assert.equal(box.children[1].max, 57); assert.equal(box.children[2].text, '8.0 of 57.0 MB · 14%');
-		box.children[3].events.click(); assert.equal(canceled, 1); assert.equal(box.children[2].text, 'Canceling...');
-		progress('Downloading', 16, 57, download); assert.equal(box.children[2].text, 'Canceling...');
-		progress('Downloaded', 0, 0); assert.equal(box.hidden, true);
+		const box = modal.contentEl.querySelectorAll('.x-clipper-download-dialog')[0];
+		const [title, bar, status, buttons] = box.children, [cancel, background] = buttons.children;
+		assert.equal(box.hidden, false); assert.equal(cancel.hidden, true); assert.equal(background.text, 'Continue in background');
+		progress('Fetching', 1, 2); assert.equal(title.text, 'Fetching post 1 of 2...'); assert.equal(bar.value, 0);
+		progress('Fetching', 2, 2); assert.equal(bar.value, 0.1);
+		progress('Saving', 1, 2); assert.equal(title.text, 'Saving post 1 of 2...'); assert.equal(bar.value, 0.2);
+		const download = { title: 'Downloading video 1 of @a', status: '28.5 of 57.0 MB · 50%', cancel: () => { canceled++; } };
+		progress('Downloading', 28.5, 57, download);
+		assert.equal(title.text, 'Saving post 1 of 2: downloading video 1 of @a...'); assert.equal(status.text, '28.5 of 57.0 MB · 50%');
+		assert.equal(bar.value, 0.4); assert.equal(cancel.hidden, false);
+		cancel.events.click(); assert.equal(canceled, 1); assert.equal(status.text, 'Canceling...');
+		progress('Downloading', 40, 57, download); assert.equal(status.text, 'Canceling...');
+		progress('Downloaded', 0, 0); assert.equal(cancel.hidden, true); assert.equal(status.text, '');
+		progress('Saving', 2, 2); assert(Math.abs(bar.value - 0.6) < 1e-9);
+		// Continue in background closes the dialog; the clip goes on.
+		background.events.click(); assert(modal.closed);
 		checked = true;
-		return urls.slice(1);
+		return [];
 	});
 	modal.open();
 	assert.equal(modal.contentEl.querySelectorAll('.x-clipper-download-dialog')[0].hidden, true);
 	await h.widgets.find(w => w.kind === 'text' && !w.setting).input('https://x.com/a/status/1\nhttps://x.com/b/status/2');
 	await h.widgets.find(w => w.label === 'Clip 2 posts').click();
-	assert(checked); assert(!modal.closed);
+	assert(checked, h.notices.join(' | '));
 });
 
 test('failed links reopen the dialog when it was closed during the save', async () => {

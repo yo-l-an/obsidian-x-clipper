@@ -55,9 +55,18 @@ cover: "[[X Posts/attachments/post_42_image_1.jpg]]"
 ### Content and media
 
 - Images are saved at original resolution and videos at the highest-bitrate MP4. Videos are downloaded in 8 MB parts, so even long 4K videos save on phones without running out of memory (Obsidian 1.12.3 or later).
-- A long video download shows its progress with a Cancel button, in the clip dialog and in a notice. Close the dialog and it goes on in the background. A canceled video is linked instead. Links that failed reopen the dialog for a retry, also when you closed it.
+- The clip dialog shows the progress of the whole clip, from fetching to the last download, with **Continue in background** to close it while the clip goes on.
+- A long video download also shows its progress in a notice. Both have a Cancel button; a canceled video is linked instead. Links that failed reopen the dialog for a retry, also when you closed it.
 
   ```text
+  Clip dialog:
+  ─────────────────────────────────────────────
+  Saving post 2 of 3: downloading video 1 of @username...
+  ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░░░░░░░░░░░░
+  23.5 of 57.0 MB · 41%
+          [Cancel download] [Continue in background]
+
+  Notice:
   ┌────────────────────────────────────┐
   │ Downloading video 1 of @username     │
   │ ▓▓▓▓▓▓▓▓▓▓░░░░░░░░░░░░             │

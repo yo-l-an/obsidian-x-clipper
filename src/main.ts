@@ -458,6 +458,7 @@ export default class XClipperPlugin extends Plugin {
 	}
 
 	async clipPost(url: string, shouldOpen: boolean, tags: string, thread = false, progress?: ClipProgress): Promise<void> {
+		progress?.("Fetching", 1, 1);
 		const result = await this.prepareClip(url, tags, undefined, thread);
 		try {
 			if (result.existing && !await this.askToUpdateExisting([result.existing])) {
@@ -466,6 +467,7 @@ export default class XClipperPlugin extends Plugin {
 				return;
 			}
 			await this.maybeExpandShortLinks([result]);
+			progress?.("Saving", 1, 1);
 			await this.afterSave([await this.saveClip(result, undefined, progress)], result.settings, shouldOpen);
 		} finally {
 			this.inProgress.delete(result.post.id);

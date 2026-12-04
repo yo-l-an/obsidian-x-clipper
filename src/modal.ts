@@ -143,16 +143,14 @@ export class ClipPostModal extends Modal {
 				urls = parsePostUrls(url);
 				parseManualTags(tags);
 				busy = true;
-				button.setDisabled(true).setButtonText("Saving...");
+				button.setDisabled(true).setButtonText("Clipping...");
+				startProgress();
 				urlInput.setDisabled(true);
 				tagInput.setDisabled(true);
 				paste.setDisabled(true);
 				syncButtons();
-				const failed = await onSubmit(urls, shouldOpen, tags, (step, current, total, download) => {
-					if (step === "Downloading" && download) showDownload(current, total, download);
-					else if (step === "Downloaded") downloadBox.hide();
-					else button.setButtonText(`${step} ${current} of ${total}...`);
-				}, thread);
+				const failed = await onSubmit(urls, shouldOpen, tags, showProgress, thread);
+				finishProgress();
 				if (!failed.length) { this.close(); return; }
 				if (!this.shown) { reopen(failed); return; }
 				url = failed.join("\n");
@@ -163,7 +161,7 @@ export class ClipPostModal extends Modal {
 			}
 			finally {
 				busy = false;
-				downloadBox.hide();
+				progressBox.hide();
 				button.setDisabled(false);
 				syncSubmit();
 				urlInput.setDisabled(false);
@@ -172,22 +170,56 @@ export class ClipPostModal extends Modal {
 				syncButtons();
 			}
 		}));
-		// Progress of a long video download, under the buttons.
-		const downloadBox = this.contentEl.createDiv({ cls: "x-clipper-download x-clipper-download-dialog" });
-		const downloadTitle = downloadBox.createDiv();
-		const downloadBar = downloadBox.createEl("progress");
-		const downloadStatus = downloadBox.createDiv({ cls: "x-clipper-download-status" });
-		const downloadCancel = downloadBox.createEl("button", { text: "Cancel download", attr: { type: "button" } });
+		// Progress of the whole clip, from the click to the end, under the buttons:
+		// fetching counts for a fifth of the bar, saving (with its downloads) for the rest.
+		const progressBox = this.contentEl.createDiv({ cls: "x-clipper-download x-clipper-download-dialog" });
+		const progressTitle = progressBox.createDiv();
+		const progressBar = progressBox.createEl("progress");
+		const progressStatus = progressBox.createDiv({ cls: "x-clipper-download-status" });
+		const progressButtons = progressBox.createDiv({ cls: "x-clipper-download-buttons" });
+		const downloadCancel = progressButtons.createEl("button", { text: "Cancel download", attr: { type: "button" } });
+		// Closing goes on with the clip: long downloads keep their notice and failed links reopen the dialog.
+		const background = progressButtons.createEl("button", { text: "Continue in background", attr: { type: "button" } });
+		background.addEventListener("click", () => this.close());
+		const FETCH_SHARE = 0.2;
+		let saving = { current: 0, total: 0 };
+		let done = 0;
 		let cancelDownload: (() => void) | undefined;
-		downloadCancel.addEventListener("click", () => { cancelDownload?.(); downloadCancel.disabled = true; downloadStatus.setText("Canceling..."); });
-		downloadBox.hide();
-		const showDownload = (received: number, total: number, download: DownloadProgress): void => {
-			if (cancelDownload !== download.cancel) downloadCancel.disabled = false;
-			cancelDownload = download.cancel;
-			downloadBox.show();
-			downloadTitle.setText(download.title);
-			if (total) { downloadBar.max = total; downloadBar.value = received; } else downloadBar.removeAttribute("value");
-			if (!downloadCancel.disabled) downloadStatus.setText(download.status);
+		downloadCancel.addEventListener("click", () => { cancelDownload?.(); downloadCancel.disabled = true; progressStatus.setText("Canceling..."); });
+		progressBox.hide();
+		// The bar never moves back (a post's second video starts again from 0 bytes).
+		const advance = (value: number): void => { done = Math.max(done, Math.min(value, 1)); progressBar.value = done; };
+		const startProgress = (): void => {
+			done = 0; saving = { current: 0, total: 0 }; cancelDownload = undefined;
+			progressBar.max = 1; progressBar.value = 0;
+			progressTitle.setText("Starting...");
+			progressStatus.setText("");
+			downloadCancel.hide();
+			progressBox.show();
+		};
+		const finishProgress = (): void => { advance(1); progressTitle.setText("Done"); progressStatus.setText(""); downloadCancel.hide(); };
+		const posts = (count: number): string => count === 1 ? "post" : "posts";
+		const showProgress: ClipProgress = (step, current, total, download) => {
+			if (step === "Fetching") {
+				progressTitle.setText(total > 1 ? `Fetching post ${current} of ${total}...` : "Fetching post...");
+				advance(FETCH_SHARE * (current - 1) / Math.max(total, 1));
+			} else if (step === "Saving") {
+				saving = { current, total };
+				progressTitle.setText(total > 1 ? `Saving post ${current} of ${total}...` : `Saving ${posts(total)}...`);
+				progressStatus.setText("");
+				advance(FETCH_SHARE + (1 - FETCH_SHARE) * (current - 1) / Math.max(total, 1));
+			} else if (step === "Downloading" && download) {
+				if (cancelDownload !== download.cancel) { downloadCancel.disabled = false; cancelDownload = download.cancel; }
+				downloadCancel.show();
+				progressTitle.setText(saving.total > 1 ? `Saving post ${saving.current} of ${saving.total}: ${download.title.charAt(0).toLowerCase()}${download.title.slice(1)}...` : `${download.title}...`);
+				if (!downloadCancel.disabled) progressStatus.setText(download.status);
+				const part = total ? current / total : 0;
+				advance(FETCH_SHARE + (1 - FETCH_SHARE) * (Math.max(saving.current, 1) - 1 + part) / Math.max(saving.total, 1));
+			} else if (step === "Downloaded") {
+				cancelDownload = undefined;
+				downloadCancel.hide();
+				progressStatus.setText("");
+			}
 		};
 		urlInput.inputEl.addEventListener("keydown", (event: KeyboardEvent) => {
 			if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); submitButton?.buttonEl.click(); }
