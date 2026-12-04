@@ -44,7 +44,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - Clipping a post again asks whether to update the saved note or skip it; a batch asks once. (`074bbce`)
 - Updating a saved post also renames its note to the current file name. (`1553378`)
 - Clip whole threads in one note, with a dot between posts (dialog toggle and setting). (`759f56b`)
-- Quoted posts in thread replies get their own notes; clearer "Post already saved" dialog; less space around thread dots. (`PENDING`)
+- Quoted posts in thread replies get their own notes; clearer "Post already saved" dialog; less space around thread dots. (`8dc2fcb`)
 - X Articles start with their cover image and headline, as on X. (`df7b9b0`)
 - Removed automatic settings migrations and upstream legacy handling: settings are only written when you change them. (`482fa59`) (`f54b3d6`)
 - Clipping a post that was only quoted upgrades it: links move to the full clip and the quoted copy is removed. (`a9f9b94`)
