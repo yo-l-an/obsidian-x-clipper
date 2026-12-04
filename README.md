@@ -35,7 +35,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - Tags from the post's hashtags are now optional and off by default.
 - Default posts folder is `X Posts` (was `X_Posts`). (`02eae0d`)
 - Profile links use the permanent user ID instead of the handle. (`3d09a73`)
-- Default properties are reordered: tags, type, author, post link, dates, media counts, then quoted post and reply links. (`PENDING`)
+- Default properties are reordered: tags, type, author, post link, dates, media counts, then quoted post and reply links. (`c65aa0b`)
 - X Articles start with their cover image and headline, as on X. (`df7b9b0`)
 - Removed automatic settings migrations and upstream legacy handling: settings are only written when you change them. (`482fa59`) (`f54b3d6`)
 - Clipping a post that was only quoted upgrades it: links move to the full clip and the quoted copy is removed. (`a9f9b94`)
