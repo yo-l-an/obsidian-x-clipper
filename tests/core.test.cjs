@@ -63,7 +63,7 @@ test('default body order, missing sections and safe typed YAML', () => {
 	let index = -1; for (const section of sections) { const next = body.indexOf(section); assert(next > index, section); index = next; }
 	for (const absent of ['# Post by', '#bookmarks', '**Author:**', '**Original Tweet:**', '**Saved:**']) assert(!body.includes(absent), absent);
 	assert.equal(fm.post_url, p.url); assert.equal(fm.image_count, 1); assert.equal(fm.video_count, 0);
-	assert.deepEqual(Object.keys(fm), ['tags', 'author_handle', 'author_url', 'type', 'post_url', 'date_saved', 'image_count', 'video_count']);
+	assert.deepEqual(Object.keys(fm), ['tags', 'type', 'author_handle', 'author_url', 'post_url', 'date_saved', 'image_count', 'video_count']);
 	assert(!body.includes('## Properties')); assert(!body.includes('| Property |'));
 	assert(body.includes('\n\n\nlast')); assert(body.includes('\\!\\[\\[secret\\]\\]'));
 	const empty = h.renderNote(note(post({ text: '' }), { manualTags: [], autoTags: [] }), settings);

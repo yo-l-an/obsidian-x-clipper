@@ -35,6 +35,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - Tags from the post's hashtags are now optional and off by default.
 - Default posts folder is `X Posts` (was `X_Posts`). (`02eae0d`)
 - Profile links use the permanent user ID instead of the handle. (`3d09a73`)
+- Default properties are reordered: tags, type, author, post link, dates, media counts, then quoted post and reply links. (`PENDING`)
 - X Articles start with their cover image and headline, as on X. (`df7b9b0`)
 - Removed automatic settings migrations and upstream legacy handling: settings are only written when you change them. (`482fa59`) (`f54b3d6`)
 - Clipping a post that was only quoted upgrades it: links move to the full clip and the quoted copy is removed. (`a9f9b94`)
@@ -114,13 +115,13 @@ The default note contains only the post, laid out like on X: **article cover and
 | Property | Content |
 |---|---|
 | tags | Tags as a list |
-| author_handle, author_url | Handle and profile link. The link uses the permanent user ID (`x.com/i/user/…`), so it keeps working after a handle change; without an ID (vxTwitter fallback) it uses the handle. |
 | type | `article` for X Articles, otherwise `post` |
+| author_handle, author_url | Handle and profile link. The link uses the permanent user ID (`x.com/i/user/…`), so it keeps working after a handle change; without an ID (vxTwitter fallback) it uses the handle. |
 | post_url | Link to the post (also used to recognize already-saved posts) |
-| quoted_post_url | Link to the quoted post |
 | date_posted, date_saved | Date & time properties (local time) |
-| reply_to | Link to the replied-to post |
 | image_count, video_count | Number of images and videos |
+| quoted_post_url | Link to the quoted post |
+| reply_to | Link to the replied-to post |
 
 Properties without a value are left out. X Clipper assigns the Date & time type to `date_posted` and `date_saved` (Obsidian keeps one type per property name for the whole vault, so a name first used with text values would otherwise stay Text). Engagement counts, language, community note and the other post data are still available as variables in the template editor. The title, Author, Posted, Saved and Original lines are still available as variables, and their labels can be changed, if you want them back in a custom template.
 

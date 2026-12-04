@@ -22,16 +22,16 @@ export const DEFAULT_NOTE_TEMPLATE = `[if article_cover][article_cover]
 [community_note_block][/if]`;
 
 export const DEFAULT_FRONTMATTER_TEMPLATE = `tags: "[tags]"
+type: "[post_type]"
 author_handle: "[author_screen_name]"
 author_url: "[author_url]"
-type: "[post_type]"
 post_url: "[post_url]"
-quoted_post_url: "[quote_url]"
 date_posted: "[date_posted]"
 date_saved: "[date_saved]"
-reply_to: "[reply_to_url]"
 image_count: "[image_count]"
-video_count: "[video_count]"`;
+video_count: "[video_count]"
+quoted_post_url: "[quote_url]"
+reply_to: "[reply_to_url]"`;
 // Text that the plugin writes around template variables. Formats accept [variable]
 // placeholders; empty line labels drop the "**Label:**" prefix.
 export interface NoteLabels {
