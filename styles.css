@@ -393,19 +393,45 @@ video[data-x-clipper-sized="true"] {
   overflow: visible;
 }
 
+/* Laid out as a grid rather than by text flow, so a theme's alignment or image
+   styles cannot move the name: picture on the left over two rows, the name on
+   the first row and the @handle on the second. */
 .callout[data-callout="x-author"] > .callout-content > p {
-  display: flow-root;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  column-gap: 12px;
+  align-content: center;
   margin: 0;
   min-height: 48px;
   line-height: 24px;
+  text-align: start;
 }
 
-.callout[data-callout="x-author"] img,
-.callout[data-callout="x-author"] .x-clipper-avatar-placeholder {
-  float: left;
+.callout[data-callout="x-author"] > .callout-content > p:has(> img, > .x-clipper-avatar-placeholder) {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.callout[data-callout="x-author"] > .callout-content > p:has(> img, > .x-clipper-avatar-placeholder) > :not(img, .x-clipper-avatar-placeholder) {
+  grid-column: 2;
+  justify-self: start;
+  min-width: 0;
+}
+
+.callout[data-callout="x-author"] > .callout-content > p > br {
+  display: none;
+}
+
+.callout[data-callout="x-author"] > .callout-content > p > img,
+.callout[data-callout="x-author"] > .callout-content > p > .x-clipper-avatar-placeholder {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  align-self: center;
+  justify-self: start;
+  float: none;
   width: 48px;
   height: 48px;
-  margin: 0 12px 0 0;
+  max-width: none;
+  margin: 0;
   border-radius: 50%;
   object-fit: cover;
 }
@@ -468,14 +494,14 @@ video[data-x-clipper-sized="true"] {
   margin-bottom: 0;
 }
 
-.callout[data-callout="x-quote"] .callout[data-callout="x-author"] img,
-.callout[data-callout="x-quote"] .callout[data-callout="x-author"] .x-clipper-avatar-placeholder {
+.callout[data-callout="x-quote"] .callout[data-callout="x-author"] > .callout-content > p > img,
+.callout[data-callout="x-quote"] .callout[data-callout="x-author"] > .callout-content > p > .x-clipper-avatar-placeholder {
   width: 40px;
   height: 40px;
-  margin-right: 10px;
 }
 
 .callout[data-callout="x-quote"] .callout[data-callout="x-author"] > .callout-content > p {
+  column-gap: 10px;
   min-height: 40px;
   line-height: 20px;
 }
