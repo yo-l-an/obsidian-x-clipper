@@ -72,3 +72,10 @@ test('variable picker documents every variable once and inserts into the focused
 	await editor.refreshPreview(); await editor.save();
 	assert(plugin.settings.frontmatterTemplate.includes('author_followers: "[author_followers]"')); assert.equal(plugin.settings.templateMode, 'custom');
 });
+
+test('line breaks in the post become single spaces in the note title', () => {
+	const h = harness(), when = new Date('2026-01-01T12:00:00Z'), settings = h.normalizeSettings();
+	assert.equal(h.renderFileName(post({ text: 'First line\nSecond line\r\n\r\n  Third\t\tline' }), when, settings), 'First line Second line Third line.md');
+	const titled = h.normalizeSettings({ labels: { title: '[post_text:40]' } });
+	assert.equal(h.renderTitle(post({ text: 'One\n\nTwo   three' }), when, titled), 'One Two three');
+});

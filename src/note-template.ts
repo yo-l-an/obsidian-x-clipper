@@ -437,7 +437,8 @@ export function renderTitle(post: PostData, savedAt: Date, settings: XClipperSet
 	const labels = settings.labels || DEFAULT_LABELS;
 	const values = formatValues(post, savedAt, settings);
 	const title = post.articleTitle ? fillFormat(labels.articleTitle, values) : "";
-	return title || fillFormat(labels.title, values) || fillFormat(DEFAULT_LABELS.title, values);
+	const oneLine = (value: string): string => value.replace(/\s+/g, " ").trim();
+	return oneLine(title) || oneLine(fillFormat(labels.title, values)) || oneLine(fillFormat(DEFAULT_LABELS.title, values));
 }
 
 // True when the frontmatter stores the post URL, which is how saved posts are
@@ -453,7 +454,8 @@ function storesPostUrl(settings: XClipperSettings, compiled?: CompiledTemplates)
 // unreadable names); an X Article uses its headline. " (post ID)" is appended when
 // needed to recognize the post later.
 export function renderFileName(post: PostData, savedAt: Date, settings: XClipperSettings, compiled?: CompiledTemplates): string {
-	const clean = (value: string): string => value.replace(/[\u0000-\u001f/\\:*?"<>|#\[\]^]/g, "").replace(/\s+/g, " ").trim();
+	// Line breaks and other control characters become spaces; then runs of spaces collapse to one.
+	const clean = (value: string): string => value.replace(/[\u0000-\u001f]+/g, " ").replace(/[/\\:*?"<>|#\[\]^]/g, "").replace(/\s+/g, " ").trim();
 	const values = formatValues(post, savedAt, settings);
 	const text = post.articleTitle || (post.textIsMarkdown ? post.text.replace(/\\(.)/g, "$1") : post.text).replace(/https?:\/\/\S+/g, " ");
 	const title = clean(renderTitle(post, savedAt, settings));
