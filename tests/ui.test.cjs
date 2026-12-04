@@ -15,6 +15,28 @@ test('typed tags and suggestion buttons share state; there is no Clear all butto
 	assert(!h.widgets.some(w => w.label === 'Clear all'));
 });
 
+test('the tags field suggests the vault\'s tags while typing', () => {
+	const h = harness();
+	const note = (path, tags) => h.insert(new h.TFile(path, `---\ntags: [${tags.join(', ')}]\n---\nText`));
+	note('a.md', ['art', 'tools']); note('b.md', ['art', 'artwork']); note('c.md', ['Art', 'smart', 'reading']);
+	assert.deepEqual(plain(h.vaultTags(h.app)), ['art', 'artwork', 'reading', 'smart', 'tools']);
+	const picked = [];
+	const input = { value: '', selectionStart: 0, setSelectionRange(start) { this.selectionStart = start; } };
+	const suggest = new h.TagSuggest(h.app, input, value => picked.push(value));
+	const type = (value, caret = value.length) => { input.value = value; input.selectionStart = caret; return plain(suggest.getSuggestions()); };
+	// Tags starting with the typed word first, then ones containing it; tags already in the field are left out.
+	assert.deepEqual(type('#reading ar'), ['art', 'artwork', 'smart']);
+	assert.deepEqual(type('#art ar'), ['artwork', 'smart']);
+	assert.deepEqual(type('#reading '), []);
+	assert.deepEqual(type('#art'), ['artwork', 'smart']);
+	// Picking completes the word under the caret, as a #tag followed by a space.
+	type('#reading ar #tools', 11);
+	suggest.selectSuggestion('artwork');
+	assert.equal(input.value, '#reading #artwork #tools'); assert.equal(input.selectionStart, 18);
+	assert.deepEqual(picked, ['#reading #artwork #tools']); assert.equal(suggest.closed, 1);
+	suggest.open(); assert.equal(suggest.isShowing, true); suggest.close(); assert.equal(suggest.isShowing, false);
+});
+
 test('the clip dialog keeps invalid input and sends a valid request, then closes', async () => {
 	const h = harness(); const sent = [];
 	const modal = new h.ClipPostModal(h.app, request => { sent.push(request); }, true, [], ['art'], false);

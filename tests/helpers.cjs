@@ -7,7 +7,7 @@ const esbuild = require('esbuild');
 const moment = require(require.resolve('moment', { paths: [path.dirname(require.resolve('obsidian/package.json'))] }));
 const yaml = require(require.resolve('js-yaml', { paths: [path.dirname(require.resolve('eslint/package.json'))] }));
 const bundle = esbuild.buildSync({
-	stdin: { contents: 'export * from "./src/constants"; export * from "./src/article"; export * from "./src/protocol"; export * from "./src/post-source"; export * from "./src/media"; export * from "./src/media-size"; export * from "./src/note-template"; export * from "./src/template-editor"; export { default as Plugin } from "./src/main"; export { ClipPostModal, ExistingPostModal, ShareTagsModal, ShortLinkModal } from "./src/modal"; export * from "./src/short-links"; export * from "./src/progress"; export { XClipperSettingTab } from "./src/settings-tab";', resolveDir: path.resolve(__dirname, '..') },
+	stdin: { contents: 'export * from "./src/constants"; export * from "./src/article"; export * from "./src/protocol"; export * from "./src/post-source"; export * from "./src/media"; export * from "./src/media-size"; export * from "./src/note-template"; export * from "./src/template-editor"; export { default as Plugin } from "./src/main"; export { ClipPostModal, ExistingPostModal, ShareTagsModal, ShortLinkModal } from "./src/modal"; export * from "./src/short-links"; export * from "./src/progress"; export * from "./src/tag-suggest"; export { XClipperSettingTab } from "./src/settings-tab";', resolveDir: path.resolve(__dirname, '..') },
 	bundle: true, write: false, format: 'cjs', platform: 'node', external: ['obsidian'],
 }).outputFiles[0].text;
 
@@ -119,6 +119,8 @@ function harness() {
 	const clipboard = { readText: async () => '', writeText: async text => { operations.push(['clipboard', text]); } };
 	class BasePlugin { constructor() { this.app = app; } async loadData() { return this.savedData; } async saveData(value) { if (this.failSettings) throw Error('settings failed'); this.savedData = value; } }
 	const mock = { Plugin: BasePlugin, PluginSettingTab: class { constructor(app, plugin) { this.app = app; this.plugin = plugin; this.containerEl = new Element(); } }, Modal, Component, ItemView, Platform: { isDesktopApp: true }, MarkdownRenderer: { render: async (app, markdown, target, path, owner) => { renderCalls.push({ markdown, path, owner }); if (app.renderHook) await app.renderHook(markdown); target.createEl('div', { text: markdown }); } }, Setting, TextComponent: Text, TextAreaComponent: Text, DropdownComponent: Dropdown, ButtonComponent: Button, TFolder, TFile,
+		AbstractInputSuggest: class { constructor(app, inputEl) { this.app = app; this.inputEl = inputEl; this.closed = 0; } open() {} close() { this.closed++; } },
+		getAllTags: cache => { const tags = cache.frontmatter?.tags; return tags ? [].concat(tags).map(tag => `#${tag}`) : null; },
 		Notice: class { constructor(message) { notices.push(message); this.messageEl = new Element(); } hide() { this.hidden = true; } }, addIcon() {}, normalizePath: path => path.replace(/\\/g, '/').replace(/\/+/g, '/'),
 		parseYaml: value => yaml.load(value), stringifyYaml: value => yaml.dump(value, { lineWidth: -1 }), requestUrl: options => request(options), moment,
 	};

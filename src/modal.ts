@@ -2,6 +2,7 @@ import { App, Modal, Setting, TextComponent, TextAreaComponent, ButtonComponent,
 import { normalizeTags, parseManualTags } from "./constants";
 import { parsePostUrls } from "./post-source";
 import { errorMessage } from "./types";
+import { TagSuggest } from "./tag-suggest";
 
 export type ShortLinkChoice = { expand: boolean; remember: boolean };
 
@@ -56,11 +57,12 @@ function noAutofill(el: HTMLInputElement | HTMLTextAreaElement): void {
 		["data-1p-ignore", "true"], ["data-lpignore", "true"], ["data-bwignore", "true"], ["data-form-type", "other"]]) el.setAttribute(name, value);
 }
 
-// A "Tags" field with the recent tags under it as buttons that add or remove
-// themselves. `value` reads the field as typed.
-function addTagField(container: HTMLElement, initial: string, recent: string[]): { value: () => string; input: TextComponent } {
+// A "Tags" field that suggests the vault's tags while typing, with the recent
+// tags under it as buttons that add or remove themselves. `value` reads the field.
+function addTagField(app: App, container: HTMLElement, initial: string, recent: string[]): { value: () => string; input: TextComponent; suggesting: () => boolean } {
 	let tags = initial;
 	let field: TextComponent | undefined;
+	let suggest: TagSuggest | undefined;
 	const buttons = new Map<string, HTMLButtonElement>();
 	const sync = (): void => {
 		const selected = new Set(normalizeTags(tags.trim().split(/\s+/)).map((tag) => tag.toLowerCase()));
@@ -74,6 +76,7 @@ function addTagField(container: HTMLElement, initial: string, recent: string[]):
 		field = input;
 		noAutofill(input.inputEl);
 		input.setValue(tags).setPlaceholder("#tools #art/rigging").onChange((value) => { tags = value; sync(); });
+		suggest = new TagSuggest(app, input.inputEl, (value) => { tags = value; sync(); });
 	});
 	if (recent.length) {
 		const suggestions = container.createDiv({ cls: "x-post-saver-tag-suggest" });
@@ -92,7 +95,7 @@ function addTagField(container: HTMLElement, initial: string, recent: string[]):
 		}
 	}
 	sync();
-	return { value: () => tags, input: field as TextComponent };
+	return { value: () => tags, input: field as TextComponent, suggesting: () => Boolean(suggest?.isShowing) };
 }
 
 // Asks for tags for a post shared from another app (an obsidian://x-clipper link).
@@ -102,14 +105,14 @@ export class ShareTagsModal extends Modal {
 	constructor(app: App, recent: string[], private readonly resolve: (tags: string | null) => void) {
 		super(app);
 		this.setTitle("Add tags");
-		const tags = addTagField(this.contentEl, "", recent);
+		const tags = addTagField(app, this.contentEl, "", recent);
 		const confirm = (): void => {
 			try { parseManualTags(tags.value()); }
 			catch (error) { new Notice(errorMessage(error)); return; }
 			this.result = tags.value();
 			this.close();
 		};
-		tags.input.inputEl.addEventListener("keydown", (event: KeyboardEvent) => { if (event.key === "Enter") { event.preventDefault(); confirm(); } });
+		tags.input.inputEl.addEventListener("keydown", (event: KeyboardEvent) => { if (event.key === "Enter" && !tags.suggesting()) { event.preventDefault(); confirm(); } });
 		new Setting(this.contentEl)
 			.addButton((button) => button.setButtonText("Cancel").setTooltip("Do not save the post").onClick(() => this.close()))
 			.addButton((button) => button.setButtonText("Skip").setTooltip("Save without tags").onClick(() => { this.result = ""; this.close(); }))
@@ -150,7 +153,7 @@ export class ClipPostModal extends Modal {
 				else new Notice("Clipboard is empty");
 			} catch { new Notice("Failed to read clipboard"); }
 		});
-		const tags = addTagField(this.contentEl, normalizeTags(lastUsedTags).map((tag) => `#${tag}`).join(" "), normalizeTags([...lastUsedTags, ...suggestedTags]));
+		const tags = addTagField(app, this.contentEl, normalizeTags(lastUsedTags).map((tag) => `#${tag}`).join(" "), normalizeTags([...lastUsedTags, ...suggestedTags]));
 		new Setting(this.contentEl).setName("Clip whole thread").setDesc("Save the author's whole thread in one note, from any of its posts").addToggle((toggle) => toggle.setValue(thread).onChange((value) => { thread = value; }));
 		new Setting(this.contentEl).setName("Open after saving").addToggle((toggle) => toggle.setValue(shouldOpen).onChange((value) => { shouldOpen = value; }));
 		new Setting(this.contentEl)
