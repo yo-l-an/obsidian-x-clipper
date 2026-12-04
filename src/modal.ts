@@ -21,14 +21,7 @@ export class ExistingPostModal extends Modal {
 			const list = this.contentEl.createEl("ul");
 			for (const name of names) list.createEl("li", { text: name });
 		}
-		const choices = this.contentEl.createEl("ul");
-		const choice = (label: string, text: string): void => {
-			const item = choices.createEl("li");
-			item.createEl("strong", { text: label });
-			item.createEl("span", { text: ` ${text}` });
-		};
-		choice("Update", `replaces ${many ? "each note" : "the note"} with the post as it is now and renames it to match. Tags and links to it are kept; your edits in ${many ? "these notes" : "the note"} are lost.`);
-		choice("Skip", `leaves ${many ? "the notes" : "the note"} as ${many ? "they are" : "it is"}.`);
+		this.contentEl.createEl("p", { text: `Updating replaces ${many ? "each note's" : "the note's"} content with the post as it is now, including its media, and renames ${many ? "each note" : "it"} to match. Tags and links to ${many ? "the notes" : "it"} are kept; your edits are lost.`, cls: "setting-item-description" });
 		if (inBatch) this.contentEl.createEl("p", { text: "Your choice applies to every post listed. The other posts are saved either way.", cls: "setting-item-description" });
 		new Setting(this.contentEl)
 			.addButton((button) => button.setButtonText(many ? "Skip all" : "Skip").onClick(() => { this.update = false; this.close(); }))
