@@ -19,7 +19,9 @@ export const DEFAULT_NOTE_TEMPLATE = `[if article_cover][article_cover]
 
 [quote_block][/if][if community_note_block]
 
-[community_note_block][/if]`;
+[community_note_block][/if][if thread]
+
+[thread][/if]`;
 
 export const DEFAULT_FRONTMATTER_TEMPLATE = `tags: "[tags]"
 type: "[post_type]"
@@ -30,6 +32,7 @@ date_posted: "[date_posted]"
 date_saved: "[date_saved]"
 image_count: "[image_count]"
 video_count: "[video_count]"
+thread_count: "[thread_count]"
 quoted_post_url: "[quote_url]"
 reply_to: "[reply_to_url]"
 cover: "[cover]"`;
@@ -82,6 +85,7 @@ export interface XClipperSettings {
 	postsFolder: string;
 	copyPathToClipboard: boolean;
 	openAfterSave: boolean;
+	clipThreads: boolean;
 	recentTagHistory: TagHistoryEntry[];
 	lastManualTags: string[];
 	downloadImages: boolean;
@@ -98,7 +102,7 @@ export interface XClipperSettings {
 }
 export const DEFAULT_DATE_FORMAT = "YYYY-MM-DD HH:mm";
 export const DEFAULT_SETTINGS: XClipperSettings = {
-	settingsVersion: 1, postsFolder: "X Posts", copyPathToClipboard: true, openAfterSave: false,
+	settingsVersion: 1, postsFolder: "X Posts", copyPathToClipboard: true, openAfterSave: false, clipThreads: false,
 	recentTagHistory: [], lastManualTags: [], downloadImages: true, downloadVideos: true,
 	skippedMediaMode: "links", templateMode: "default", noteTemplate: DEFAULT_NOTE_TEMPLATE,
 	frontmatterTemplate: DEFAULT_FRONTMATTER_TEMPLATE, dateFormat: DEFAULT_DATE_FORMAT,
@@ -155,7 +159,7 @@ export function normalizeSettings(value: unknown): XClipperSettings {
 	const bool = (key: string, fallback: boolean): boolean => typeof raw[key] === "boolean" ? raw[key] as boolean : fallback;
 	return {
 		...raw, settingsVersion: 1, postsFolder: folder,
-		copyPathToClipboard: bool("copyPathToClipboard", true), openAfterSave: bool("openAfterSave", false), recentTagHistory: history,
+		copyPathToClipboard: bool("copyPathToClipboard", true), openAfterSave: bool("openAfterSave", false), clipThreads: bool("clipThreads", false), recentTagHistory: history,
 		lastManualTags: normalizeTags(strings(raw.lastManualTags)).filter(isValidTag),
 		downloadImages: bool("downloadImages", true), downloadVideos: bool("downloadVideos", true),
 		skippedMediaMode: ["omit", "links", "remote"].includes(String(raw.skippedMediaMode)) ? raw.skippedMediaMode as SkippedMediaMode : "links",

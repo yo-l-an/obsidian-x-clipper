@@ -64,7 +64,7 @@ test('variable picker documents every variable once and inserts into the focused
 	const plugin = new h.Plugin(); await plugin.loadSettings();
 	const editor = new h.TemplateEditor(h.app, plugin, new h.Element(), () => {}); editor.load();
 	const body = h.widgets.find(w => w.setting === 'Markdown body'), yaml = h.widgets.find(w => w.setting === 'YAML frontmatter');
-	editor.insertVariable('likes'); assert(body.value.endsWith('[community_note_block][/if][likes]'));
+	editor.insertVariable('likes'); assert(body.value.endsWith('[thread][/if][likes]'));
 	yaml.inputEl.events.focus(); editor.insertVariable('author_description'); editor.insertVariable('author_followers');
 	assert(yaml.value.endsWith('cover: "[cover]"\nauthor_description: "[author_description]"\nauthor_followers: "[author_followers]"'));
 	const before = yaml.value; editor.insertVariable('date_posted'); assert.equal(yaml.value, before); assert.match(h.notices.at(-1), /already has a date_posted/);

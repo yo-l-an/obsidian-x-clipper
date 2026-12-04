@@ -43,6 +43,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - New `cover` property with the note's cover image (article cover, first image, or the quoted post's first image). (`fa74f00`)
 - Clipping a post again asks whether to update the saved note or skip it; a batch asks once. (`074bbce`)
 - Updating a saved post also renames its note to the current file name. (`1553378`)
+- Clip whole threads in one note, with a dot between posts (dialog toggle and setting). (`PENDING`)
 - X Articles start with their cover image and headline, as on X. (`df7b9b0`)
 - Removed automatic settings migrations and upstream legacy handling: settings are only written when you change them. (`482fa59`) (`f54b3d6`)
 - Clipping a post that was only quoted upgrades it: links move to the full clip and the quoted copy is removed. (`a9f9b94`)
@@ -57,6 +58,10 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 Paste a post URL using the ribbon's X icon or the **Clip post** command. Add space-separated tags, choose whether to open the note, then select **Clip post** (or press Ctrl/Cmd+Enter). A failed save keeps the dialog's input. Closing the dialog does not cancel an active save.
 
 When a post is already saved, X Clipper asks whether to **Update** or **Skip** it. Updating rewrites the note with the post's current content and media: the note is renamed the way a new clip would be named (it stays in its folder, links to it are updated by Obsidian, and a name already taken gets a number) and keeps its tags (the tags you entered are added). Its downloaded files are overwritten in place, and files the post no longer has are moved to the trash unless another note uses them. Your own edits to the note are replaced. Skip, or closing the dialog, keeps the note unchanged. In a batch, one question covers every post that is already saved.
+
+### Threads
+
+Turn on **Clip whole thread** in the dialog to save the author's whole thread in one note, from any of its posts (the first, the last or one in between). The note is named and identified after the thread's first post. The author header appears once; each later post follows a small centered dot, with its text, images and videos, poll, quoted post (as a card) and community note. Replies by other people are not included. The `thread_count` property holds the number of posts, and `image_count`, `video_count` and `cover` take the whole thread into account. The toggle's default is the **Clip whole threads** setting. A post that is not part of a thread is saved as usual. If the thread cannot be listed, the post is saved on its own and a notice says so. The thread is listed with FxTwitter's thread API, then each post is fetched like a single clip. In a batch, two links of the same thread give one note.
 
 To clip several posts at once, enter one link per line (spaces and commas also work); the paste button adds the clipboard on a new line. The button shows how many posts will be clipped, and repeated links are clipped once. All the posts are fetched first, then saved one after another with the same tags, and one notice sums up the result instead of one per post. With t.co expansion set to ask, one prompt covers the whole batch and shows the total number of links. Posts in the same batch that quote each other, or quote the same post, share one note. Links that could not be clipped stay in the dialog so you can try again. The field grows with its content. With **Open saved note**, the last note is opened; with **Copy note link**, the links of all the notes are copied, one per line.
 
@@ -90,6 +95,7 @@ Open `obsidian://x-clipper?url=<encoded post URL>` to save a post without the di
 | `text` | Shared text containing a post URL; used when `url` is missing or invalid. |
 | `tags` | Space- or comma-separated tags, e.g. `tags=reading%20tools`. |
 | `open` | `true` or `false` to override **Open saved note after saving**. |
+| `thread` | `true` or `false` to override **Clip whole threads**. |
 
 Example: `obsidian://x-clipper?url=https%3A%2F%2Fx.com%2Fuser%2Fstatus%2F123&tags=inbox`
 
@@ -106,6 +112,7 @@ After the folder and after-save options, settings are grouped under **Media**, *
 | Posts folder | X Posts | Vault-relative folder; empty means the vault root. Saved when the field loses focus. |
 | Copy note link to clipboard | On | Copies a link including the vault-relative path. Failure does not fail the saved note. |
 | Open saved note after saving | Off | Also configurable for each clip. |
+| Clip whole threads | Off | Default for the dialog's **Clip whole thread** toggle: save the author's whole thread in one note. |
 | Download images | On | Saves images under `{Posts folder}/attachments/`. |
 | Download videos | On | Independently controls videos. |
 | Media when downloading is disabled | Keep URL links | Choose links, omit, or remote images / video links. |
@@ -130,7 +137,8 @@ The default note contains only the post, laid out like on X: **article cover and
 | author_handle, author_url | Handle and profile link. The link uses the permanent user ID (`x.com/i/user/…`), so it keeps working after a handle change; without an ID (vxTwitter fallback) it uses the handle. |
 | post_url | Link to the post (also used to recognize already-saved posts) |
 | date_posted, date_saved | Date & time properties (local time) |
-| image_count, video_count | Number of images and videos |
+| image_count, video_count | Number of images and videos (of the whole thread for a thread) |
+| thread_count | Number of posts, for a thread |
 | quoted_post_url | Link to the quoted post |
 | reply_to | Link to the replied-to post |
 | cover | Cover image: the X Article cover, else the post's first image, else the quoted post's first image. A link to the downloaded file, or the image URL when images are not downloaded (none with **Omit**). Videos are not used. Use it as the image property of a Bases card view. |
@@ -218,7 +226,8 @@ Use plain property names and flat scalar values/lists. Quote literal dates. Nest
 | tags, manual_tags, auto_tags | Lists without #; combined, typed, and extracted tags. |
 | image_urls, video_urls | Original media URL lists (images at original resolution). Quoted-post media is not included. |
 | image_paths, video_paths | Vault-relative paths of successful downloads only. |
-| image_count, video_count | Original media counts, including skipped files. |
+| image_count, video_count | Original media counts, including skipped files (whole thread). |
+| thread, thread_count | The thread's later posts, each after a centered dot (Markdown body only), and the number of posts in the thread (empty for a single post). |
 | downloaded_media_count | Number of successfully saved media files. |
 | date_saved, saved_display | Saving time as a Date & time property value (YYYY-MM-DDTHH:mm:ss, local time) and as display text in the configured date format. |
 | date_posted, posted_display | Publishing time of the post, in the same two forms. |

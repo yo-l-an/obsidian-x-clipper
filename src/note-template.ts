@@ -4,7 +4,7 @@ import type { XClipperSettings } from "./constants";
 import { mediaUrl } from "./media";
 import { INLINE_MEDIA_MARKER } from "./article";
 import { profileUrl } from "./post-source";
-import type { MediaResult, NoteData, PostData, SourceMedia } from "./types";
+import type { MediaResult, NoteData, PostData, SourceMedia, ThreadPost } from "./types";
 import { isMediaVariable, mediaDisplayWidth, parseMediaSizeOptions } from "./media-size";
 import type { MediaSizeOptions } from "./media-size";
 
@@ -13,11 +13,11 @@ export const DATA_VARIABLES = [
 	"tags", "manual_tags", "auto_tags", "image_urls", "video_urls", "image_paths", "video_paths",
 	"image_count", "video_count", "downloaded_media_count", "date_saved", "saved_display", "post_type",
 	"date_posted", "posted_display", "likes", "reposts", "replies", "quotes", "bookmarks", "views", "lang",
-	"reply_to", "reply_to_url", "quote_url", "quote_author_name", "quote_author_screen_name", "quote_author_avatar_url", "quote_text", "quote_note", "community_note", "cover",
+	"reply_to", "reply_to_url", "quote_url", "quote_author_name", "quote_author_screen_name", "quote_author_avatar_url", "quote_text", "quote_note", "community_note", "cover", "thread_count",
 	"author_avatar_url", "author_description", "author_followers", "author_id",
 ] as const;
 export const DISPLAY_VARIABLES = ["tags_inline", "media", "images", "videos", "image_links", "video_links", "author_line", "original_line", "saved_line", "properties",
-	"posted_line", "reply_line", "quote_block", "community_note_block", "stats_line", "poll_block", "author_avatar", "author_header", "article_cover"] as const;
+	"posted_line", "reply_line", "quote_block", "community_note_block", "stats_line", "poll_block", "author_avatar", "author_header", "article_cover", "thread"] as const;
 const knownVariables = new Set<string>([...DATA_VARIABLES, ...DISPLAY_VARIABLES]);
 
 export type VariableName = typeof DATA_VARIABLES[number] | typeof DISPLAY_VARIABLES[number];
@@ -56,7 +56,7 @@ export const VARIABLE_GROUPS: ReadonlyArray<{ name: string; variables: ReadonlyA
 	{ name: "Ready-made lines", variables: [
 		["author_line", "**Author:** linked name"], ["posted_line", "**Posted:** date"], ["saved_line", "**Saved:** date"],
 		["original_line", "**Original Tweet:** link"], ["reply_line", "**Replying to:** link"], ["quote_block", "Quoted post: its own note embedded, or an X-style card"],
-		["community_note_block", "Community note callout"], ["poll_block", "Poll options with results"], ["stats_line", "Engagement counts (Stats format)"], ["properties", "Table of the frontmatter values"],
+		["community_note_block", "Community note callout"], ["thread", "The rest of the thread: each post's text, media, poll, quote and community note, separated by a dot"], ["thread_count", "Number of posts in the thread (empty for a single post)"], ["poll_block", "Poll options with results"], ["stats_line", "Engagement counts (Stats format)"], ["properties", "Table of the frontmatter values"],
 	] },
 ];
 export function isYamlVariable(name: string): boolean { return (DATA_VARIABLES as readonly string[]).includes(name); }
@@ -489,18 +489,44 @@ function usesVariable(tokens: Token[], name: string): boolean {
 // The note's cover image as a property value: a link to the downloaded file, or
 // the image URL when it was not downloaded (none with "omit"). The article cover comes first, then
 // the post's first image, then the quoted post's first image. Videos are skipped.
-export function noteCover(data: Pick<NoteData, "post" | "media" | "quoteCover">, settings: XClipperSettings): string | null {
+export function noteCover(data: Pick<NoteData, "post" | "media" | "quoteCover" | "thread">, settings: XClipperSettings): string | null {
 	// Like [media]: with "omit", images that were not downloaded leave no URL behind.
 	const value = (item: SourceMedia | MediaResult): string | null => {
 		if ("localPath" in item && item.status === "downloaded" && item.localPath) return `[[${item.localPath}]]`;
 		return settings.skippedMediaMode === "omit" && !("status" in item && item.status === "failed") ? null : item.sourceUrl;
 	};
-	const own = data.media.filter((item) => item.kind === "image" && !item.quoted);
+	const own = [...data.media, ...(data.thread ?? []).flatMap((part) => part.media)].filter((item) => item.kind === "image" && !item.quoted);
 	const pick = own.find((item) => item.cover) ?? own[0];
 	if (pick) return value(pick);
 	if (data.quoteCover) return data.quoteCover;
 	const quoted = data.media.find((item) => item.kind === "image" && item.quoted) ?? data.post.media.find((item) => item.kind === "image");
 	return quoted ? value(quoted) : null;
+}
+
+function communityNoteBlock(post: PostData, labels: typeof DEFAULT_LABELS): string {
+	return post.communityNote
+		? [`> [!note] ${escapeMarkdown(labels.communityNote.trim() || DEFAULT_LABELS.communityNote)}`, ...escapeMarkdown(post.communityNote).split(/\r?\n/).map((line) => `> ${line}`.trimEnd())].join("\n") : "";
+}
+
+// A later post of the thread: a centered dot, then the post as in the default
+// template, without the author header (it is the same author). Its quote is a card.
+export const THREAD_SEPARATOR = '<div class="x-clipper-thread-separator">·</div>';
+function renderThreadPost(part: ThreadPost, settings: XClipperSettings, labels: typeof DEFAULT_LABELS): string {
+	const { post, media } = part;
+	const inline = (url: string): string => {
+		const item = media.find((entry) => entry.inline && entry.sourceUrl === url);
+		return item ? renderMedia(item, settings) : "";
+	};
+	const text = post.textIsMarkdown ? post.text.replace(INLINE_MEDIA_MARKER, (_match, url: string) => inline(url)).replace(/\n{3,}/g, "\n\n").trim() : formatPostText(post.text);
+	const quotedMedia = media.filter((item) => item.quoted).map((item) => renderMedia(item, settings)).filter(Boolean);
+	return [
+		THREAD_SEPARATOR,
+		text,
+		...media.filter((item) => !item.quoted && !item.inline).map((item) => renderMedia(item, settings)),
+		post.poll ? renderPoll(post.poll, labels) : "",
+		post.quoteUrl || post.quoteText ? renderQuote(post, quotedMedia, labels) : "",
+		communityNoteBlock(post, labels),
+	].filter(Boolean).join("\n\n");
 }
 
 export function renderNote(data: NoteData, settings: XClipperSettings, compiled = compileTemplates(settings)): string {
@@ -516,12 +542,13 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 		["downloaded_media_count", data.media.filter((item) => item.status === "downloaded").length],
 		["quote_note", data.quoteNote ? `[[${data.quoteNote.replace(/\.md$/, "")}]]` : null],
 		["cover", noteCover(data, settings)],
+		["thread_count", data.thread?.length ? data.thread.length + 1 : null],
 		...metadataValues(post, settings),
 	]);
 	for (const kind of ["image", "video"] as const) {
 		values.set(`${kind}_urls`, post.media.filter((item) => item.kind === kind && !item.quoted).map((item) => item.sourceUrl));
 		values.set(`${kind}_paths`, data.media.filter((item) => item.kind === kind && item.status === "downloaded" && item.localPath).map((item) => item.localPath as string));
-		values.set(`${kind}_count`, post.media.filter((item) => item.kind === kind && !item.quoted).length);
+		values.set(`${kind}_count`, [post, ...(data.thread ?? []).map((part) => part.post)].flatMap((item) => item.media).filter((item) => item.kind === kind && !item.quoted).length);
 	}
 	const frontmatter = frontmatterValues(compiled.frontmatter, values);
 	const body: Values = new Map([...values].map(([key, value]) => [key, typeof value === "string" ? escapeMarkdown(value) : value]));
@@ -552,8 +579,8 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 	body.set("reply_line", post.replyTo || post.replyToUrl ? labeled(labels.replyingTo, post.replyToUrl ? link(replyName || "post", post.replyToUrl) : escapeMarkdown(replyName)) : "");
 	const quotedMedia = data.media.filter((item) => item.quoted).map((item) => renderMedia(item, settings)).filter(Boolean);
 	body.set("quote_block", data.quoteNote ? `![[${data.quoteNote.replace(/\.md$/, "")}]]` : post.quoteUrl || post.quoteText ? renderQuote(post, quotedMedia, labels) : "");
-	body.set("community_note_block", post.communityNote
-		? [`> [!note] ${escapeMarkdown(labels.communityNote.trim() || DEFAULT_LABELS.communityNote)}`, ...escapeMarkdown(post.communityNote).split(/\r?\n/).map((line) => `> ${line}`.trimEnd())].join("\n") : "");
+	body.set("community_note_block", communityNoteBlock(post, labels));
+	body.set("thread", (data.thread ?? []).map((part) => renderThreadPost(part, settings, labels)).join("\n\n"));
 	body.set("stats_line", escapeMarkdown(renderStats(labels.stats, values)));
 	body.set("poll_block", post.poll ? renderPoll(post.poll, labels) : "");
 	const avatar = remoteAvatar(post.authorAvatarUrl, post.authorScreenName);

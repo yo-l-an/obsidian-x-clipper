@@ -239,3 +239,26 @@ export async function fetchPostData(reference: PostReference, request: PostReque
 	}
 	throw lastError;
 }
+
+// FxTwitter's thread endpoint lists the author's own thread around a post, oldest
+// first, from any post of it. Only the IDs are used: each post is then fetched
+// like a single clip. Posts by other authors are left out.
+const MAX_THREAD_POSTS = 100;
+export async function fetchThreadIds(reference: PostReference, request: PostRequest): Promise<string[]> {
+	const response = await request(`https://api.fxtwitter.com/2/thread/${reference.statusId}`);
+	const data = record(response.json);
+	const code = typeof data.code === "number" ? data.code : response.status;
+	if (code >= 400 || response.status >= 400) throw new Error(`Thread API returned ${code >= 400 ? code : response.status}`);
+	const author = userId(record(record(data.status).author).id) ?? userId(record(data.author).id);
+	const thread = Array.isArray(data.thread) ? data.thread : [];
+	const ids: string[] = [];
+	for (const item of thread) {
+		const post = record(item);
+		const id = typeof post.id === "string" && /^\d{1,25}$/.test(post.id) ? post.id : undefined;
+		if (!id || ids.includes(id)) continue;
+		if (author && userId(record(post.author).id) !== author) continue;
+		ids.push(id);
+	}
+	if (!ids.includes(reference.statusId)) throw new Error("The thread does not contain this post");
+	return ids.slice(0, MAX_THREAD_POSTS);
+}

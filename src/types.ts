@@ -57,6 +57,7 @@ export interface MediaResult extends SourceMedia {
 	localPath?: string;
 	error?: string;
 }
+export interface ThreadPost { post: PostData; media: MediaResult[]; }
 export interface NoteData {
 	post: PostData;
 	media: MediaResult[];
@@ -64,6 +65,8 @@ export interface NoteData {
 	quoteNote?: string;
 	// The quoted note's cover, used by [cover] when this post has no image of its own.
 	quoteCover?: string;
+	// The rest of the author's thread, after `post` (its first post), in order.
+	thread?: ThreadPost[];
 	manualTags: string[];
 	autoTags: string[];
 	savedAt: Date;

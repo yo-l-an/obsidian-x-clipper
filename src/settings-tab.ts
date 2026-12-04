@@ -35,6 +35,10 @@ export class XClipperSettingTab extends PluginSettingTab {
 			}
 		};
 		toggles([["copyPathToClipboard", "Copy note link to clipboard"], ["openAfterSave", "Open saved note after saving"]]);
+		new Setting(containerEl).setName("Clip whole threads").setDesc("Default for the clip dialog's thread toggle. When on, a post that is part of its author's thread is saved with the whole thread in one note, from any of its posts.").addToggle((toggle) => toggle.setValue(this.plugin.settings.clipThreads).onChange(async (value) => {
+			this.plugin.settings.clipThreads = value;
+			await this.persist();
+		}));
 
 		new Setting(containerEl).setName("Media").setHeading();
 		toggles([["downloadImages", "Download images"], ["downloadVideos", "Download videos"]]);
