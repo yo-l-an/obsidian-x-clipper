@@ -49,6 +49,13 @@ export class ShortLinkModal extends Modal {
 	onClose(): void { this.resolve(this.choice); }
 }
 
+// Keeps password managers and browser autofill away from the clip dialog's fields.
+// Each manager reads its own attribute; autocomplete="off" covers the system one.
+function noAutofill(el: HTMLInputElement | HTMLTextAreaElement): void {
+	for (const [name, value] of [["autocomplete", "off"], ["autocorrect", "off"], ["autocapitalize", "off"], ["spellcheck", "false"],
+		["data-1p-ignore", "true"], ["data-lpignore", "true"], ["data-bwignore", "true"], ["data-form-type", "other"]]) el.setAttribute(name, value);
+}
+
 export type ClipProgress = (step: "Fetching" | "Saving", current: number, total: number) => void;
 // Resolves with the links that could not be clipped; they stay in the dialog.
 export type ClipSubmit = (urls: string[], shouldOpen: boolean, tags: string, progress: ClipProgress, thread: boolean) => Promise<string[]>;
@@ -81,6 +88,7 @@ export class ClipPostModal extends Modal {
 		const urlInput = new TextAreaComponent(controls).setPlaceholder("https://x.com/username/status/...").onChange((value) => { url = value; syncSubmit(); });
 		urlInput.inputEl.classList.add("x-post-saver-text");
 		urlInput.inputEl.rows = 3;
+		noAutofill(urlInput.inputEl);
 		// The paste button adds the clipboard on a new line, so links can be collected one by one.
 		const paste = new ButtonComponent(controls).setIcon("paste").setTooltip("Paste from clipboard").onClick(async () => {
 			try {
@@ -92,6 +100,7 @@ export class ClipPostModal extends Modal {
 		let tagInput: TextComponent;
 		new Setting(this.contentEl).setName("Tags").setDesc("Space-separated tags, for example #tools #art/rigging").addText((input) => {
 			tagInput = input;
+			noAutofill(input.inputEl);
 			input.setValue(tags).setPlaceholder("#tools #art/rigging").onChange((value) => { tags = value; syncButtons(); });
 		});
 		const candidates = normalizeTags([...lastUsedTags, ...suggestedTags]);

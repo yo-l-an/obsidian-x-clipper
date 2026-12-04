@@ -168,3 +168,11 @@ test('desktop editor opens a popout, reuses the existing leaf and mobile falls b
 	await plugin.openTemplateEditor(); assert(h.widgets.some(w => w.setting === 'Markdown body'));
 	h.app.workspace.detachLeavesOfType = () => {}; plugin.onunload();
 });
+
+test('the clip dialog fields opt out of password managers and autofill', () => {
+	const h = harness(); new h.ClipPostModal(h.app, async () => []);
+	for (const field of [h.widgets.find(w => w.kind === 'text' && !w.setting), h.widgets.find(w => w.setting === 'Tags')]) {
+		const a = field.inputEl.attributes;
+		assert.equal(a.autocomplete, 'off'); assert.equal(a['data-1p-ignore'], 'true'); assert.equal(a['data-lpignore'], 'true'); assert.equal(a['data-bwignore'], 'true');
+	}
+});
