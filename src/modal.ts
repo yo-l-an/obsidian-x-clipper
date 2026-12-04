@@ -126,8 +126,9 @@ export interface ClipRequest { urls: string[]; tags: string; shouldOpen: boolean
 export type ClipSubmit = (request: ClipRequest) => void;
 
 export class ClipPostModal extends Modal {
-	// `initialUrls` prefills the links, as when the dialog reopens with failed links.
-	constructor(app: App, onSubmit: ClipSubmit, openAfterSave = false, suggestedTags: string[] = [], lastUsedTags: string[] = [], clipThreads = false, initialUrls = "") {
+	// The Tags field starts empty; the last used and recent tags are offered under it.
+	// `initialUrls` and `initialTags` prefill the dialog when it reopens with failed links.
+	constructor(app: App, onSubmit: ClipSubmit, openAfterSave = false, suggestedTags: string[] = [], lastUsedTags: string[] = [], clipThreads = false, initialUrls = "", initialTags = "") {
 		super(app);
 		this.setTitle("Clip post");
 		let url = initialUrls;
@@ -153,7 +154,7 @@ export class ClipPostModal extends Modal {
 				else new Notice("Clipboard is empty");
 			} catch { new Notice("Failed to read clipboard"); }
 		});
-		const tags = addTagField(app, this.contentEl, normalizeTags(lastUsedTags).map((tag) => `#${tag}`).join(" "), normalizeTags([...lastUsedTags, ...suggestedTags]));
+		const tags = addTagField(app, this.contentEl, initialTags, normalizeTags([...lastUsedTags, ...suggestedTags]));
 		new Setting(this.contentEl).setName("Clip whole thread").setDesc("Save the author's whole thread in one note, from any of its posts").addToggle((toggle) => toggle.setValue(thread).onChange((value) => { thread = value; }));
 		new Setting(this.contentEl).setName("Open after saving").addToggle((toggle) => toggle.setValue(shouldOpen).onChange((value) => { shouldOpen = value; }));
 		new Setting(this.contentEl)

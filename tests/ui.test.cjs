@@ -5,8 +5,9 @@ const { harness, plain } = require('./helpers.cjs');
 test('typed tags and suggestion buttons share state; there is no Clear all button', async () => {
 	const h = harness(); const modal = new h.ClipPostModal(h.app, async () => {}, false, ['foo', 'bar'], ['outside']);
 	const input = h.widgets.find(w => w.setting === 'Tags');
-	assert.equal(input.value, '#outside');
-	assert(modal.contentEl.querySelectorAll('.x-post-saver-tag-btn').some(b => b.text === '#outside'));
+	// The field starts empty; the last used tags are offered under it, not selected.
+	assert.equal(input.value, '');
+	assert.equal(modal.contentEl.querySelectorAll('.x-post-saver-tag-btn').find(b => b.text === '#outside').attributes['aria-pressed'], 'false');
 	await input.input('#foo #new');
 	const buttons = modal.contentEl.querySelectorAll('.x-post-saver-tag-btn');
 	assert.equal(buttons.find(b => b.text === '#foo').attributes['aria-pressed'], 'true');
@@ -46,14 +47,16 @@ test('the clip dialog keeps invalid input and sends a valid request, then closes
 	assert.equal(sent.length, 0); assert.match(h.notices.at(-1), /not-a-link/); assert(!modal.closed);
 	await area.input('https://x.com/a/status/1\n\nhttps://x.com/b/status/2, https://x.com/a/status/1'); assert.equal(submit.label, 'Clip 3 posts');
 	await submit.click(); assert(modal.closed);
-	assert.deepEqual(plain(sent), [{ urls: ['https://x.com/a/status/1', 'https://x.com/b/status/2'], tags: '#art', shouldOpen: true, thread: false }]);
+	assert.deepEqual(plain(sent), [{ urls: ['https://x.com/a/status/1', 'https://x.com/b/status/2'], tags: '', shouldOpen: true, thread: false }]);
 });
 
 test('a clip from the dialog runs behind a progress dialog; failed links reopen the clip dialog', async () => {
 	const h = harness(), plugin = new h.Plugin(); await plugin.loadSettings();
 	const runs = [];
 	plugin.clipPosts = async (urls, open, tags, report, thread) => { runs.push({ urls, tags, thread }); report({ type: 'fetch', index: 1, count: urls.length }); return urls.slice(1); };
+	plugin.settings.lastManualTags = ['old'];
 	plugin.openClipPostModal();
+	assert.equal(h.widgets.find(w => w.setting === 'Tags').value, '');
 	await h.widgets.find(w => w.kind === 'text' && !w.setting).input('https://x.com/a/status/1\nhttps://x.com/b/status/2');
 	await h.widgets.find(w => w.setting === 'Tags').input('#art');
 	await h.widgets.find(w => w.label === 'Clip 2 posts').click();

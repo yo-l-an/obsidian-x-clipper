@@ -133,8 +133,7 @@ export default class XClipperPlugin extends Plugin {
 	// `prefill` fills the dialog with the links that failed and the choices made for them.
 	openClipPostModal(prefill?: ClipRequest): void {
 		const submit = (request: ClipRequest): void => { void this.clipFromDialog(request); };
-		const tags = prefill ? normalizeTags(prefill.tags.trim().split(/\s+/).filter(Boolean)) : this.settings.lastManualTags;
-		new ClipPostModal(this.app, submit, prefill?.shouldOpen ?? this.settings.openAfterSave, this.getTopRecentTags(), tags, prefill?.thread ?? this.settings.clipThreads, prefill?.urls.join("\n") ?? "").open();
+		new ClipPostModal(this.app, submit, prefill?.shouldOpen ?? this.settings.openAfterSave, this.getTopRecentTags(), this.settings.lastManualTags, prefill?.thread ?? this.settings.clipThreads, prefill?.urls.join("\n") ?? "", prefill?.tags ?? "").open();
 	}
 
 	// Runs a clip from the dialog behind a progress dialog (a notice once that is

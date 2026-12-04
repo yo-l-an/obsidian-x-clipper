@@ -118,7 +118,7 @@ Third post
 │ │ https://x.com/a/status/1   │         │
 │ │ https://x.com/b/status/2   │         │
 │ └────────────────────────────┘         │
-│ Tags            [#tools #art         ] │
+│ Tags            [                    ] │
 │ #recent  #tags                         │
 │ Clip whole thread                 [on] │
 │ Open after saving                [off] │
@@ -127,7 +127,8 @@ Third post
 ```
 
 - **Several links at once,** one per line. All posts are fetched first, then one t.co question and one "already saved" question cover the whole batch, and one notice sums up the result.
-- **Failed links** open the dialog again to retry.
+- **Tags** start empty each time; your last used and recent tags are listed under the field.
+- **Failed links** open the dialog again to retry, with the tags you chose.
 - **Tag suggestions:** while you type in **Tags** (here and in the share dialog), the vault's existing tags are suggested, most used first. Picking one completes the word being typed.
 - **Already saved posts:** you choose **Update** or **Skip**. Update rewrites the note, overwrites its media in place and renames it. It keeps the note's tags and the links to it.
 - **Shortcuts and autofill:** Ctrl/Cmd+Enter clips. The link field grows with its content. Password managers are asked to ignore the fields.
