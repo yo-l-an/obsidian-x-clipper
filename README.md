@@ -6,60 +6,137 @@ Save X (Twitter) posts as Obsidian notes, with optional local images and videos.
 
 ## Changes from the original project
 
-This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper), based on its commit [`c311a71`](https://github.com/RyotaUnzai/x-clipper/commit/c311a71) (version 1.2.0). To see every change, compare this branch with that commit. Changes so far, with their commits:
+A fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper), based on [version 1.2.0](https://github.com/RyotaUnzai/x-clipper/commit/c311a71). Compare this branch with that version to see every change.
 
-**English and dates**
-- Saved and posted dates use a configurable [Moment.js format](https://momentjs.com/docs/#/displaying/format/) (default `YYYY-MM-DD HH:mm`) instead of a fixed Japanese format. (`b39c230`)
-- `date_posted` / `date_saved` properties are stored as `YYYY-MM-DDTHH:mm:ss` local time, which Obsidian recognizes as Date & time properties. (`e835190`)
+### The note
 
-**Default note**
-- The note body contains only the post, laid out like on X: profile picture, name and @handle, reply line, text, media, poll, quoted post and community note. No title heading or Author / Saved / Original lines. (`e835190`)
-- Technical and filterable data moves to Properties: tags, handle, profile and post URLs, type, posted and saved dates, reply and quoted-post links, image and video counts. Date properties get Obsidian's Date & time type. (`e835190`, `ec5abdf`)
+- The note contains only the post, laid out as on X. There is no title heading and no Author / Saved / Original lines.
+- Everything technical goes into Properties, so you can sort and filter by it.
 
-**Content and media**
-- X Articles (long-form posts) are saved in full as Markdown, with their cover and inline media. (`a1b0642`, ported from [lucassynnott/x-clipper](https://github.com/lucassynnott/x-clipper))
-- Articles: `x.com/<user>/article/…` links accepted, images placed inline, `type: article` property, full headline as note title, quoted articles show headline and preview. (`5d57ca4`)
-- Images download at original resolution; videos at the highest-bitrate MP4. (`5872cdd`, `b29e3be`)
-- Quoted posts keep their images and videos; polls are saved with results. (`5872cdd`)
-- Links and @mentions in the text stay clickable; URLs containing `_` are no longer broken. (`5872cdd`)
-- Optional, approval-based expansion of leftover t.co short links. (`ffe7101`)
-- New post data: posted time, likes, reposts, replies, quotes, bookmarks, views, language, reply and quote details, community note, author bio, followers and profile picture. (`3bca198`)
+```text
+┌──────────────────────────────────────────────┐
+│ (avatar)  Alice                              │  ← author header
+│           @alice                             │
+│ Replying to @bob                             │
+│                                              │
+│ Post text, with clickable links and @names   │
+│ [ image ]  [ video ]                         │
+│ Poll results                                 │
+│ ┌────────────────────────────────────────┐   │
+│ │ (avatar) Carol  @carol      View post  │   │  ← quoted post
+│ │ Quoted text, images, videos            │   │
+│ └────────────────────────────────────────┘   │
+│ Community note                               │
+└──────────────────────────────────────────────┘
+```
 
-**Templates and editor**
-- Note title template (the file name), default `[post_text:80]`, with `[name:N]` shortening and an ellipsis. (`b674e5a`)
-- Editable line labels ("Post by…", "Author", "Saved", …) with live preview. (`2b86b81`)
-- An **Available variables** list in the editor documents every variable; selecting one inserts it. (`9c0be27`)
-- X-style author header (`[author_header]`) with a remote profile picture. (`b29e3be`)
-- Quoted posts are shown as an X-style card with the quoted author's picture, name and @handle (`[quote_block]`). (`cc66198`)
-- Quoted posts are saved as their own notes in `quoted/` (media in `quoted/attachments/`) and embedded in the clipped note. (`19c4b35`)
-- Tags from the post's hashtags are now optional and off by default.
-- Default posts folder is `X Posts` (was `X_Posts`). (`02eae0d`)
-- Profile links use the permanent user ID instead of the handle. (`3d09a73`)
-- Default properties are reordered: tags, type, author, post link, dates, media counts, then quoted post and reply links. (`c65aa0b`)
-- Clip several posts at once: the link field takes one link per line. (`0cfac66`)
-- A batch asks about remaining t.co links once for all its posts. (`b09d3d5`)
-- The link field lines up with the rest of the dialog and grows to at most a fifth of the screen height. (`4965c3f`, `1a4f5bb`)
-- A batch fetches every post before asking about t.co links, so the prompt shows the total; the link field grows with its content. (`8a772c0`)
-- New `cover` property with the note's cover image (article cover, first image, or the quoted post's first image). (`fa74f00`)
-- Clipping a post again asks whether to update the saved note or skip it; a batch asks once. (`074bbce`)
-- Updating a saved post also renames its note to the current file name. (`1553378`)
-- Clip whole threads in one note, with a dot between posts (dialog toggle and setting). (`759f56b`)
-- Quoted posts in thread replies get their own notes; clearer "Post already saved" dialog (one description of what is kept and replaced); less space around thread dots. (`8dc2fcb`)
-- The clip dialog's fields tell password managers and autofill to stay away. (`7298d1a`)
-- `image_count` and `video_count` are left out when there are no images or videos. (`1ebe588`)
-- No Clear all button under the tags in the clip dialog. (`e7aee31`)
-- The link field sits right under its description in the clip dialog. (`a9a9392`)
-- Whole threads are clipped by default. (`74f6c85`)
-- A post with only a video gets the video's thumbnail as its `cover`. (`368b946`)
-- A quoted video's thumbnail is the cover too when the post has no media of its own. (`59bf742`)
-- X Articles start with their cover image and headline, as on X. (`df7b9b0`)
-- Removed automatic settings migrations and upstream legacy handling: settings are only written when you change them. (`482fa59`) (`f54b3d6`)
-- Clipping a post that was only quoted upgrades it: links move to the full clip and the quoted copy is removed. (`a9f9b94`)
-- Fixed the template editor panes overlapping on phones. (`dc82c5e`)
+```yaml
+tags: [tools]
+type: post            # or article
+author_handle: alice
+author_url: https://x.com/i/user/12345   # permanent user ID, survives handle changes
+post_url: https://x.com/alice/status/42
+date_posted: 2026-01-01T12:00:00          # Date & time properties, local time
+date_saved: 2026-01-02T09:30:00
+image_count: 2        # left out when 0
+video_count: 1        # left out when 0
+thread_count: 3       # threads only
+quoted_post_url: https://x.com/carol/status/40
+reply_to: https://x.com/bob/status/41
+cover: "[[X Posts/attachments/post_42_image_1.jpg]]"
+```
 
-**Other**
-- Clip from other apps with `obsidian://x-clipper?url=…` (share sheets, Shortcuts). (`cb28026`, ported from [lucassynnott/x-clipper](https://github.com/lucassynnott/x-clipper))
-- yo-l-an added as co-author in the manifest. (`e39d22b`)
+- **Cover:** the `cover` property is the article cover, else the first image, else a video's thumbnail, else the quoted post's cover. Use it as the image of a Bases card view.
+- **Dates:** saved and posted dates use a [Moment.js format](https://momentjs.com/docs/#/displaying/format/) of your choice, default `YYYY-MM-DD HH:mm`.
+- **Note title:** the default note title is the post text, shortened to 80 characters, with line breaks turned into spaces.
+- **Folder:** the default folder is `X Posts`.
+- **Tags:** tags from hashtags are optional and off by default.
+
+### Content and media
+
+- Images are saved at original resolution and videos at the highest-bitrate MP4.
+- Polls are saved with their results.
+- Links and @mentions stay clickable.
+- More post data is available: posted time, engagement counts, language, community note, author bio, followers and profile picture.
+- t.co links that remain are expanded only with your approval.
+- **X Articles** are saved in full as Markdown: cover and headline first, images in place, `type: article`. `x.com/<user>/article/…` links work too.
+
+### Quoted posts
+
+- A quoted post gets its own note in `quoted/` (media in `quoted/attachments/`) and is embedded in the clip as a card.
+- If the quoted post was already clipped, the clip's note is embedded instead.
+- Clipping a post that was only quoted upgrades it: links move to the full clip and the quoted copy goes to the trash.
+
+```text
+X Posts/
+├── My take.md              ← embeds ![[X Posts/quoted/The original]]
+├── attachments/
+└── quoted/
+    ├── The original.md
+    └── attachments/
+```
+
+### Threads
+
+- **Clip whole thread** (on by default) saves the author's whole thread in one note, from any of its posts.
+- The author header appears once, and a centered dot separates the posts.
+- Quotes in the replies get their own notes too.
+
+```text
+(avatar)  Alice  @alice
+First post of the thread
+[ image ]
+                ·
+Second post
+                ·
+Third post
+┌────────────────────────────────┐
+│ (avatar) Carol  @carol         │
+│ Quoted post, in its own note   │
+└────────────────────────────────┘
+```
+
+### Clip dialog
+
+```text
+┌ Clip post ─────────────────────────────┐
+│ Post URLs                              │
+│ ┌────────────────────────────┐ [Paste] │
+│ │ https://x.com/a/status/1   │         │
+│ │ https://x.com/b/status/2   │         │
+│ └────────────────────────────┘         │
+│ Tags            [#tools #art         ] │
+│ #recent  #tags                         │
+│ Clip whole thread                 [on] │
+│ Open after saving                [off] │
+│            [ Close ]  [ Clip 2 posts ] │
+└────────────────────────────────────────┘
+```
+
+- **Several links at once,** one per line. All posts are fetched first, then one t.co question and one "already saved" question cover the whole batch, and one notice sums up the result.
+- **Failed links** stay in the dialog to retry.
+- **Already saved posts:** you choose **Update** or **Skip**. Update rewrites the note, overwrites its media in place and renames it. It keeps the note's tags and the links to it.
+- **Shortcuts and autofill:** Ctrl/Cmd+Enter clips. The link field grows with its content. Password managers are asked to ignore the fields.
+
+### Templates
+
+- **Syntax:** templates use `[variable]` and `[if variable]…[/if]`, and `[name:80]` shortens a value.
+- **Variables:** an **Available variables** list documents every variable, and selecting one inserts it.
+- **Labels:** the line labels ("Author", "Saved", …) can be edited, with a live preview.
+- **Display variables:** `[author_header]`, `[quote_block]`, `[thread]`, `[article_cover]` and `[cover]` give the X-style pieces of the default note.
+
+### Other
+
+- **Clip from other apps** with a link, for example from share sheets or Shortcuts:
+
+  ```text
+  obsidian://x-clipper?url=https://x.com/alice/status/42&tags=tools&open=true&thread=true
+  ```
+
+- **Settings:** grouped under Media, Tags, Quotes and links, and Templates.
+- **No migrations:** settings are never changed automatically.
+- **Fixes:** the template editor panes no longer overlap on phones.
+- X Articles and the `obsidian://` link are ported from [lucassynnott/x-clipper](https://github.com/lucassynnott/x-clipper).
 
 ![](./assets/post_page.png)
 
