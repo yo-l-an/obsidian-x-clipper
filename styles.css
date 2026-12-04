@@ -404,7 +404,14 @@ video[data-x-clipper-sized="true"] {
   margin: 0;
   min-height: 48px;
   line-height: 24px;
-  text-align: start;
+  text-align: left;
+  /* Obsidian sets dir="auto": an invisible right-to-left mark in a display name
+     would otherwise mirror the whole header. Each name keeps its own direction. */
+  direction: ltr;
+}
+
+.callout[data-callout="x-author"] > .callout-content > p > * {
+  unicode-bidi: isolate;
 }
 
 .callout[data-callout="x-author"] > .callout-content > p:has(> img, > .x-clipper-avatar-placeholder) {
