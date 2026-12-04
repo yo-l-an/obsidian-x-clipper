@@ -396,3 +396,22 @@ test('a post with only a video gets its thumbnail as cover, downloaded with the 
 	const settings = { ...h.normalizeSettings({}), downloadImages: false, skippedMediaMode: 'omit' };
 	assert.equal(h.noteCover({ post: { media: [] }, media: [{ kind: 'video', sourceUrl: 'v', index: 1, status: 'skipped', thumbnailUrl: 't' }] }, settings), null);
 });
+
+test('a quoted video\'s thumbnail is the cover when the post has no media of its own', async () => {
+	const quoted = { id: '78', url: 'https://x.com/carol/status/78', text: 'Quoted video', author: { name: 'Carol', screen_name: 'carol' }, media: { all: [{ type: 'video', url: 'https://video.twimg.com/q.mp4', thumbnail_url: 'https://pbs.twimg.com/amplify_video_thumb/2/img/q.jpg' }] } };
+	const setup = h => h.setRequest(async ({ url }) => {
+		if (url.includes('api.fxtwitter') && url.endsWith('/79')) return { status: 200, json: { tweet: { id: '79', text: 'Look at this', author: { name: 'Alice', screen_name: 'alice' }, quote: quoted } } };
+		if (url.includes('api.fxtwitter') && url.endsWith('/78')) return { status: 200, json: { tweet: quoted } };
+		return response(url.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg');
+	});
+	// The quoted post's own note has the thumbnail as its cover, and the clip uses it.
+	let h = harness(), plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; setup(h);
+	await plugin.clipPost('https://x.com/alice/status/79', false, '');
+	const clip = notes(h).find(f => !f.path.includes('quoted/')), copy = notes(h).find(f => f.path.includes('quoted/'));
+	assert.equal(h.frontmatter(copy.content).cover, '[[X Posts/quoted/attachments/post_78_video_1_thumb.jpg]]');
+	assert.equal(h.frontmatter(clip.content).cover, '[[X Posts/quoted/attachments/post_78_video_1_thumb.jpg]]');
+	// A quote kept as a card: the thumbnail is downloaded with the clip's media.
+	h = harness(); plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; plugin.settings.saveQuotedPosts = false; setup(h);
+	await plugin.clipPost('https://x.com/alice/status/79', false, '');
+	assert.equal(h.frontmatter(notes(h)[0].content).cover, '[[X Posts/attachments/post_79_video_1_thumb.jpg]]');
+});

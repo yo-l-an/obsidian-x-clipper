@@ -58,10 +58,12 @@ export async function downloadMedia(post: PostData, settings: XClipperSettings, 
 			items.push({ ...item, status: "downloaded", localPath: saved.path });
 		} catch (error) { items.push({ ...item, status: "failed", error: errorMessage(error) }); }
 	}
-	// Without an image of its own, the post's cover is its first video's thumbnail:
-	// downloaded with the images. On failure the cover uses the thumbnail URL.
-	const video = settings.downloadImages && !post.media.some((item) => item.kind === "image" && !item.quoted)
-		? items.find((item) => item.kind === "video" && !item.quoted && item.thumbnailUrl) : undefined;
+	// Without an image of its own, the post's cover is its first video's thumbnail,
+	// else (for a quote kept as a card) the quoted post's image or video thumbnail.
+	// The thumbnail is downloaded with the images; on failure the cover uses its URL.
+	const hasImage = (quoted: boolean): boolean => post.media.some((item) => item.kind === "image" && Boolean(item.quoted) === quoted);
+	const firstVideo = (quoted: boolean): MediaResult | undefined => items.find((item) => item.kind === "video" && Boolean(item.quoted) === quoted && item.thumbnailUrl);
+	const video = !settings.downloadImages || hasImage(false) ? undefined : firstVideo(false) ?? (hasImage(true) ? undefined : firstVideo(true));
 	if (video?.thumbnailUrl) {
 		try {
 			const url = mediaUrl(video.thumbnailUrl);
