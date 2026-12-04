@@ -8,10 +8,13 @@ export type ShortLinkChoice = { expand: boolean; remember: boolean };
 // Asks before contacting t.co. Closing the dialog keeps the t.co links.
 export class ShortLinkModal extends Modal {
 	private choice: ShortLinkChoice = { expand: false, remember: false };
-	constructor(app: App, count: number, private resolve: (choice: ShortLinkChoice) => void, inBatch = false) {
+	// `posts` is set in a batch: how many of its posts contain the links.
+	constructor(app: App, count: number, private resolve: (choice: ShortLinkChoice) => void, posts?: number) {
 		super(app);
 		this.setTitle("Expand shortened links?");
-		this.contentEl.createEl("p", { text: `This post still contains ${count === 1 ? "1 shortened t.co link" : `${count} shortened t.co links`}. X Clipper can look up where ${count === 1 ? "it leads" : "they lead"} and save the full ${count === 1 ? "URL" : "URLs"} instead.${inBatch ? " Your answer also applies to the other posts in this batch." : ""}` });
+		const links = count === 1 ? "1 shortened t.co link" : `${count} shortened t.co links`;
+		const subject = posts === undefined ? "This post still contains" : posts === 1 ? "1 post in this batch still contains" : `${posts} posts in this batch still contain`;
+		this.contentEl.createEl("p", { text: `${subject} ${links}. X Clipper can look up where ${count === 1 ? "it leads" : "they lead"} and save the full ${count === 1 ? "URL" : "URLs"} instead.` });
 		this.contentEl.createEl("p", { text: "This sends one request per link to t.co, X's link shortener. The linked sites themselves are not visited. Links that cannot be resolved stay as they are.", cls: "setting-item-description" });
 		let remember = false;
 		new Setting(this.contentEl).setName("Remember my choice").setDesc("Change it later in the settings under Expand remaining t.co links.").addToggle((toggle) => toggle.setValue(false).onChange((value) => { remember = value; }));
@@ -22,7 +25,7 @@ export class ShortLinkModal extends Modal {
 	onClose(): void { this.resolve(this.choice); }
 }
 
-export type ClipProgress = (current: number, total: number) => void;
+export type ClipProgress = (step: "Fetching" | "Saving", current: number, total: number) => void;
 // Resolves with the links that could not be clipped; they stay in the dialog.
 export type ClipSubmit = (urls: string[], shouldOpen: boolean, tags: string, progress: ClipProgress) => Promise<string[]>;
 
@@ -105,7 +108,7 @@ export class ClipPostModal extends Modal {
 				paste.setDisabled(true);
 				clear.setDisabled(true);
 				syncButtons();
-				const failed = await onSubmit(urls, shouldOpen, tags, (current, total) => button.setButtonText(`Saving ${current} of ${total}...`));
+				const failed = await onSubmit(urls, shouldOpen, tags, (step, current, total) => button.setButtonText(`${step} ${current} of ${total}...`));
 				if (!failed.length) { this.close(); return; }
 				url = failed.join("\n");
 				urlInput.setValue(url);

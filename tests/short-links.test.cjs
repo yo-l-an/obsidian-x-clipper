@@ -58,7 +58,7 @@ test('a batch asks about t.co links once and applies the answer to every post', 
 			return { status: 200, json: { tweet: { id, text: `Read https://t.co/L${id}`, author: { name: 'Alice', screen_name: 'alice' } } } };
 		});
 		await plugin.clipPosts(['https://x.com/alice/status/7', 'https://x.com/alice/status/8', 'https://x.com/alice/status/9'], false, '');
-		assert.deepEqual(asked, [true]); assert.equal(plugin.settings.expandShortLinks, 'ask');
+		assert.deepEqual(asked, [3]); assert.equal(plugin.settings.expandShortLinks, 'ask');
 		assert.equal(requests.filter(u => u.startsWith('https://t.co/')).length, expand ? 3 : 0);
 		assert.equal(/Expanded 3 of 3 t\.co links/.test(h.notices.at(-1)), expand); assert(!h.notices.slice(0, -1).some(n => /^Expanded/.test(n)));
 	}

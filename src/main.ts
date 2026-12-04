@@ -17,8 +17,10 @@ import { TEMPLATE_EDITOR_VIEW, TemplateEditorModal, TemplateEditorView } from ".
 import { registerMediaSizing } from "./media-size";
 import { parseProtocolClip } from "./protocol";
 
-// Shared by the posts of one batch: the t.co answer and the expansion totals.
-type BatchState = { expandShortLinks?: boolean; expanded: number; shortLinks: number };
+// Totals of one batch, shown in its summary notice.
+type BatchState = { expanded: number; shortLinks: number };
+// A fetched post waiting to be saved, with its quoted post (fetched or already saved).
+type PreparedClip = { url: string; post: PostData; quote?: { existing?: TFile; post?: PostData }; manualTags: string[]; settings: XClipperSettings; compiled: CompiledTemplates };
 
 export default class XClipperPlugin extends Plugin {
 	settings = normalizeSettings(undefined);
@@ -187,38 +189,44 @@ export default class XClipperPlugin extends Plugin {
 		}
 	}
 
-	askToExpandShortLinks(count: number, inBatch = false): Promise<ShortLinkChoice> {
-		return new Promise((resolve) => new ShortLinkModal(this.app, count, resolve, inBatch).open());
+	askToExpandShortLinks(count: number, posts?: number): Promise<ShortLinkChoice> {
+		return new Promise((resolve) => new ShortLinkModal(this.app, count, resolve, posts).open());
 	}
 
 	// Leftover t.co links are expanded only with the user's approval (or a remembered
-	// choice). The clipped post and its quoted post share one prompt, and in a batch
-	// the first answer applies to the rest of the batch.
-	private async maybeExpandShortLinks(posts: PostData[], batch?: BatchState): Promise<PostData[]> {
-		const links = posts.map(findShortLinks);
-		const total = new Set(links.flat()).size;
-		if (!total || this.settings.expandShortLinks === "never") return posts;
-		if (this.settings.expandShortLinks === "ask" && batch?.expandShortLinks === false) return posts;
-		if (this.settings.expandShortLinks === "ask" && batch?.expandShortLinks === undefined) {
-			const choice = await this.askToExpandShortLinks(total, Boolean(batch));
-			if (batch) batch.expandShortLinks = choice.expand;
+	// choice). Each prepared clip holds its post and quoted post; all of them share
+	// one prompt, so a batch is asked once with its total count.
+	private async maybeExpandShortLinks(clips: PreparedClip[], run?: BatchState): Promise<void> {
+		const groups = clips.map((clip) => [clip.post, ...(clip.quote?.post ? [clip.quote.post] : [])]);
+		const links = groups.map((group) => group.map(findShortLinks));
+		const total = new Set(links.flat(2)).size;
+		if (!total || this.settings.expandShortLinks === "never") return;
+		if (this.settings.expandShortLinks === "ask") {
+			const choice = await this.askToExpandShortLinks(total, run ? links.filter((group) => group.flat().length).length : undefined);
 			if (choice.remember) {
 				this.settings.expandShortLinks = choice.expand ? "always" : "never";
 				try { await this.saveSettings(); } catch { new Notice("Could not save the t.co link choice."); }
 			}
-			if (!choice.expand) return posts;
+			if (!choice.expand) return;
 		}
 		let expanded = 0;
-		const result: PostData[] = [];
-		for (const [index, post] of posts.entries()) {
-			if (!links[index].length) { result.push(post); continue; }
-			const outcome = await expandShortLinks(post, links[index], (url) => requestUrl({ url, method: "GET", throw: false, headers: { "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36" } }));
-			expanded += outcome.expanded;
-			result.push(outcome.post);
+		const request = (url: string) => requestUrl({ url, method: "GET", throw: false, headers: { "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36" } });
+		for (const [index, clip] of clips.entries()) {
+			const [postLinks, quoteLinks] = links[index];
+			if (postLinks.length) {
+				const outcome = await expandShortLinks(clip.post, postLinks, request);
+				expanded += outcome.expanded;
+				clip.post = outcome.post;
+			}
+			if (clip.quote?.post && quoteLinks?.length) {
+				const outcome = await expandShortLinks(clip.quote.post, quoteLinks, request);
+				expanded += outcome.expanded;
+				clip.quote.post = outcome.post;
+			}
 		}
-		if (batch) { batch.expanded += Math.min(expanded, total); batch.shortLinks += total; }
-		else new Notice(`Expanded ${Math.min(expanded, total)} of ${total} t.co ${total === 1 ? "link" : "links"}.`);
-		return result;
+		expanded = Math.min(expanded, total);
+		if (run) { run.expanded += expanded; run.shortLinks += total; }
+		else new Notice(`Expanded ${expanded} of ${total} t.co ${total === 1 ? "link" : "links"}.`);
 	}
 
 	// The quoted post's own note: an existing one, or the fully fetched post to save
@@ -305,45 +313,70 @@ export default class XClipperPlugin extends Plugin {
 		}
 	}
 
-	// Clips links one after another. A single link behaves like clipPost; with several,
-	// routine notices are replaced by one summary and the failed links are returned.
+	// Clips several links: every post is fetched first, then one t.co prompt covers
+	// them all, then the notes are saved. A single link behaves like clipPost; with
+	// several, routine notices are replaced by one summary and the failed links are returned.
 	async clipPosts(urls: string[], shouldOpen: boolean, tags: string, progress?: ClipProgress): Promise<string[]> {
 		if (urls.length === 1) { await this.clipPost(urls[0], shouldOpen, tags); return []; }
 		parseManualTags(tags);
 		new Notice(`Clipping ${urls.length} posts...`);
-		const files: TFile[] = [];
 		const run: BatchState = { expanded: 0, shortLinks: 0 };
+		const files: TFile[] = [];
 		const failed: { url: string; error: string }[] = [];
+		const clips: PreparedClip[] = [];
 		let existing = 0;
-		for (const [index, url] of urls.entries()) {
-			progress?.(index + 1, urls.length);
-			try {
-				const result = await this.clipPost(url, false, tags, run);
-				files.push(result.file);
-				if (result.existing) existing++;
-			} catch (error) { failed.push({ url, error: errorMessage(error) }); }
+		try {
+			for (const [index, url] of urls.entries()) {
+				progress?.("Fetching", index + 1, urls.length);
+				try {
+					const result = await this.prepareClip(url, tags, run);
+					if (result instanceof TFile) { files.push(result); existing++; }
+					else clips.push(result);
+				} catch (error) { failed.push({ url, error: errorMessage(error) }); }
+			}
+			await this.maybeExpandShortLinks(clips, run);
+			for (const [index, clip] of clips.entries()) {
+				progress?.("Saving", index + 1, clips.length);
+				try { files.push(await this.saveClip(clip, run)); }
+				catch (error) { failed.push({ url: clip.url, error: errorMessage(error) }); }
+			}
+		} finally {
+			for (const clip of clips) this.inProgress.delete(clip.post.id);
 		}
-		const saved = files.length - existing;
-		const parts = [`Saved ${saved} of ${urls.length} posts.`];
+		const parts = [`Saved ${files.length - existing} of ${urls.length} posts.`];
 		if (existing) parts.push(`${existing} already saved.`);
 		if (run.shortLinks) parts.push(`Expanded ${run.expanded} of ${run.shortLinks} t.co ${run.shortLinks === 1 ? "link" : "links"}.`);
 		if (failed.length) parts.push(`${failed.length} failed: ${failed.map((item) => `${item.url} (${item.error})`).join("; ")}`);
 		new Notice(parts.join(" "), failed.length ? 0 : undefined);
-		const settings: XClipperSettings = { ...this.settings, postsFolder: normalizeFolder(this.settings.postsFolder) };
-		await this.afterSave(files, settings, shouldOpen);
-		return failed.map((item) => item.url);
+		await this.afterSave(files, { ...this.settings, postsFolder: normalizeFolder(this.settings.postsFolder) }, shouldOpen);
+		const order = new Map(urls.map((url, index) => [url, index]));
+		return failed.map((item) => item.url).sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
 	}
 
-	// In a batch, routine notices and the open/copy step are left to clipPosts.
-	async clipPost(url: string, shouldOpen: boolean, tags: string, run?: BatchState): Promise<{ file: TFile; existing: boolean }> {
+	async clipPost(url: string, shouldOpen: boolean, tags: string): Promise<void> {
+		const result = await this.prepareClip(url, tags);
+		if (result instanceof TFile) {
+			await this.afterSave([result], { ...this.settings, postsFolder: normalizeFolder(this.settings.postsFolder) }, shouldOpen);
+			return;
+		}
+		try {
+			await this.maybeExpandShortLinks([result]);
+			await this.afterSave([await this.saveClip(result)], result.settings, shouldOpen);
+		} finally {
+			this.inProgress.delete(result.post.id);
+		}
+	}
+
+	// Fetches the post and its quoted post. Returns the existing note when the post
+	// is already clipped. Otherwise the post stays marked in progress until the
+	// caller has saved it.
+	private async prepareClip(url: string, tags: string, run?: BatchState): Promise<PreparedClip | TFile> {
 		const reference = parsePostUrl(url);
 		if (!reference) throw new Error(postUrlError(url));
 		const manualTags = parseManualTags(tags);
 		if (this.inProgress.has(reference.statusId)) throw new Error("This post is already being saved.");
 		this.inProgress.add(reference.statusId);
-		const folders: TFolder[] = [];
-		const createdFiles: TFile[] = [];
-		let committed = false;
+		let prepared = false;
 		try {
 			let settings: XClipperSettings = { ...this.settings, postsFolder: normalizeFolder(this.settings.postsFolder) };
 			let compiled;
@@ -356,22 +389,45 @@ export default class XClipperPlugin extends Plugin {
 				compiled = compileTemplates(settings);
 			}
 			if (!run) new Notice("Fetching post data...");
-			let post = await fetchPostData(reference, (apiUrl) => requestUrl({ url: apiUrl, method: "GET", throw: false }));
+			const post = await fetchPostData(reference, (apiUrl) => requestUrl({ url: apiUrl, method: "GET", throw: false }));
+			if (post.id !== reference.statusId && this.inProgress.has(post.id)) throw new Error("This post is already being saved.");
 			const existing = await this.findExisting(post.id, settings.postsFolder);
-			const quotedCopy = await this.findExisting(post.id, quotedFolder(settings.postsFolder));
-			if (quotedCopy) new Notice("This post was saved as a quoted post; it will be upgraded to a full clip.");
 			if (existing) {
-				if (quotedCopy) await this.upgradeQuotedNote(quotedCopy, existing, settings);
-				else if (!run) new Notice("This post is already saved. The existing note was kept unchanged.");
-				if (!run) await this.afterSave([existing], settings, shouldOpen);
-				return { file: existing, existing: true };
+				const quotedCopy = await this.findExisting(post.id, quotedFolder(settings.postsFolder));
+				if (quotedCopy) {
+					new Notice("This post was saved as a quoted post; it will be upgraded to a full clip.");
+					await this.upgradeQuotedNote(quotedCopy, existing, settings);
+				} else if (!run) new Notice("This post is already saved. The existing note was kept unchanged.");
+				return existing;
 			}
 			const quote = await this.findQuotedPost(post, settings);
-			let quotedPost = quote?.post;
-			[post, quotedPost] = await this.maybeExpandShortLinks([post, ...(quotedPost ? [quotedPost] : [])], run);
+			this.inProgress.delete(reference.statusId);
+			this.inProgress.add(post.id);
+			prepared = true;
+			return { url, post, quote, manualTags, settings, compiled };
+		} finally {
+			if (!prepared) this.inProgress.delete(reference.statusId);
+		}
+	}
+
+	// Saves a prepared clip. Vault lookups are repeated here because, in a batch,
+	// an earlier post may have saved this post or its quoted post in the meantime.
+	private async saveClip(clip: PreparedClip, run?: BatchState): Promise<TFile> {
+		const { post, manualTags, settings, compiled } = clip;
+		const folders: TFolder[] = [];
+		const createdFiles: TFile[] = [];
+		let committed = false;
+		try {
+			const quotedCopy = await this.findExisting(post.id, quotedFolder(settings.postsFolder));
+			if (quotedCopy) new Notice("This post was saved as a quoted post; it will be upgraded to a full clip.");
+			let quoteNote = clip.quote?.existing;
+			let quotedPost = clip.quote?.post;
+			if (quotedPost) {
+				const saved = await this.findExisting(quotedPost.id, settings.postsFolder) ?? await this.findExisting(quotedPost.id, quotedFolder(settings.postsFolder));
+				if (saved) { quoteNote = saved; quotedPost = undefined; }
+			}
 			this.ensureDateTimeProperties(dateProperties(compiled));
 			await this.ensureFolderExists(settings.postsFolder, folders);
-			let quoteNote = quote?.existing;
 			if (quotedPost) {
 				try {
 					const saved = await this.saveQuotedNote(quotedPost, settings, compiled, folders);
@@ -395,11 +451,9 @@ export default class XClipperPlugin extends Plugin {
 			if (errors.length) new Notice(`Some media${run ? ` of ${post.url}` : ""} could not be saved. ${errors.join("; ")}`);
 			try { await this.recordTagHistory(manualTags, autoTags); }
 			catch { new Notice("Note saved, but tag history could not be saved."); }
-			if (!run) await this.afterSave([file], settings, shouldOpen);
-			return { file, existing: false };
+			return file;
 		} finally {
 			await this.cleanup(committed ? [] : createdFiles, folders);
-			this.inProgress.delete(reference.statusId);
 		}
 	}
 }

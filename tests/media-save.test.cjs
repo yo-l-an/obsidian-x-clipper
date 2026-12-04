@@ -262,3 +262,19 @@ test('hashtags are ignored by default, and become tags when the setting is on', 
 	assert.equal(n({}).tagsFromHashtags, false);
 	assert.equal(n({ settingsVersion: 1, tagsFromHashtags: true }).tagsFromHashtags, true, 'a saved choice is kept');
 });
+
+test('in a batch, posts that quote each other or the same post share one note', async () => {
+	for (const order of [['42', '40', '43'], ['40', '42', '43']]) {
+		const h = harness(), plugin = new h.Plugin(); await plugin.loadSettings(); quoteApi(h);
+		const failed = await plugin.clipPosts(order.map(id => `https://x.com/x/status/${id}`), false, '');
+		assert.deepEqual(plain(failed), []);
+		const mdFiles = [...h.files.keys()].filter(p => p.endsWith('.md'));
+		assert.equal(mdFiles.filter(p => p.startsWith('X Posts/quoted/')).length, 0, order.join());
+		const byId = id => mdFiles.find(p => new RegExp(`\npost_url: .*status/${id}\\b`).test(h.files.get(p).content));
+		const original = byId('40');
+		for (const id of ['42', '43']) {
+			const note = h.files.get(byId(id));
+			assert(note.content.includes(`![[${original.slice(0, -3)}]]`), `${order.join()} ${id}: ${note.content}`);
+		}
+	}
+});
