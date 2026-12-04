@@ -55,25 +55,17 @@ cover: "[[X Posts/attachments/post_42_image_1.jpg]]"
 ### Content and media
 
 - Images are saved at original resolution and videos at the highest-bitrate MP4. Videos are downloaded in 8 MB parts, so even long 4K videos save on phones without running out of memory (Obsidian 1.12.3 or later).
-- The clip dialog shows the progress of the whole clip, from fetching to the last download, with **Continue in background** to close it while the clip goes on.
-- Closing the dialog during a clip moves its overall progress to a notice that stays until the clip ends. A clip started from an `obsidian://` link shows each long video download in a notice. Cancel download links the video instead. Links that failed reopen the dialog for a retry, also when you closed it.
+- Clipping closes the clip dialog and opens a progress dialog for the whole clip, from fetching to the last download. **Continue in background** (or closing it) moves the progress to a notice that stays until the clip ends. **Cancel download** stops a long video download; the video is linked instead. Links that failed open the clip dialog again, with your tags and choices.
+- A clip started from an `obsidian://` link shows each long video download in a notice.
 
   ```text
-  Clip dialog:
-  ─────────────────────────────────────────────
-  Saving post 2 of 3: downloading video 1 of @username...
-  ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░░░░░░░░░░░░
-  23.5 of 57.0 MB · 41%
-          [Cancel download] [Continue in background]
-
-  Background notice (after Continue in background):
-  ┌──────────────────────────────────────────────┐
-  │ Saving post 2 of 3: downloading video 1 of   │
-  │ @username...                                 │
-  │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░░░░░░░░░               │
-  │ 23.5 of 57.0 MB · 41%                        │
-  │                            [Cancel download] │
-  └──────────────────────────────────────────────┘
+  ┌ Clipping 3 posts ─────────────────────────────┐
+  │ Saving post 2 of 3: downloading video 1 of    │
+  │ @username...                                  │
+  │ ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓░░░░░░░░░░░░░░             │
+  │ 23.5 of 57.0 MB · 41%                         │
+  │     [Cancel download] [Continue in background] │
+  └───────────────────────────────────────────────┘
   ```
 
 - Polls are saved with their results.

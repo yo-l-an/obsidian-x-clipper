@@ -12,7 +12,7 @@ for (const images of [true, false]) for (const videos of [true, false]) for (con
 		const h = harness(), plugin = new h.Plugin();
 		const settings = h.normalizeSettings({ downloadImages: images, downloadVideos: videos, skippedMediaMode: mode });
 		const calls = [], folders = [];
-		const result = await h.downloadMedia(post({ media: sourceMedia }), settings, h.vault, path => plugin.ensureFolderExists(path, folders), async url => { calls.push(url); return response(url.includes('.mp4') ? 'video/mp4' : 'image/jpeg'); });
+		const result = await h.downloadMedia(post({ media: sourceMedia }), settings, h.vault, path => plugin.ensureFolderExists(path, folders), { request: async url => { calls.push(url); return response(url.includes('.mp4') ? 'video/mp4' : 'image/jpeg'); } });
 		assert.equal(calls.length, Number(images) + Number(videos));
 		assert.equal(result.createdFiles.length, calls.length);
 		assert.equal(folders.length, calls.length ? 2 : 0);
@@ -29,7 +29,7 @@ test('HTML, empty media and untrusted URLs never create an attachments directory
 		const h = harness(), plugin = new h.Plugin(), folders = [];
 		let calls = 0;
 		const media = [{ ...sourceMedia[0], sourceUrl: kind === 'host' ? 'https://evil.test/a.jpg' : sourceMedia[0].sourceUrl }];
-		const result = await h.downloadMedia(post({ media }), h.normalizeSettings(), h.vault, path => plugin.ensureFolderExists(path, folders), async () => { calls++; return kind === 'html' ? response('text/html') : { ...response('image/jpeg'), arrayBuffer: new ArrayBuffer(0) }; });
+		const result = await h.downloadMedia(post({ media }), h.normalizeSettings(), h.vault, path => plugin.ensureFolderExists(path, folders), { request: async () => { calls++; return kind === 'html' ? response('text/html') : { ...response('image/jpeg'), arrayBuffer: new ArrayBuffer(0) }; } });
 		assert.equal(result.items[0].status, 'failed'); assert.equal(result.createdFiles.length, 0); assert.equal(folders.length, 0);
 		if (kind === 'host') assert.equal(calls, 0);
 	}
@@ -148,7 +148,7 @@ test('rollback removes newly created folders but keeps newly referenced attachme
 
 test('special MIME names cannot use inherited object properties as extensions', async () => {
 	const h = harness(), plugin = new h.Plugin(), folders = [];
-	const result = await h.downloadMedia(post({ media: [sourceMedia[0]] }), h.normalizeSettings(), h.vault, path => plugin.ensureFolderExists(path, folders), async () => response('__proto__'));
+	const result = await h.downloadMedia(post({ media: [sourceMedia[0]] }), h.normalizeSettings(), h.vault, path => plugin.ensureFolderExists(path, folders), { request: async () => response('__proto__') });
 	assert.equal(result.items[0].status, 'failed'); assert.equal(folders.length, 0);
 });
 
@@ -431,17 +431,17 @@ test('videos are downloaded part by part and appended, so a large file is never 
 		return { status: 206, headers: { 'Content-Type': 'video/mp4', 'Content-Range': `bytes ${from}-${end}/${total}` }, arrayBuffer: new ArrayBuffer(end - from + 1) };
 	} }; };
 	const ok = ranged(false);
-	const result = await h.downloadMedia(post({ media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), ok.request);
+	const result = await h.downloadMedia(post({ media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), { request: ok.request });
 	assert.equal(result.items[0].status, 'downloaded');
 	assert.equal(ok.asked.join(), `0,${part},${part * 2}`);
 	assert.equal(appended.join(), `${part},5`);
 	// A failed part removes the incomplete file; the note links the video instead.
 	const broken = ranged(true);
-	const failed = await h.downloadMedia(post({ id: '43', media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), broken.request);
+	const failed = await h.downloadMedia(post({ id: '43', media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), { request: broken.request });
 	assert.equal(failed.items[0].status, 'failed'); assert.equal(failed.createdFiles.length, 0);
 	assert(!h.files.has('X Posts/attachments/post_43_video_1.mp4'));
 	// A server that ignores the range sends the whole file, saved as is.
-	const whole = await h.downloadMedia(post({ id: '44', media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), async () => ({ status: 200, headers: { 'Content-Type': 'video/mp4' }, arrayBuffer: new ArrayBuffer(4) }));
+	const whole = await h.downloadMedia(post({ id: '44', media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), { request: async () => ({ status: 200, headers: { 'Content-Type': 'video/mp4' }, arrayBuffer: new ArrayBuffer(4) }) });
 	assert.equal(whole.items[0].status, 'downloaded');
 });
 
@@ -456,18 +456,21 @@ test('a long video download reports progress and can be canceled', async () => {
 		return { status: 206, headers: { 'Content-Type': 'video/mp4', 'Content-Range': `bytes ${from}-${end}/${total}` }, arrayBuffer: new ArrayBuffer(end - from + 1) };
 	};
 	const seen = [];
-	let tracker;
-	const track = (p, item, size) => (tracker = { canceled: false, update: n => { seen.push(n); if (n >= part * 2 && cancelAt) tracker.canceled = true; }, done: () => seen.push('done'), size });
-	let cancelAt = false;
-	const done = await h.downloadMedia(post({ media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), request, undefined, track);
-	assert.equal(done.items[0].status, 'downloaded'); assert.equal(tracker.size, total);
-	assert.equal(seen.join(), `${part},${part * 2},${total},done`);
+	let observed, cancelAt = false;
+	const observe = (p, item, size) => {
+		const controller = new AbortController();
+		observed = { size };
+		return { signal: controller.signal, update: n => { seen.push(n); if (n >= part * 2 && cancelAt) controller.abort(); }, end: () => seen.push('end') };
+	};
+	const done = await h.downloadMedia(post({ media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), { request, observe });
+	assert.equal(done.items[0].status, 'downloaded'); assert.equal(observed.size, total);
+	assert.equal(seen.join(), `${part},${part * 2},${total},end`);
 	seen.length = 0; cancelAt = true;
-	const canceled = await h.downloadMedia(post({ id: '43', media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), request, undefined, track);
+	const canceled = await h.downloadMedia(post({ id: '43', media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), { request, observe });
 	assert.equal(canceled.items[0].status, 'failed'); assert.equal(canceled.items[0].error, 'Download canceled');
-	assert.equal(canceled.createdFiles.length, 0); assert.equal(seen.at(-1), 'done');
+	assert.equal(canceled.createdFiles.length, 0); assert.equal(seen.join(), `${part},${part * 2},end`);
 	// A video downloaded in one part needs no progress.
-	tracker = undefined;
-	await h.downloadMedia(post({ id: '44', media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), async () => ({ status: 200, headers: { 'Content-Type': 'video/mp4' }, arrayBuffer: new ArrayBuffer(4) }), undefined, track);
-	assert.equal(tracker, undefined);
+	observed = undefined;
+	await h.downloadMedia(post({ id: '44', media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), { request: async () => ({ status: 200, headers: { 'Content-Type': 'video/mp4' }, arrayBuffer: new ArrayBuffer(4) }), observe });
+	assert.equal(observed, undefined);
 });

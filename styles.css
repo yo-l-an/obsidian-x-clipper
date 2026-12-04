@@ -642,37 +642,34 @@ video[data-x-clipper-sized="true"] {
   user-select: none;
 }
 
-/* Progress notice of a long video download */
-.x-clipper-download {
+/* Progress of a clip, in the clip dialog and in notices */
+.x-clipper-progress {
 	display: flex;
 	flex-direction: column;
 	gap: var(--size-4-1);
 	width: 100%;
 	min-width: 220px;
 }
-/* Progress notices fill the notice's width (the message is sized to its text otherwise). */
-.notice:has(.x-clipper-download) .notice-message,
-.notice-message:has(.x-clipper-download),
-.x-clipper-download-notice {
+/* A notice's message is sized to its text otherwise. */
+.notice-message:has(.x-clipper-progress),
+.x-clipper-progress-notice {
 	display: block;
 	width: 100%;
 }
-.x-clipper-download progress {
+.x-clipper-progress progress {
 	width: 100%;
 }
-.x-clipper-download-status {
+.x-clipper-progress-status {
 	color: var(--text-muted);
 	font-size: var(--font-ui-smaller);
 	font-variant-numeric: tabular-nums;
 }
-.x-clipper-download > button {
-	align-self: flex-end;
+.x-clipper-progress-status:empty {
+	display: none;
 }
-.x-clipper-download-dialog {
-	margin-top: var(--size-4-3);
-}
-.x-clipper-download-buttons {
+.x-clipper-progress-buttons {
 	display: flex;
 	justify-content: flex-end;
+	flex-wrap: wrap;
 	gap: var(--size-4-2);
 }

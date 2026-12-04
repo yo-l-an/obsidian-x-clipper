@@ -7,7 +7,7 @@ const esbuild = require('esbuild');
 const moment = require(require.resolve('moment', { paths: [path.dirname(require.resolve('obsidian/package.json'))] }));
 const yaml = require(require.resolve('js-yaml', { paths: [path.dirname(require.resolve('eslint/package.json'))] }));
 const bundle = esbuild.buildSync({
-	stdin: { contents: 'export * from "./src/constants"; export * from "./src/article"; export * from "./src/protocol"; export * from "./src/post-source"; export * from "./src/media"; export * from "./src/media-size"; export * from "./src/note-template"; export * from "./src/template-editor"; export { default as Plugin } from "./src/main"; export { ClipPostModal, ExistingPostModal, ShortLinkModal } from "./src/modal"; export * from "./src/short-links"; export { XClipperSettingTab } from "./src/settings-tab";', resolveDir: path.resolve(__dirname, '..') },
+	stdin: { contents: 'export * from "./src/constants"; export * from "./src/article"; export * from "./src/protocol"; export * from "./src/post-source"; export * from "./src/media"; export * from "./src/media-size"; export * from "./src/note-template"; export * from "./src/template-editor"; export { default as Plugin } from "./src/main"; export { ClipPostModal, ExistingPostModal, ShortLinkModal } from "./src/modal"; export * from "./src/short-links"; export * from "./src/progress"; export { XClipperSettingTab } from "./src/settings-tab";', resolveDir: path.resolve(__dirname, '..') },
 	bundle: true, write: false, format: 'cjs', platform: 'node', external: ['obsidian'],
 }).outputFiles[0].text;
 
@@ -20,10 +20,13 @@ function harness() {
 			this.classList = { add: (...names) => names.forEach(n => this.classes.add(n)), remove: (...names) => names.forEach(n => this.classes.delete(n)), toggle: (name, on) => { if (on) this.classes.add(name); else this.classes.delete(name); } };
 		}
 		createDiv(options = {}) { return this.createEl('div', options); }
-		createEl(tag, options = {}) { const el = new Element(); el.tag = tag; el.text = options.text || ''; for (const c of (options.cls || '').split(' ')) if (c) el.classes.add(c); this.children.push(el); return el; }
+		createEl(tag, options = {}) { const el = new Element(); el.parent = this; el.tag = tag; el.text = options.text || ''; for (const c of (options.cls || '').split(' ')) if (c) el.classes.add(c); this.children.push(el); return el; }
 		setText(text) { this.text = text; }
 		setAttribute(key, value) { this.attributes[key] = value; }
 		removeAttribute(key) { delete this.attributes[key]; }
+		toggle(show) { this.hidden = !show; }
+		remove() { if (this.parent) this.parent.children = this.parent.children.filter(el => el !== this); }
+		get childElementCount() { return this.children.length; }
 		show() { this.hidden = false; }
 		hide() { this.hidden = true; }
 		addEventListener(name, callback) { this.events[name] = callback; }
@@ -120,7 +123,7 @@ function harness() {
 		parseYaml: value => yaml.load(value), stringifyYaml: value => yaml.dump(value, { lineWidth: -1 }), requestUrl: options => request(options), moment,
 	};
 	const module = { exports: {} };
-	vm.runInNewContext(bundle, { module, exports: module.exports, require: name => { if (name === 'obsidian') return mock; throw Error(name); }, URL, Date, setTimeout, clearTimeout, console, navigator: { clipboard } });
+	vm.runInNewContext(bundle, { module, exports: module.exports, require: name => { if (name === 'obsidian') return mock; throw Error(name); }, URL, Date, setTimeout, clearTimeout, console, AbortController, navigator: { clipboard } });
 	// Re-clipping a saved post asks to update or skip; tests skip unless they answer.
 	const askToUpdateExisting = module.exports.Plugin.prototype.askToUpdateExisting;
 	module.exports.Plugin.prototype.askToUpdateExisting = async function () { return false; };

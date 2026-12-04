@@ -85,12 +85,12 @@ test('thread IDs keep the author\'s posts in order; the dialog toggle follows th
 	assert.deepEqual(plain(ids), ['1', '2', '3']);
 	await assert.rejects(h.fetchThreadIds({ screenName: 'alice', statusId: '2' }, async () => ({ status: 404, json: { code: 404 } })), /404/);
 	for (const initial of [false, true]) {
-		const calls = []; new h.ClipPostModal(h.app, async (...args) => { calls.push(args); return []; }, false, [], [], initial);
+		const calls = []; new h.ClipPostModal(h.app, request => { calls.push(request); }, false, [], [], initial);
 		const toggle = h.widgets.filter(w => w.setting === 'Clip whole thread').at(-1); assert.equal(toggle.value, initial);
 		await toggle.input(!initial);
 		await h.widgets.filter(w => w.kind === 'text' && !w.setting).at(-1).input('https://x.com/a/status/1');
 		await h.widgets.filter(w => w.label === 'Clip post').at(-1).click();
-		assert.equal(calls[0][4], !initial);
+		assert.equal(calls[0].thread, !initial);
 	}
 	assert.equal(h.parseProtocolClip({ url: 'https://x.com/a/status/1', thread: 'true' }).thread, true);
 	assert.equal(h.parseProtocolClip({ url: 'https://x.com/a/status/1' }).thread, undefined);

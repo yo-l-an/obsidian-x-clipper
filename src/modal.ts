@@ -2,7 +2,6 @@ import { App, Modal, Setting, TextComponent, TextAreaComponent, ButtonComponent,
 import { normalizeTags, parseManualTags } from "./constants";
 import { parsePostUrls } from "./post-source";
 import { errorMessage } from "./types";
-import { ClipProgressPanel } from "./progress";
 
 export type ShortLinkChoice = { expand: boolean; remember: boolean };
 
@@ -57,18 +56,11 @@ function noAutofill(el: HTMLInputElement | HTMLTextAreaElement): void {
 		["data-1p-ignore", "true"], ["data-lpignore", "true"], ["data-bwignore", "true"], ["data-form-type", "other"]]) el.setAttribute(name, value);
 }
 
-// "Downloading" reports a long video download (bytes received of total, 0 if
-// unknown) until "Downloaded"; it goes on if the dialog is closed.
-export interface DownloadProgress { title: string; status: string; cancel(): void; }
-export type ClipProgress = (step: "Fetching" | "Saving" | "Downloading" | "Downloaded", current: number, total: number, download?: DownloadProgress) => void;
-// Resolves with the links that could not be clipped; they stay in the dialog.
-export type ClipSubmit = (urls: string[], shouldOpen: boolean, tags: string, progress: ClipProgress, thread: boolean) => Promise<string[]>;
+// What the clip dialog asks for. The dialog closes once it is sent.
+export interface ClipRequest { urls: string[]; tags: string; shouldOpen: boolean; thread: boolean }
+export type ClipSubmit = (request: ClipRequest) => void;
 
 export class ClipPostModal extends Modal {
-	private shown = false;
-	private whenHidden?: () => void;
-	onOpen(): void { this.shown = true; }
-	onClose(): void { this.shown = false; this.whenHidden?.(); }
 	// `initialUrls` prefills the links, as when the dialog reopens with failed links.
 	constructor(app: App, onSubmit: ClipSubmit, openAfterSave = false, suggestedTags: string[] = [], lastUsedTags: string[] = [], clipThreads = false, initialUrls = "") {
 		super(app);
@@ -78,7 +70,6 @@ export class ClipPostModal extends Modal {
 		let tags = normalizeTags(lastUsedTags).map((tag) => `#${tag}`).join(" ");
 		let shouldOpen = openAfterSave;
 		let thread = clipThreads;
-		let busy = false;
 		const buttons = new Map<string, HTMLButtonElement>();
 		const syncButtons = (): void => {
 			const selected = new Set(normalizeTags(tags.trim().split(/\s+/)).map((tag) => tag.toLowerCase()));
@@ -86,12 +77,11 @@ export class ClipPostModal extends Modal {
 				const active = selected.has(tag.toLowerCase());
 				button.classList.toggle("x-post-saver-tag-btn-active", active);
 				button.setAttribute("aria-pressed", String(active));
-				button.disabled = busy;
 			}
 		};
 		let submitButton: ButtonComponent | undefined;
 		const linkCount = (): number => url.split(/[\s,]+/).filter(Boolean).length;
-		const syncSubmit = (): void => { if (!busy) submitButton?.setButtonText(linkCount() > 1 ? `Clip ${linkCount()} posts` : "Clip post"); };
+		const syncSubmit = (): void => { submitButton?.setButtonText(linkCount() > 1 ? `Clip ${linkCount()} posts` : "Clip post"); };
 		const setUrl = (value: string): void => { url = value; urlInput.setValue(value); syncSubmit(); };
 		new Setting(this.contentEl).setName("Post URLs").setDesc("Enter one or more post links, one per line");
 		const controls = this.contentEl.createDiv({ cls: "x-post-saver-controls-row" });
@@ -101,11 +91,11 @@ export class ClipPostModal extends Modal {
 		if (url) urlInput.setValue(url);
 		noAutofill(urlInput.inputEl);
 		// The paste button adds the clipboard on a new line, so links can be collected one by one.
-		const paste = new ButtonComponent(controls).setIcon("paste").setTooltip("Paste from clipboard").onClick(async () => {
+		new ButtonComponent(controls).setIcon("paste").setTooltip("Paste from clipboard").onClick(async () => {
 			try {
 				const value = await navigator.clipboard.readText();
-				if (!busy && value.trim()) setUrl(url.trim() ? `${url.trimEnd()}\n${value.trim()}` : value.trim());
-				else if (!busy) new Notice("Clipboard is empty");
+				if (value.trim()) setUrl(url.trim() ? `${url.trimEnd()}\n${value.trim()}` : value.trim());
+				else new Notice("Clipboard is empty");
 			} catch { new Notice("Failed to read clipboard"); }
 		});
 		let tagInput: TextComponent;
@@ -123,7 +113,6 @@ export class ClipPostModal extends Modal {
 				const button = row.createEl("button", { text: `#${tag}`, cls: "x-post-saver-tag-btn", attr: { type: "button" } });
 				buttons.set(tag, button);
 				button.addEventListener("click", () => {
-					if (busy) return;
 					const current = normalizeTags(tags.trim().split(/\s+/).filter(Boolean));
 					const selected = current.some((item) => item.toLowerCase() === tag.toLowerCase());
 					tags = (selected ? current.filter((item) => item.toLowerCase() !== tag.toLowerCase()) : [...current, tag]).map((item) => `#${item}`).join(" ");
@@ -135,76 +124,14 @@ export class ClipPostModal extends Modal {
 		new Setting(this.contentEl).setName("Clip whole thread").setDesc("Save the author's whole thread in one note, from any of its posts").addToggle((toggle) => toggle.setValue(thread).onChange((value) => { thread = value; }));
 		new Setting(this.contentEl).setName("Open after saving").addToggle((toggle) => toggle.setValue(shouldOpen).onChange((value) => { shouldOpen = value; }));
 		new Setting(this.contentEl)
-			.addButton((button) => button.setButtonText("Close").setTooltip("Closing the dialog does not cancel an active save. Links that fail reopen it.").onClick(() => this.close()))
-			.addButton((button) => (submitButton = button).setButtonText(linkCount() > 1 ? `Clip ${linkCount()} posts` : "Clip post").setCta().onClick(async () => {
-			if (busy) return;
-			let urls: string[] = [];
-			// Closed during the save (by a long download or by hand): reopen with the failed links.
-			const reopen = (failed: string[]): void => new ClipPostModal(app, onSubmit, shouldOpen, suggestedTags, normalizeTags(tags.trim().split(/\s+/).filter(Boolean)), thread, failed.join("\n")).open();
-			try {
-				urls = parsePostUrls(url);
-				parseManualTags(tags);
-				busy = true;
-				button.setDisabled(true).setButtonText("Clipping...");
-				startProgress();
-				urlInput.setDisabled(true);
-				tagInput.setDisabled(true);
-				paste.setDisabled(true);
-				syncButtons();
-				const failed = await onSubmit(urls, shouldOpen, tags, showProgress, thread);
-				finishProgress();
-				if (!failed.length) { this.close(); return; }
-				if (!this.shown) { reopen(failed); return; }
-				url = failed.join("\n");
-				urlInput.setValue(url);
-			} catch (error) {
-				new Notice(`Could not save post: ${errorMessage(error)}`);
-				if (busy && !this.shown) reopen(urls);
-			}
-			finally {
-				busy = false;
-				endProgress();
-				button.setDisabled(false);
-				syncSubmit();
-				urlInput.setDisabled(false);
-				tagInput.setDisabled(false);
-				paste.setDisabled(false);
-				syncButtons();
-			}
-		}));
-		// Progress of the whole clip, under the buttons. Closing the dialog during the
-		// clip moves it to a notice, which stays until the clip ends.
-		const progressHost = this.contentEl.createDiv({ cls: "x-clipper-download-dialog" });
-		progressHost.hide();
-		let panel: ClipProgressPanel | undefined;
-		let backgroundNotice: Notice | undefined;
-		let finished = false;
-		const startProgress = (): void => {
-			finished = false;
-			panel = new ClipProgressPanel();
-			progressHost.empty();
-			panel.attach(progressHost, (row) => {
-				const background = row.createEl("button", { text: "Continue in background", attr: { type: "button" } });
-				background.addEventListener("click", () => this.close());
-			});
-			progressHost.show();
-		};
-		const showProgress: ClipProgress = (...args) => panel?.update(...args);
-		const finishProgress = (): void => { finished = true; panel?.finish(); };
-		this.whenHidden = (): void => {
-			if (!busy || !panel || finished || backgroundNotice) return;
-			backgroundNotice = new Notice("", 0);
-			const box = backgroundNotice.messageEl.createDiv({ cls: "x-clipper-download-notice" });
-			// A click on the notice would hide it while the clip goes on.
-			box.addEventListener("click", (event) => event.stopPropagation());
-			panel.attach(box);
-		};
-		const endProgress = (): void => {
-			progressHost.hide();
-			backgroundNotice?.hide();
-			backgroundNotice = undefined;
-			panel = undefined;
-		};
+			.addButton((button) => button.setButtonText("Close").onClick(() => this.close()))
+			.addButton((button) => (submitButton = button).setButtonText(linkCount() > 1 ? `Clip ${linkCount()} posts` : "Clip post").setCta().onClick(() => {
+				let urls: string[];
+				try { urls = parsePostUrls(url); parseManualTags(tags); }
+				catch (error) { new Notice(`Could not save post: ${errorMessage(error)}`); return; }
+				this.close();
+				onSubmit({ urls, tags, shouldOpen, thread });
+			}));
 		urlInput.inputEl.addEventListener("keydown", (event: KeyboardEvent) => {
 			if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); submitButton?.buttonEl.click(); }
 		});
