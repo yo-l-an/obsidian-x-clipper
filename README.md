@@ -40,7 +40,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - A batch asks about remaining t.co links once for all its posts. (`b09d3d5`)
 - The link field lines up with the rest of the dialog and grows to at most a fifth of the screen height. (`4965c3f`, `1a4f5bb`)
 - A batch fetches every post before asking about t.co links, so the prompt shows the total; the link field grows with its content. (`8a772c0`)
-- New `cover` property with the note's cover image (article cover, first image, or the quoted post's first image). (`PENDING`)
+- New `cover` property with the note's cover image (article cover, first image, or the quoted post's first image). (`fa74f00`)
 - X Articles start with their cover image and headline, as on X. (`df7b9b0`)
 - Removed automatic settings migrations and upstream legacy handling: settings are only written when you change them. (`482fa59`) (`f54b3d6`)
 - Clipping a post that was only quoted upgrades it: links move to the full clip and the quoted copy is removed. (`a9f9b94`)
