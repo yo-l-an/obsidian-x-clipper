@@ -7,6 +7,7 @@ import { ClipPostModal, ShortLinkModal } from "./modal";
 import type { ShortLinkChoice } from "./modal";
 import { expandShortLinks, findShortLinks } from "./short-links";
 import { parsePostUrl, postUrlError, fetchPostData } from "./post-source";
+import type { ClipProgress } from "./modal";
 import { downloadMedia } from "./media";
 import { compileTemplates, dateProperties, renderFileName, renderNote, previewData } from "./note-template";
 import type { CompiledTemplates } from "./note-template";
@@ -104,7 +105,7 @@ export default class XClipperPlugin extends Plugin {
 	}
 
 	openClipPostModal(): void {
-		new ClipPostModal(this.app, (url, open, tags) => this.clipPost(url, open, tags), this.settings.openAfterSave, this.getTopRecentTags(), this.settings.lastManualTags).open();
+		new ClipPostModal(this.app, (urls, open, tags, progress) => this.clipPosts(urls, open, tags, progress), this.settings.openAfterSave, this.getTopRecentTags(), this.settings.lastManualTags).open();
 	}
 
 	async ensureFolderExists(path: string, created: TFolder[]): Promise<void> {
@@ -169,10 +170,13 @@ export default class XClipperPlugin extends Plugin {
 		throw new Error("Could not find an unused note filename");
 	}
 
-	private async afterSave(file: TFile, settings: XClipperSettings, shouldOpen: boolean): Promise<void> {
+	// With several notes, every link is copied (one per line) and the last note is opened.
+	private async afterSave(files: TFile[], settings: XClipperSettings, shouldOpen: boolean): Promise<void> {
+		const file = files.at(-1);
+		if (!file) return;
 		if (settings.copyPathToClipboard) {
-			try { await navigator.clipboard.writeText(`[[${file.path.slice(0, -3)}]]`); }
-			catch { new Notice("Note saved, but its link could not be copied to the clipboard."); }
+			try { await navigator.clipboard.writeText(files.map((item) => `[[${item.path.slice(0, -3)}]]`).join("\n")); }
+			catch { new Notice(`${files.length > 1 ? "Notes" : "Note"} saved, but ${files.length > 1 ? "their links" : "its link"} could not be copied to the clipboard.`); }
 		}
 		if (shouldOpen) {
 			try { await this.app.workspace.getLeaf().openFile(file); }
@@ -294,7 +298,35 @@ export default class XClipperPlugin extends Plugin {
 		}
 	}
 
-	async clipPost(url: string, shouldOpen: boolean, tags: string): Promise<void> {
+	// Clips links one after another. A single link behaves like clipPost; with several,
+	// routine notices are replaced by one summary and the failed links are returned.
+	async clipPosts(urls: string[], shouldOpen: boolean, tags: string, progress?: ClipProgress): Promise<string[]> {
+		if (urls.length === 1) { await this.clipPost(urls[0], shouldOpen, tags); return []; }
+		parseManualTags(tags);
+		new Notice(`Clipping ${urls.length} posts...`);
+		const files: TFile[] = [];
+		const failed: { url: string; error: string }[] = [];
+		let existing = 0;
+		for (const [index, url] of urls.entries()) {
+			progress?.(index + 1, urls.length);
+			try {
+				const result = await this.clipPost(url, false, tags, true);
+				files.push(result.file);
+				if (result.existing) existing++;
+			} catch (error) { failed.push({ url, error: errorMessage(error) }); }
+		}
+		const saved = files.length - existing;
+		const parts = [`Saved ${saved} of ${urls.length} posts.`];
+		if (existing) parts.push(`${existing} already saved.`);
+		if (failed.length) parts.push(`${failed.length} failed: ${failed.map((item) => `${item.url} (${item.error})`).join("; ")}`);
+		new Notice(parts.join(" "), failed.length ? 0 : undefined);
+		const settings: XClipperSettings = { ...this.settings, postsFolder: normalizeFolder(this.settings.postsFolder) };
+		await this.afterSave(files, settings, shouldOpen);
+		return failed.map((item) => item.url);
+	}
+
+	// In a batch, routine notices and the open/copy step are left to clipPosts.
+	async clipPost(url: string, shouldOpen: boolean, tags: string, inBatch = false): Promise<{ file: TFile; existing: boolean }> {
 		const reference = parsePostUrl(url);
 		if (!reference) throw new Error(postUrlError(url));
 		const manualTags = parseManualTags(tags);
@@ -314,16 +346,16 @@ export default class XClipperPlugin extends Plugin {
 				settings = { ...settings, templateMode: "default" };
 				compiled = compileTemplates(settings);
 			}
-			new Notice("Fetching post data...");
+			if (!inBatch) new Notice("Fetching post data...");
 			let post = await fetchPostData(reference, (apiUrl) => requestUrl({ url: apiUrl, method: "GET", throw: false }));
 			const existing = await this.findExisting(post.id, settings.postsFolder);
 			const quotedCopy = await this.findExisting(post.id, quotedFolder(settings.postsFolder));
 			if (quotedCopy) new Notice("This post was saved as a quoted post; it will be upgraded to a full clip.");
 			if (existing) {
 				if (quotedCopy) await this.upgradeQuotedNote(quotedCopy, existing, settings);
-				else new Notice("This post is already saved. The existing note was kept unchanged.");
-				await this.afterSave(existing, settings, shouldOpen);
-				return;
+				else if (!inBatch) new Notice("This post is already saved. The existing note was kept unchanged.");
+				if (!inBatch) await this.afterSave([existing], settings, shouldOpen);
+				return { file: existing, existing: true };
 			}
 			const quote = await this.findQuotedPost(post, settings);
 			let quotedPost = quote?.post;
@@ -349,12 +381,13 @@ export default class XClipperPlugin extends Plugin {
 			committed = true;
 			if (quotedCopy) await this.upgradeQuotedNote(quotedCopy, file, settings);
 			const count = (status: "downloaded" | "skipped" | "failed"): number => batch.items.filter((item) => item.status === status).length;
-			new Notice(`Post saved. Media: ${count("downloaded")} downloaded, ${count("skipped")} skipped, ${count("failed")} failed.`);
+			if (!inBatch) new Notice(`Post saved. Media: ${count("downloaded")} downloaded, ${count("skipped")} skipped, ${count("failed")} failed.`);
 			const errors = batch.items.filter((item) => item.status === "failed").map((item) => `${item.kind} ${item.index}: ${item.error}`);
-			if (errors.length) new Notice(`Some media could not be saved. ${errors.join("; ")}`);
+			if (errors.length) new Notice(`Some media${inBatch ? ` of ${post.url}` : ""} could not be saved. ${errors.join("; ")}`);
 			try { await this.recordTagHistory(manualTags, autoTags); }
 			catch { new Notice("Note saved, but tag history could not be saved."); }
-			await this.afterSave(file, settings, shouldOpen);
+			if (!inBatch) await this.afterSave([file], settings, shouldOpen);
+			return { file, existing: false };
 		} finally {
 			await this.cleanup(committed ? [] : createdFiles, folders);
 			this.inProgress.delete(reference.statusId);

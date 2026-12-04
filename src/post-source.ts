@@ -22,6 +22,22 @@ export function postUrlError(input: string): string {
 	}
 	return "Enter a valid X/Twitter post URL.";
 }
+// Reads one or more post links separated by spaces, commas or line breaks. Repeated
+// posts are kept once. Throws on the first link that cannot be clipped.
+export function parsePostUrls(input: string): string[] {
+	const links = input.split(/[\s,]+/).filter(Boolean);
+	if (!links.length) throw new Error(postUrlError(""));
+	const seen = new Set<string>();
+	const urls: string[] = [];
+	for (const link of links) {
+		const reference = parsePostUrl(link);
+		if (!reference) throw new Error(links.length > 1 ? `${postUrlError(link)} (${link})` : postUrlError(link));
+		if (seen.has(reference.statusId)) continue;
+		seen.add(reference.statusId);
+		urls.push(link);
+	}
+	return urls;
+}
 function list(value: unknown): unknown[] {
 	if (value === undefined || value === null) return [];
 	if (!Array.isArray(value)) throw new Error("Invalid media list in API response");

@@ -36,6 +36,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - Default posts folder is `X Posts` (was `X_Posts`). (`02eae0d`)
 - Profile links use the permanent user ID instead of the handle. (`3d09a73`)
 - Default properties are reordered: tags, type, author, post link, dates, media counts, then quoted post and reply links. (`c65aa0b`)
+- Clip several posts at once: the link field takes one link per line. (`PENDING`)
 - X Articles start with their cover image and headline, as on X. (`df7b9b0`)
 - Removed automatic settings migrations and upstream legacy handling: settings are only written when you change them. (`482fa59`) (`f54b3d6`)
 - Clipping a post that was only quoted upgrades it: links move to the full clip and the quoted copy is removed. (`a9f9b94`)
@@ -47,7 +48,9 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 
 ![](./assets/post_page.png)
 
-Paste a post URL using the ribbon's X icon or the **Clip post** command. Add space-separated tags, choose whether to open the note, then select **Clip post**. A failed save keeps the dialog's input. Closing the dialog does not cancel an active save.
+Paste a post URL using the ribbon's X icon or the **Clip post** command. Add space-separated tags, choose whether to open the note, then select **Clip post** (or press Ctrl/Cmd+Enter). A failed save keeps the dialog's input. Closing the dialog does not cancel an active save.
+
+To clip several posts at once, enter one link per line (spaces and commas also work); the paste button adds the clipboard on a new line. The button shows how many posts will be clipped, and repeated links are clipped once. The posts are saved one after another with the same tags, and one notice sums up the result instead of one per post. Links that could not be clipped stay in the dialog so you can try again. With **Open saved note**, the last note is opened; with **Copy note link**, the links of all the notes are copied, one per line.
 
 ### X Articles
 

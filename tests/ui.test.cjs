@@ -21,9 +21,37 @@ test('invalid URL and failed submissions keep modal input, successful save close
 	const url = h.widgets.find(w => w.kind === 'text' && !w.setting); const submit = h.widgets.find(w => w.label === 'Clip post');
 	await url.input('bad'); await submit.click(); assert.equal(calls, 0); assert(!modal.closed);
 	await url.input('https://x.com/a/status/1'); await submit.click(); assert.equal(calls, 1); assert(!modal.closed); assert.equal(url.value, 'https://x.com/a/status/1'); assert.equal(url.disabled, false);
-	const next = new h.ClipPostModal(h.app, async () => {});
+	const next = new h.ClipPostModal(h.app, async () => []);
 	const controls = h.widgets.filter(w => w.kind === 'text' && !w.setting); await controls.at(-1).input('https://x.com/a/status/2');
 	await h.widgets.filter(w => w.label === 'Clip post').at(-1).click(); assert(next.closed);
+});
+
+test('several links are clipped in one go; failed links stay in the dialog', async () => {
+	const h = harness(); const calls = [];
+	const modal = new h.ClipPostModal(h.app, async (urls, open, tags, progress) => { calls.push(urls); progress(1, urls.length); return urls.slice(1); });
+	const area = h.widgets.find(w => w.kind === 'text' && !w.setting); const submit = h.widgets.find(w => w.label === 'Clip post');
+	await area.input('https://x.com/a/status/1\nnot-a-link'); await submit.click(); assert.equal(calls.length, 0); assert.match(h.notices.at(-1), /not-a-link/);
+	await area.input('https://x.com/a/status/1\n\nhttps://x.com/b/status/2, https://x.com/a/status/1'); assert.equal(submit.label, 'Clip 3 posts');
+	await submit.click(); assert.deepEqual(plain(calls[0]), ['https://x.com/a/status/1', 'https://x.com/b/status/2']);
+	assert(!modal.closed); assert.equal(area.value, 'https://x.com/b/status/2'); assert.equal(submit.label, 'Clip post');
+});
+
+test('batch clipping saves each post, summarizes once and copies every link', async () => {
+	const h = harness(), plugin = new h.Plugin(); await plugin.loadSettings(); plugin.settings.copyPathToClipboard = true;
+	h.setRequest(async ({ url }) => {
+		const id = url.match(/(\d+)$/)[1];
+		if (id === '3') return { status: 404, json: {} };
+		return { status: 200, json: { code: 200, tweet: { id, url: `https://x.com/alice/status/${id}`, text: `Post ${id}`, created_timestamp: 1767225600, author: { name: 'Alice', screen_name: 'alice' } } } };
+	});
+	const failed = await plugin.clipPosts(['https://x.com/alice/status/1', 'https://x.com/alice/status/2', 'https://x.com/alice/status/3'], false, '#batch');
+	assert.deepEqual(plain(failed), ['https://x.com/alice/status/3']);
+	const notes = [...h.files.keys()].filter(p => p.endsWith('.md'));
+	assert.equal(notes.length, 2);
+	assert(!h.notices.some(n => /^Post saved|^Fetching/.test(n)));
+	assert.match(h.notices.at(-1), /^Saved 2 of 3 posts\. 1 failed: https:\/\/x\.com\/alice\/status\/3/);
+	assert.equal(h.operations.filter(o => o[0] === 'clipboard').at(-1)[1].split('\n').length, 2);
+	await plugin.clipPosts(['https://x.com/alice/status/1', 'https://x.com/alice/status/2'], false, '');
+	assert.match(h.notices.at(-1), /^Saved 0 of 2 posts\. 2 already saved\.$/);
 });
 
 test('empty manual tags replace previous selection and settings writes are serialized snapshots', async () => {

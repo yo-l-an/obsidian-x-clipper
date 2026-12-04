@@ -1,6 +1,6 @@
-import { App, Modal, Setting, TextComponent, ButtonComponent, Notice } from "obsidian";
+import { App, Modal, Setting, TextComponent, TextAreaComponent, ButtonComponent, Notice } from "obsidian";
 import { normalizeTags, parseManualTags } from "./constants";
-import { parsePostUrl, postUrlError } from "./post-source";
+import { parsePostUrls } from "./post-source";
 import { errorMessage } from "./types";
 
 export type ShortLinkChoice = { expand: boolean; remember: boolean };
@@ -22,8 +22,12 @@ export class ShortLinkModal extends Modal {
 	onClose(): void { this.resolve(this.choice); }
 }
 
+export type ClipProgress = (current: number, total: number) => void;
+// Resolves with the links that could not be clipped; they stay in the dialog.
+export type ClipSubmit = (urls: string[], shouldOpen: boolean, tags: string, progress: ClipProgress) => Promise<string[]>;
+
 export class ClipPostModal extends Modal {
-	constructor(app: App, onSubmit: (url: string, shouldOpen: boolean, tags: string) => Promise<void>, openAfterSave = false, suggestedTags: string[] = [], lastUsedTags: string[] = []) {
+	constructor(app: App, onSubmit: ClipSubmit, openAfterSave = false, suggestedTags: string[] = [], lastUsedTags: string[] = []) {
 		super(app);
 		this.setTitle("Clip post");
 		let url = "";
@@ -40,14 +44,20 @@ export class ClipPostModal extends Modal {
 				button.disabled = busy;
 			}
 		};
-		new Setting(this.contentEl).setName("Post URL").setDesc("Enter the URL of the post you want to save");
+		let submitButton: ButtonComponent | undefined;
+		const linkCount = (): number => url.split(/[\s,]+/).filter(Boolean).length;
+		const syncSubmit = (): void => { if (!busy) submitButton?.setButtonText(linkCount() > 1 ? `Clip ${linkCount()} posts` : "Clip post"); };
+		const setUrl = (value: string): void => { url = value; urlInput.setValue(value); syncSubmit(); };
+		new Setting(this.contentEl).setName("Post URLs").setDesc("Enter one or more post links, one per line");
 		const controls = this.contentEl.createDiv({ cls: "x-post-saver-controls-row" });
-		const urlInput = new TextComponent(controls).setPlaceholder("https://x.com/username/status/...").onChange((value) => { url = value; });
+		const urlInput = new TextAreaComponent(controls).setPlaceholder("https://x.com/username/status/...").onChange((value) => { url = value; syncSubmit(); });
 		urlInput.inputEl.classList.add("x-post-saver-text");
+		urlInput.inputEl.rows = 3;
+		// The paste button adds the clipboard on a new line, so links can be collected one by one.
 		const paste = new ButtonComponent(controls).setIcon("paste").setTooltip("Paste from clipboard").onClick(async () => {
 			try {
 				const value = await navigator.clipboard.readText();
-				if (!busy && value.trim()) { url = value.trim(); urlInput.setValue(url); }
+				if (!busy && value.trim()) setUrl(url.trim() ? `${url.trimEnd()}\n${value.trim()}` : value.trim());
 				else if (!busy) new Notice("Clipboard is empty");
 			} catch { new Notice("Failed to read clipboard"); }
 		});
@@ -83,10 +93,10 @@ export class ClipPostModal extends Modal {
 		new Setting(this.contentEl).setName("Open after saving").addToggle((toggle) => toggle.setValue(shouldOpen).onChange((value) => { shouldOpen = value; }));
 		new Setting(this.contentEl)
 			.addButton((button) => button.setButtonText("Close").setTooltip("Closing the dialog does not cancel an active save.").onClick(() => this.close()))
-			.addButton((button) => button.setButtonText("Clip post").setCta().onClick(async () => {
+			.addButton((button) => (submitButton = button).setButtonText("Clip post").setCta().onClick(async () => {
 			if (busy) return;
 			try {
-				if (!parsePostUrl(url)) throw new Error(postUrlError(url));
+				const urls = parsePostUrls(url);
 				parseManualTags(tags);
 				busy = true;
 				button.setDisabled(true).setButtonText("Saving...");
@@ -95,12 +105,15 @@ export class ClipPostModal extends Modal {
 				paste.setDisabled(true);
 				clear.setDisabled(true);
 				syncButtons();
-				await onSubmit(url, shouldOpen, tags);
-				this.close();
+				const failed = await onSubmit(urls, shouldOpen, tags, (current, total) => button.setButtonText(`Saving ${current} of ${total}...`));
+				if (!failed.length) { this.close(); return; }
+				url = failed.join("\n");
+				urlInput.setValue(url);
 			} catch (error) { new Notice(`Could not save post: ${errorMessage(error)}`); }
 			finally {
 				busy = false;
-				button.setDisabled(false).setButtonText("Clip post");
+				button.setDisabled(false);
+				syncSubmit();
 				urlInput.setDisabled(false);
 				tagInput.setDisabled(false);
 				paste.setDisabled(false);
@@ -108,6 +121,9 @@ export class ClipPostModal extends Modal {
 				syncButtons();
 			}
 		}));
+		urlInput.inputEl.addEventListener("keydown", (event: KeyboardEvent) => {
+			if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); submitButton?.buttonEl.click(); }
+		});
 		syncButtons();
 	}
 }

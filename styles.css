@@ -14,6 +14,17 @@
   min-width: 0;
 }
 
+/* Several links can be entered, one per line. */
+textarea.x-post-saver-text {
+  resize: vertical;
+  min-height: 4.5em;
+  font-family: var(--font-interface);
+}
+
+.x-post-saver-controls-row:has(> textarea) {
+  align-items: flex-start;
+}
+
 .x-post-saver-controls-row .mod-cta,
 .x-post-saver-controls-row .mod-cta + .mod-cta {
   margin-left: var(--spacing-xs, 0.5rem);

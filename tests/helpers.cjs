@@ -37,7 +37,7 @@ function harness() {
 		async input(value) { this.value = value; await this.change?.(value); }
 	}
 	class Button {
-		constructor() { this.kind = 'button'; widgets.push(this); }
+		constructor() { this.kind = 'button'; this.buttonEl = { click: () => this.click?.() }; widgets.push(this); }
 		setIcon() { return this; } setTooltip() { return this; } setCta() { return this; }
 		setButtonText(text) { this.label = text; return this; }
 		setDisabled(value) { this.disabled = value; return this; }
