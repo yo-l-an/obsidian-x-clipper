@@ -309,6 +309,7 @@ test('re-clipping a saved post can update it in place: same file, media overwrit
 	api(h, post({ text: 'First version', media: sourceMedia }));
 	await plugin.clipPost(post().url, false, '#one');
 	const file = notes(h)[0], path = file.path; file.content += '\nMY EDIT';
+	assert.equal(path, 'X Posts/First version.md');
 	assert.deepEqual(plain(h.frontmatter(file.content).tags), ['one']);
 	// Skipping keeps the note as it is.
 	await plugin.clipPost(post().url, false, '#two');
@@ -317,8 +318,12 @@ test('re-clipping a saved post can update it in place: same file, media overwrit
 	let asked = 0; plugin.askToUpdateExisting = async posts => { asked++; assert.equal(posts, undefined); return true; };
 	api(h, post({ text: 'Second version', media: [sourceMedia[0]] }));
 	const binaries = h.operations.filter(op => op[0] === 'binary').length;
+	await h.vault.create('Reading list.md', 'See [[X Posts/First version]]');
 	await plugin.clipPost(post().url, false, '#two');
-	assert.equal(asked, 1); assert.equal(notes(h).length, 1); assert.equal(h.files.get(path), file);
+	// The note gets the new post text as its name, and links follow it.
+	assert.equal(asked, 1); assert.equal(notes(h).length, 2); assert.equal(file.path, 'X Posts/Second version.md');
+	assert.equal(h.files.get('X Posts/Second version.md'), file); assert(!h.files.has(path));
+	assert.equal(h.files.get('Reading list.md').content, 'See [[X Posts/Second version]]');
 	assert(file.content.includes('Second version') && !file.content.includes('MY EDIT'));
 	assert.deepEqual(plain(h.frontmatter(file.content).tags), ['one', 'two']);
 	assert.equal(h.operations.filter(op => op[0] === 'binary').length, binaries, 'no new media files');
@@ -326,6 +331,13 @@ test('re-clipping a saved post can update it in place: same file, media overwrit
 	assert(!h.files.has('X Posts/attachments/post_123456789_video_2.mp4'));
 	assert(file.content.includes('![[X Posts/attachments/post_123456789_image_1.jpg]]'));
 	assert.match(h.notices.find(n => n.startsWith('Post updated')), /^Post updated\./);
+	// Updating again with the same name keeps it; a name taken by another note gets a number.
+	await plugin.clipPost(post().url, false, '');
+	assert.equal(file.path, 'X Posts/Second version.md');
+	await h.vault.create('X Posts/Third version.md', 'someone else');
+	api(h, post({ text: 'Third version', media: [sourceMedia[0]] }));
+	await plugin.clipPost(post().url, false, '');
+	assert.equal(file.path, 'X Posts/Third version 1.md');
 });
 
 test('in a batch, one answer updates or skips every saved post', async () => {

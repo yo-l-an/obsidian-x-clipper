@@ -99,7 +99,15 @@ function harness() {
 	vault.modify = async (file, content) => { operations.push(['modify', file.path]); file.content = content; };
 	vault.modifyBinary = async (file, content) => { operations.push(['modifyBinary', file.path]); file.content = content; };
 	vault.process = async (file, fn) => { operations.push(['process', file.path]); file.content = fn(file.content); return file.content; };
-	const fileManager = { trashFile: async file => { operations.push(['trash', file.path]); files.delete(file.path); file.parent.children = file.parent.children.filter(f => f !== file); } };
+	const fileManager = {
+		renameFile: async (file, path) => {
+			operations.push(['rename', file.path, path]); if (files.has(path)) throw Error('exists');
+			const from = file.path.replace(/\.md$/, ''), to = path.replace(/\.md$/, '');
+			files.delete(file.path); file.parent.children = file.parent.children.filter(f => f !== file);
+			file.path = path; file.name = path.split('/').pop(); file.basename = file.name.replace(/\.md$/, ''); insert(file);
+			for (const other of files.values()) if (other instanceof TFile && typeof other.content === 'string') other.content = other.content.split(`[[${from}`).join(`[[${to}`);
+		},
+		trashFile: async file => { operations.push(['trash', file.path]); files.delete(file.path); file.parent.children = file.parent.children.filter(f => f !== file); } };
 	const app = { vault, metadataCache, fileManager, workspace: { getLeaf: () => ({ openFile: async file => { operations.push(['open', file.path]); if (app.failOpen) throw Error('open failed'); } }) } };
 	let request = async () => { throw Error('unexpected network'); };
 	const clipboard = { readText: async () => '', writeText: async text => { operations.push(['clipboard', text]); } };

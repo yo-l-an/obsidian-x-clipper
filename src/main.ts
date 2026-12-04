@@ -165,6 +165,23 @@ export default class XClipperPlugin extends Plugin {
 		return undefined;
 	}
 
+	// After an update, gives the note the file name a new clip would get, in the
+	// folder it is in now. Obsidian updates the links to it. A name that is taken
+	// gets a number, as for new notes; a note already named that way is left alone.
+	private async renameNote(file: TFile, name: string): Promise<void> {
+		const folder = file.parent && file.parent.path !== "/" ? file.parent.path : "";
+		const base = name.slice(0, -3);
+		if (file.name === name || new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")} \\d+\\.md$`).test(file.name)) return;
+		for (let suffix = 0; suffix < 100; suffix++) {
+			const fileName = suffix ? `${base} ${suffix}.md` : name;
+			const path = folder ? `${folder}/${fileName}` : fileName;
+			if (this.app.vault.getAbstractFileByPath(path)) continue;
+			try { await this.app.fileManager.renameFile(file, path); }
+			catch (error) { new Notice(`Note updated, but it could not be renamed. ${errorMessage(error)}`); }
+			return;
+		}
+	}
+
 	private async savePostAsNote(name: string, folder: string, content: string): Promise<TFile> {
 		for (let suffix = 0; suffix < 100; suffix++) {
 			const fileName = suffix ? `${name.slice(0, -3)} ${suffix}.md` : name;
@@ -515,7 +532,7 @@ export default class XClipperPlugin extends Plugin {
 			const savedAt = new Date();
 			const content = renderNote({ post, media: batch.items, manualTags: normalizeTags([...keptTags, ...manualTags]), autoTags, savedAt, quoteNote: quoteNote?.path, quoteCover }, settings, compiled);
 			let file: TFile;
-			if (target) { await this.app.vault.modify(target, content); file = target; }
+			if (target) { await this.app.vault.modify(target, content); file = target; await this.renameNote(target, renderFileName(post, savedAt, settings, compiled)); }
 			else file = await this.savePostAsNote(renderFileName(post, savedAt, settings, compiled), settings.postsFolder, content);
 			committed = true;
 			if (target) await this.trashUnused(previous, target, content);

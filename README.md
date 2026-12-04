@@ -42,6 +42,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - A batch fetches every post before asking about t.co links, so the prompt shows the total; the link field grows with its content. (`8a772c0`)
 - New `cover` property with the note's cover image (article cover, first image, or the quoted post's first image). (`fa74f00`)
 - Clipping a post again asks whether to update the saved note or skip it; a batch asks once. (`074bbce`)
+- Updating a saved post also renames its note to the current file name. (`PENDING`)
 - X Articles start with their cover image and headline, as on X. (`df7b9b0`)
 - Removed automatic settings migrations and upstream legacy handling: settings are only written when you change them. (`482fa59`) (`f54b3d6`)
 - Clipping a post that was only quoted upgrades it: links move to the full clip and the quoted copy is removed. (`a9f9b94`)
@@ -55,7 +56,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 
 Paste a post URL using the ribbon's X icon or the **Clip post** command. Add space-separated tags, choose whether to open the note, then select **Clip post** (or press Ctrl/Cmd+Enter). A failed save keeps the dialog's input. Closing the dialog does not cancel an active save.
 
-When a post is already saved, X Clipper asks whether to **Update** or **Skip** it. Updating rewrites the note with the post's current content and media: the note keeps its file name, so links to it still work, and keeps its tags (the tags you entered are added). Its downloaded files are overwritten in place, and files the post no longer has are moved to the trash unless another note uses them. Your own edits to the note are replaced. Skip, or closing the dialog, keeps the note unchanged. In a batch, one question covers every post that is already saved.
+When a post is already saved, X Clipper asks whether to **Update** or **Skip** it. Updating rewrites the note with the post's current content and media: the note is renamed the way a new clip would be named (it stays in its folder, links to it are updated by Obsidian, and a name already taken gets a number) and keeps its tags (the tags you entered are added). Its downloaded files are overwritten in place, and files the post no longer has are moved to the trash unless another note uses them. Your own edits to the note are replaced. Skip, or closing the dialog, keeps the note unchanged. In a batch, one question covers every post that is already saved.
 
 To clip several posts at once, enter one link per line (spaces and commas also work); the paste button adds the clipboard on a new line. The button shows how many posts will be clipped, and repeated links are clipped once. All the posts are fetched first, then saved one after another with the same tags, and one notice sums up the result instead of one per post. With t.co expansion set to ask, one prompt covers the whole batch and shows the total number of links. Posts in the same batch that quote each other, or quote the same post, share one note. Links that could not be clipped stay in the dialog so you can try again. The field grows with its content. With **Open saved note**, the last note is opened; with **Copy note link**, the links of all the notes are copied, one per line.
 
