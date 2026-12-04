@@ -315,7 +315,7 @@ test('re-clipping a saved post can update it in place: same file, media overwrit
 	await plugin.clipPost(post().url, false, '#two');
 	assert(file.content.endsWith('MY EDIT')); assert.match(h.notices.at(-1), /kept unchanged/);
 	// Updating replaces the content; the video is gone from the post now, so its file goes.
-	let asked = 0; plugin.askToUpdateExisting = async posts => { asked++; assert.equal(posts, undefined); return true; };
+	let asked = 0; plugin.askToUpdateExisting = async (saved, inBatch) => { asked++; assert.equal(saved.map(f => f.path).join(), file.path); assert(!inBatch); return true; };
 	api(h, post({ text: 'Second version', media: [sourceMedia[0]] }));
 	const binaries = h.operations.filter(op => op[0] === 'binary').length;
 	await h.vault.create('Reading list.md', 'See [[X Posts/First version]]');
@@ -348,7 +348,7 @@ test('in a batch, one answer updates or skips every saved post', async () => {
 		h.setRequest(async ({ url }) => { const id = url.match(/(\d+)$/)[1]; return { status: 200, json: { tweet: { ...tweets(id), text: `Post ${id} ${version}` } } }; });
 		await plugin.clipPosts(['https://x.com/alice/status/1', 'https://x.com/alice/status/2'], false, '');
 		version = 'v2'; const asked = [];
-		plugin.askToUpdateExisting = async posts => { asked.push(posts); return update; };
+		plugin.askToUpdateExisting = async (saved, inBatch) => { asked.push(inBatch ? saved.length : -1); return update; };
 		await plugin.clipPosts(['https://x.com/alice/status/1', 'https://x.com/alice/status/2', 'https://x.com/alice/status/3'], false, '');
 		assert.deepEqual(asked, [2]);
 		assert.equal(notes(h).length, 3);
@@ -357,10 +357,15 @@ test('in a batch, one answer updates or skips every saved post', async () => {
 	}
 });
 
-test('the already-saved prompt resolves with the chosen button; closing skips', () => {
+test('the already-saved prompt names the notes, explains both choices and resolves with the button', () => {
 	const h = harness();
-	for (const [label, expected] of [['Update', true], ['Skip', false], [null, false]]) {
-		let result; const modal = new h.ExistingPostModal(h.app, 3, value => { result = value; }); modal.open();
+	const texts = el => [el.text, ...el.children.flatMap(texts)].filter(Boolean);
+	for (const [label, expected, notes, inBatch] of [['Update', true, ['A'], false], ['Skip', false, ['A'], false], ['Update all', true, ['A', 'B', 'C', 'D', 'E', 'F', 'G'], true], ['Skip all', false, ['A', 'B'], true], [null, false, ['A'], false]]) {
+		let result; const modal = new h.ExistingPostModal(h.app, notes, inBatch, value => { result = value; }); modal.open();
+		const shown = texts(modal.contentEl).join(' ');
+		if (!inBatch) assert.match(shown, /This post is already saved as “A”\./);
+		else { assert.match(shown, new RegExp(`${notes.length} posts in this batch are already saved`)); assert(shown.includes(notes.length > 5 ? 'and 2 more' : '“B”')); assert.match(shown, /applies to every post listed/); }
+		assert.match(shown, /renames it to match/); assert.match(shown, /are lost/);
 		if (label) h.widgets.filter(w => w.label === label).at(-1).click(); else modal.close();
 		assert.equal(result, expected);
 	}

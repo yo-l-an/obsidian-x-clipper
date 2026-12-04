@@ -509,7 +509,8 @@ function communityNoteBlock(post: PostData, labels: typeof DEFAULT_LABELS): stri
 }
 
 // A later post of the thread: a centered dot, then the post as in the default
-// template, without the author header (it is the same author). Its quote is a card.
+// template, without the author header (it is the same author). Its quote is its
+// quoted post's note, embedded, or else a card.
 export const THREAD_SEPARATOR = '<div class="x-clipper-thread-separator">·</div>';
 function renderThreadPost(part: ThreadPost, settings: XClipperSettings, labels: typeof DEFAULT_LABELS): string {
 	const { post, media } = part;
@@ -524,7 +525,7 @@ function renderThreadPost(part: ThreadPost, settings: XClipperSettings, labels: 
 		text,
 		...media.filter((item) => !item.quoted && !item.inline).map((item) => renderMedia(item, settings)),
 		post.poll ? renderPoll(post.poll, labels) : "",
-		post.quoteUrl || post.quoteText ? renderQuote(post, quotedMedia, labels) : "",
+		part.quoteNote ? `![[${part.quoteNote.replace(/\.md$/, "")}]]` : post.quoteUrl || post.quoteText ? renderQuote(post, quotedMedia, labels) : "",
 		communityNoteBlock(post, labels),
 	].filter(Boolean).join("\n\n");
 }

@@ -645,6 +645,7 @@ video[data-x-clipper-sized="true"] {
   color: var(--text-faint);
   font-size: 1.5em;
   line-height: 1;
-  margin: 1em 0;
+  /* The paragraphs around it already have margins; pull them in a little. */
+  margin: -0.35em 0;
   user-select: none;
 }

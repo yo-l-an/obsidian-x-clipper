@@ -60,7 +60,7 @@ function harness() {
 	class ItemView extends Component { constructor(leaf) { super(); this.leaf = leaf; this.app = leaf.app; this.contentEl = new Element(); } }
 	class Modal { constructor(app) { this.app = app; this.contentEl = new Element(); this.modalEl = new Element(); } setTitle() {} open() { if (!this.opened) { this.opened = true; this.closed = false; this.onOpen?.(); } } close() { this.opened = false; this.closed = true; this.onClose?.(); } }
 	class TFolder { constructor(path) { this.path = path; this.children = []; } }
-	class TFile { constructor(path, content) { this.path = path; this.name = path.split('/').pop(); this.extension = this.name.split('.').pop(); this.content = content; } }
+	class TFile { constructor(path, content) { this.path = path; this.name = path.split('/').pop(); this.extension = this.name.split('.').pop(); this.basename = this.name.replace(/\.[^.]*$/, ''); this.content = content; } }
 	const files = new Map([['/', new TFolder('/')]]);
 	const operations = [];
 	const vault = {

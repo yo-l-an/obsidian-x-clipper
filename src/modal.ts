@@ -5,20 +5,34 @@ import { errorMessage } from "./types";
 
 export type ShortLinkChoice = { expand: boolean; remember: boolean };
 
-// Asks whether an already clipped post is updated or skipped. `posts` is set in
-// a batch: how many of its posts are already saved. Closing the dialog skips.
+// Asks whether already saved posts are updated or skipped. `notes` are the saved
+// notes' names; in a batch, one answer covers all of them. Closing the dialog skips.
 export class ExistingPostModal extends Modal {
 	private update = false;
-	constructor(app: App, posts: number | undefined, private resolve: (update: boolean) => void) {
+	constructor(app: App, notes: string[], inBatch: boolean, private resolve: (update: boolean) => void) {
 		super(app);
-		const many = posts !== undefined && posts > 1;
+		const many = notes.length > 1;
 		this.setTitle(many ? "Posts already saved" : "Post already saved");
-		const subject = posts === undefined ? "This post is" : posts === 1 ? "1 post in this batch is" : `${posts} posts in this batch are`;
-		this.contentEl.createEl("p", { text: `${subject} already saved. Update ${many ? "them" : "it"} with the current post content, or skip ${many ? "them" : "it"}?` });
-		this.contentEl.createEl("p", { text: `Updating replaces the note content, including your edits to ${many ? "those notes" : "it"}. The file name, links to the note and its tags are kept; the tags you entered are added.${posts === undefined ? "" : " Your answer applies to all of them."}`, cls: "setting-item-description" });
+		const names = notes.slice(0, 5).map((name) => `“${name}”`);
+		if (notes.length > 5) names.push(`and ${notes.length - 5} more`);
+		if (!inBatch) this.contentEl.createEl("p", { text: `This post is already saved as ${names[0]}.` });
+		else {
+			this.contentEl.createEl("p", { text: many ? `${notes.length} posts in this batch are already saved:` : `1 post in this batch is already saved:` });
+			const list = this.contentEl.createEl("ul");
+			for (const name of names) list.createEl("li", { text: name });
+		}
+		const choices = this.contentEl.createEl("ul");
+		const choice = (label: string, text: string): void => {
+			const item = choices.createEl("li");
+			item.createEl("strong", { text: label });
+			item.createEl("span", { text: ` ${text}` });
+		};
+		choice("Update", `replaces ${many ? "each note" : "the note"} with the post as it is now and renames it to match. Tags and links to it are kept; your edits in ${many ? "these notes" : "the note"} are lost.`);
+		choice("Skip", `leaves ${many ? "the notes" : "the note"} as ${many ? "they are" : "it is"}.`);
+		if (inBatch) this.contentEl.createEl("p", { text: "Your choice applies to every post listed. The other posts are saved either way.", cls: "setting-item-description" });
 		new Setting(this.contentEl)
-			.addButton((button) => button.setButtonText("Skip").onClick(() => { this.update = false; this.close(); }))
-			.addButton((button) => button.setButtonText("Update").setCta().onClick(() => { this.update = true; this.close(); }));
+			.addButton((button) => button.setButtonText(many ? "Skip all" : "Skip").onClick(() => { this.update = false; this.close(); }))
+			.addButton((button) => button.setButtonText(many ? "Update all" : "Update").setCta().onClick(() => { this.update = true; this.close(); }));
 	}
 	onClose(): void { this.resolve(this.update); }
 }

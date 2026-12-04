@@ -28,8 +28,11 @@ class InProgressError extends Error {
 type BatchState = { expanded: number; shortLinks: number };
 // A fetched post waiting to be saved, with its quoted post (fetched or already saved).
 // `existing` is the post's note when it was clipped before and is to be updated.
-// For a thread, `post` is its first post and `thread` the rest, in order.
-type PreparedClip = { url: string; post: PostData; thread: PostData[]; existing?: TFile; quote?: { existing?: TFile; post?: PostData }; manualTags: string[]; settings: XClipperSettings; compiled: CompiledTemplates };
+// For a thread, `post` is its first post and `thread` the rest, in order, each
+// with its own quoted post.
+type ThreadPart = { post: PostData; quote?: QuoteRef };
+type QuoteRef = { existing?: TFile; post?: PostData };
+type PreparedClip = { url: string; post: PostData; thread: ThreadPart[]; existing?: TFile; quote?: QuoteRef; manualTags: string[]; settings: XClipperSettings; compiled: CompiledTemplates };
 
 export default class XClipperPlugin extends Plugin {
 	settings = normalizeSettings(undefined);
@@ -215,8 +218,8 @@ export default class XClipperPlugin extends Plugin {
 		}
 	}
 
-	askToUpdateExisting(posts?: number): Promise<boolean> {
-		return new Promise((resolve) => new ExistingPostModal(this.app, posts, resolve).open());
+	askToUpdateExisting(notes: TFile[], inBatch = false): Promise<boolean> {
+		return new Promise((resolve) => new ExistingPostModal(this.app, notes.map((note) => note.basename), inBatch, resolve).open());
 	}
 
 	askToExpandShortLinks(count: number, posts?: number): Promise<ShortLinkChoice> {
@@ -232,7 +235,10 @@ export default class XClipperPlugin extends Plugin {
 		const slots: Slot[] = clips.flatMap((clip, index): Slot[] => [
 			{ clip: index, post: clip.post, set: (post) => { clip.post = post; } },
 			...(clip.quote?.post ? [{ clip: index, post: clip.quote.post, set: (post: PostData) => { if (clip.quote) clip.quote.post = post; } }] : []),
-			...clip.thread.map((post, at) => ({ clip: index, post, set: (next: PostData) => { clip.thread[at] = next; } })),
+			...clip.thread.flatMap((part): Slot[] => [
+				{ clip: index, post: part.post, set: (next) => { part.post = next; } },
+				...(part.quote?.post ? [{ clip: index, post: part.quote.post, set: (next: PostData) => { if (part.quote) part.quote.post = next; } }] : []),
+			]),
 		]);
 		const links = slots.map((slot) => findShortLinks(slot.post));
 		const total = new Set(links.flat()).size;
@@ -421,7 +427,7 @@ export default class XClipperPlugin extends Plugin {
 			}
 			// One answer for every already saved post of the batch.
 			const saved = clips.filter((clip) => clip.existing);
-			if (saved.length && !await this.askToUpdateExisting(saved.length)) {
+			if (saved.length && !await this.askToUpdateExisting(saved.flatMap((clip) => clip.existing ? [clip.existing] : []), true)) {
 				for (const clip of saved) {
 					if (clip.existing) files.push(clip.existing);
 					existing++;
@@ -453,7 +459,7 @@ export default class XClipperPlugin extends Plugin {
 	async clipPost(url: string, shouldOpen: boolean, tags: string, thread = false): Promise<void> {
 		const result = await this.prepareClip(url, tags, undefined, thread);
 		try {
-			if (result.existing && !await this.askToUpdateExisting()) {
+			if (result.existing && !await this.askToUpdateExisting([result.existing])) {
 				new Notice("This post is already saved. The existing note was kept unchanged.");
 				await this.afterSave([result.existing], result.settings, shouldOpen);
 				return;
@@ -510,7 +516,7 @@ export default class XClipperPlugin extends Plugin {
 			const requested = await fetchPostData(reference, request);
 			const posts = wantThread ? await this.fetchThread(requested, reference, request) : [requested];
 			const post = posts[0];
-			const thread = posts.slice(1);
+			const later = posts.slice(1);
 			if (post.id !== reference.statusId && this.inProgress.has(post.id)) throw new InProgressError(post.id);
 			const existing = await this.findExisting(post.id, settings.postsFolder);
 			if (existing) {
@@ -521,6 +527,13 @@ export default class XClipperPlugin extends Plugin {
 				}
 			}
 			const quote = await this.findQuotedPost(post, settings);
+			// A thread post quoting another post of the same thread keeps it as a card.
+			const threadIds = new Set(posts.map((item) => item.id));
+			const thread: ThreadPart[] = [];
+			for (const item of later) {
+				const quoted = item.quoteUrl ? parsePostUrl(item.quoteUrl)?.statusId : undefined;
+				thread.push({ post: item, ...(quoted && !threadIds.has(quoted) ? { quote: await this.findQuotedPost(item, settings) } : {}) });
+			}
 			this.inProgress.delete(reference.statusId);
 			this.inProgress.add(post.id);
 			prepared = true;
@@ -528,6 +541,29 @@ export default class XClipperPlugin extends Plugin {
 		} finally {
 			if (!prepared) this.inProgress.delete(reference.statusId);
 		}
+	}
+
+	// The note of a quoted post: one saved meanwhile (in a batch, or by an earlier
+	// post of the same thread), the one found when fetching, or a new one in
+	// "quoted". Without a note, the quote stays a card.
+	private async resolveQuote(quote: QuoteRef | undefined, settings: XClipperSettings, compiled: CompiledTemplates, folders: TFolder[], createdFiles: TFile[]): Promise<{ note?: TFile; cover?: string }> {
+		let note = quote?.existing;
+		let post = quote?.post;
+		if (post) {
+			const saved = await this.findExisting(post.id, settings.postsFolder) ?? await this.findExisting(post.id, quotedFolder(settings.postsFolder));
+			if (saved) { note = saved; post = undefined; }
+		}
+		if (post) {
+			try {
+				const saved = await this.saveQuotedNote(post, settings, compiled, folders);
+				createdFiles.push(...saved.createdFiles);
+				return { note: saved.file, cover: saved.cover };
+			} catch (error) {
+				new Notice(`Could not save the quoted post as a note; it is kept inside the note. ${errorMessage(error)}`);
+				return {};
+			}
+		}
+		return note ? { note, cover: await this.existingCover(note) } : {};
 	}
 
 	// Saves a prepared clip. Vault lookups are repeated here because, in a batch,
@@ -542,40 +578,29 @@ export default class XClipperPlugin extends Plugin {
 			const quotedCopy = await this.findExisting(post.id, quotedFolder(settings.postsFolder));
 			if (quotedCopy) new Notice("This post was saved as a quoted post; it will be upgraded to a full clip.");
 			// Updating: the note's own attachments are overwritten in place and its tags kept.
-			const previous = target ? await this.noteAttachments(target, [post, ...clip.thread].map((item) => item.id), settings.postsFolder) : [];
+			const previous = target ? await this.noteAttachments(target, [post, ...clip.thread.map((part) => part.post)].map((item) => item.id), settings.postsFolder) : [];
 			const keptTags = target ? this.noteTags(target) : [];
-			let quoteNote = clip.quote?.existing;
-			let quotedPost = clip.quote?.post;
-			if (quotedPost) {
-				const saved = await this.findExisting(quotedPost.id, settings.postsFolder) ?? await this.findExisting(quotedPost.id, quotedFolder(settings.postsFolder));
-				if (saved) { quoteNote = saved; quotedPost = undefined; }
-			}
-			let quoteCover = quoteNote ? await this.existingCover(quoteNote) : undefined;
 			this.ensureDateTimeProperties(dateProperties(compiled));
 			await this.ensureFolderExists(settings.postsFolder, folders);
-			if (quotedPost) {
-				try {
-					const saved = await this.saveQuotedNote(quotedPost, settings, compiled, folders);
-					quoteNote = saved.file;
-					quoteCover = saved.cover;
-					createdFiles.push(...saved.createdFiles);
-				} catch (error) { new Notice(`Could not save the quoted post as a note; it is kept inside the note. ${errorMessage(error)}`); }
-			}
+			const { note: quoteNote, cover: quoteCover } = await this.resolveQuote(clip.quote, settings, compiled, folders, createdFiles);
 			// With its own note, the quoted post's media lives there, not in this post's attachments.
 			const ownPost = quoteNote ? { ...post, media: post.media.filter((item) => !item.quoted) } : post;
 			const replaceable = new Set(previous.map((file) => file.path));
 			const ensure = (path: string) => this.ensureFolderExists(path, folders);
 			const batch = await downloadMedia(ownPost, settings, this.app.vault, ensure, undefined, replaceable);
 			createdFiles.push(...batch.createdFiles);
-			// Later thread posts keep their quotes as cards, so their quoted media is downloaded with them.
+			// Later thread posts get their quoted posts' notes too; a quote without one
+			// stays a card, with its media downloaded alongside the post's.
 			const thread: ThreadPost[] = [];
 			for (const part of clip.thread) {
-				const result = await downloadMedia(part, settings, this.app.vault, ensure, undefined, replaceable);
+				const quote = await this.resolveQuote(part.quote, settings, compiled, folders, createdFiles);
+				const own = quote.note ? { ...part.post, media: part.post.media.filter((item) => !item.quoted) } : part.post;
+				const result = await downloadMedia(own, settings, this.app.vault, ensure, undefined, replaceable);
 				createdFiles.push(...result.createdFiles);
-				thread.push({ post: part, media: result.items });
+				thread.push({ post: part.post, media: result.items, ...(quote.note ? { quoteNote: quote.note.path } : {}) });
 			}
 			const allMedia = [...batch.items, ...thread.flatMap((part) => part.media)];
-			const autoTags = normalizeTags([post, ...clip.thread].flatMap((item) => postTags(item.text, settings)));
+			const autoTags = normalizeTags([post, ...clip.thread.map((part) => part.post)].flatMap((item) => postTags(item.text, settings)));
 			const savedAt = new Date();
 			const content = renderNote({ post, media: batch.items, manualTags: normalizeTags([...keptTags, ...manualTags]), autoTags, savedAt, quoteNote: quoteNote?.path, quoteCover, ...(thread.length ? { thread } : {}) }, settings, compiled);
 			let file: TFile;

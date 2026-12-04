@@ -57,7 +57,8 @@ export interface MediaResult extends SourceMedia {
 	localPath?: string;
 	error?: string;
 }
-export interface ThreadPost { post: PostData; media: MediaResult[]; }
+// A later post of a thread; `quoteNote` is the vault path of its quoted post's note.
+export interface ThreadPost { post: PostData; media: MediaResult[]; quoteNote?: string; }
 export interface NoteData {
 	post: PostData;
 	media: MediaResult[];
