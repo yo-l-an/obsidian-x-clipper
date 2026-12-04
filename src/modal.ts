@@ -5,6 +5,24 @@ import { errorMessage } from "./types";
 
 export type ShortLinkChoice = { expand: boolean; remember: boolean };
 
+// Asks whether an already clipped post is updated or skipped. `posts` is set in
+// a batch: how many of its posts are already saved. Closing the dialog skips.
+export class ExistingPostModal extends Modal {
+	private update = false;
+	constructor(app: App, posts: number | undefined, private resolve: (update: boolean) => void) {
+		super(app);
+		const many = posts !== undefined && posts > 1;
+		this.setTitle(many ? "Posts already saved" : "Post already saved");
+		const subject = posts === undefined ? "This post is" : posts === 1 ? "1 post in this batch is" : `${posts} posts in this batch are`;
+		this.contentEl.createEl("p", { text: `${subject} already saved. Update ${many ? "them" : "it"} with the current post content, or skip ${many ? "them" : "it"}?` });
+		this.contentEl.createEl("p", { text: `Updating replaces the note content, including your edits to ${many ? "those notes" : "it"}. The file name, links to the note and its tags are kept; the tags you entered are added.${posts === undefined ? "" : " Your answer applies to all of them."}`, cls: "setting-item-description" });
+		new Setting(this.contentEl)
+			.addButton((button) => button.setButtonText("Skip").onClick(() => { this.update = false; this.close(); }))
+			.addButton((button) => button.setButtonText("Update").setCta().onClick(() => { this.update = true; this.close(); }));
+	}
+	onClose(): void { this.resolve(this.update); }
+}
+
 // Asks before contacting t.co. Closing the dialog keeps the t.co links.
 export class ShortLinkModal extends Modal {
 	private choice: ShortLinkChoice = { expand: false, remember: false };

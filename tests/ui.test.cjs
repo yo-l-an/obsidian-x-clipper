@@ -51,7 +51,7 @@ test('batch clipping saves each post, summarizes once and copies every link', as
 	assert.match(h.notices.at(-1), /^Saved 2 of 3 posts\. 1 failed: https:\/\/x\.com\/alice\/status\/3/);
 	assert.equal(h.operations.filter(o => o[0] === 'clipboard').at(-1)[1].split('\n').length, 2);
 	await plugin.clipPosts(['https://x.com/alice/status/1', 'https://x.com/alice/status/2'], false, '');
-	assert.match(h.notices.at(-1), /^Saved 0 of 2 posts\. 2 already saved\.$/);
+	assert.match(h.notices.at(-1), /^Saved 0 of 2 posts\. 2 already saved, skipped\.$/);
 });
 
 test('empty manual tags replace previous selection and settings writes are serialized snapshots', async () => {

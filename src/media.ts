@@ -24,7 +24,9 @@ function extension(item: SourceMedia, contentType: string, url: string): string 
 	throw new Error(`Unexpected media content type: ${mime || "missing"}`);
 }
 export type MediaRequest = (url: string) => Promise<{ status: number; headers: Record<string, string>; arrayBuffer: ArrayBuffer }>;
-export async function downloadMedia(post: PostData, settings: XClipperSettings, vault: Vault, ensureFolder: (path: string) => Promise<void>, request: MediaRequest = (url) => requestUrl({ url, method: "GET" })): Promise<{ items: MediaResult[]; createdFiles: TFile[] }> {
+// `replaceable` lists files (of a note being updated) that may be overwritten in
+// place, so their names and the links to them stay the same.
+export async function downloadMedia(post: PostData, settings: XClipperSettings, vault: Vault, ensureFolder: (path: string) => Promise<void>, request: MediaRequest = (url) => requestUrl({ url, method: "GET" }), replaceable?: ReadonlySet<string>): Promise<{ items: MediaResult[]; createdFiles: TFile[] }> {
 	const items: MediaResult[] = [];
 	const createdFiles: TFile[] = [];
 	const folder = normalizePath(settings.postsFolder ? `${settings.postsFolder}/attachments` : "attachments");
@@ -43,12 +45,13 @@ export async function downloadMedia(post: PostData, settings: XClipperSettings, 
 			let saved: TFile | undefined;
 			for (let suffix = 0; suffix < 100; suffix++) {
 				const path = `${base}${suffix ? `_${suffix}` : ""}.${ext}`;
-				if (vault.getAbstractFileByPath(path)) continue;
-				try { saved = await vault.createBinary(path, buffer); break; }
+				const current = vault.getAbstractFileByPath(path);
+				if (current instanceof TFile && replaceable?.has(path)) { await vault.modifyBinary(current, buffer); saved = current; break; }
+				if (current) continue;
+				try { saved = await vault.createBinary(path, buffer); createdFiles.push(saved); break; }
 				catch (error) { if (!vault.getAbstractFileByPath(path)) throw error; }
 			}
 			if (!saved) throw new Error("Could not find an unused media filename");
-			createdFiles.push(saved);
 			items.push({ ...item, status: "downloaded", localPath: saved.path });
 		} catch (error) { items.push({ ...item, status: "failed", error: errorMessage(error) }); }
 	}

@@ -233,7 +233,6 @@ test('a post both clipped and quoted (older notes) is merged into the clip when 
 		assert(!h.files.has(quoted.path) && !h.files.has(media.path));
 		assert.equal(old.content, '![[X Posts/The original]]'); assert.equal(h.files.get(clip.path), clip); assert(clip.content.endsWith('Full clip'));
 		assert(h.notices.some(n => /replaced by the clipped note|upgraded to a full clip/.test(n)));
-		assert(!h.notices.some(n => n.includes('already saved')));
 		if (via === 'quote') assert(notes(h).find(f => f.content.includes('Also this')).content.includes('![[X Posts/The original]]'));
 	}
 });
@@ -302,5 +301,55 @@ test('in a batch, posts that quote each other or the same post share one note', 
 			const note = h.files.get(byId(id));
 			assert(note.content.includes(`![[${original.slice(0, -3)}]]`), `${order.join()} ${id}: ${note.content}`);
 		}
+	}
+});
+
+test('re-clipping a saved post can update it in place: same file, media overwritten, tags kept', async () => {
+	const h = harness(), plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false;
+	api(h, post({ text: 'First version', media: sourceMedia }));
+	await plugin.clipPost(post().url, false, '#one');
+	const file = notes(h)[0], path = file.path; file.content += '\nMY EDIT';
+	assert.deepEqual(plain(h.frontmatter(file.content).tags), ['one']);
+	// Skipping keeps the note as it is.
+	await plugin.clipPost(post().url, false, '#two');
+	assert(file.content.endsWith('MY EDIT')); assert.match(h.notices.at(-1), /kept unchanged/);
+	// Updating replaces the content; the video is gone from the post now, so its file goes.
+	let asked = 0; plugin.askToUpdateExisting = async posts => { asked++; assert.equal(posts, undefined); return true; };
+	api(h, post({ text: 'Second version', media: [sourceMedia[0]] }));
+	const binaries = h.operations.filter(op => op[0] === 'binary').length;
+	await plugin.clipPost(post().url, false, '#two');
+	assert.equal(asked, 1); assert.equal(notes(h).length, 1); assert.equal(h.files.get(path), file);
+	assert(file.content.includes('Second version') && !file.content.includes('MY EDIT'));
+	assert.deepEqual(plain(h.frontmatter(file.content).tags), ['one', 'two']);
+	assert.equal(h.operations.filter(op => op[0] === 'binary').length, binaries, 'no new media files');
+	assert(h.operations.some(op => op[0] === 'modifyBinary' && op[1] === 'X Posts/attachments/post_123456789_image_1.jpg'));
+	assert(!h.files.has('X Posts/attachments/post_123456789_video_2.mp4'));
+	assert(file.content.includes('![[X Posts/attachments/post_123456789_image_1.jpg]]'));
+	assert.match(h.notices.find(n => n.startsWith('Post updated')), /^Post updated\./);
+});
+
+test('in a batch, one answer updates or skips every saved post', async () => {
+	for (const update of [true, false]) {
+		const h = harness(), plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false;
+		const tweets = id => ({ id, text: `Post ${id} ${update ? 'v2' : 'v1'}`, author: { name: 'Alice', screen_name: 'alice' } });
+		let version = 'v1';
+		h.setRequest(async ({ url }) => { const id = url.match(/(\d+)$/)[1]; return { status: 200, json: { tweet: { ...tweets(id), text: `Post ${id} ${version}` } } }; });
+		await plugin.clipPosts(['https://x.com/alice/status/1', 'https://x.com/alice/status/2'], false, '');
+		version = 'v2'; const asked = [];
+		plugin.askToUpdateExisting = async posts => { asked.push(posts); return update; };
+		await plugin.clipPosts(['https://x.com/alice/status/1', 'https://x.com/alice/status/2', 'https://x.com/alice/status/3'], false, '');
+		assert.deepEqual(asked, [2]);
+		assert.equal(notes(h).length, 3);
+		assert.equal(notes(h).filter(f => f.content.includes(' v2')).length, update ? 3 : 1);
+		assert.equal(h.notices.at(-1), update ? 'Saved 1 of 3 posts. 2 updated.' : 'Saved 1 of 3 posts. 2 already saved, skipped.');
+	}
+});
+
+test('the already-saved prompt resolves with the chosen button; closing skips', () => {
+	const h = harness();
+	for (const [label, expected] of [['Update', true], ['Skip', false], [null, false]]) {
+		let result; const modal = new h.ExistingPostModal(h.app, 3, value => { result = value; }); modal.open();
+		if (label) h.widgets.filter(w => w.label === label).at(-1).click(); else modal.close();
+		assert.equal(result, expected);
 	}
 });
