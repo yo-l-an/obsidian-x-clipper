@@ -36,6 +36,26 @@ test('several links are clipped in one go; failed links stay in the dialog', asy
 	assert(!modal.closed); assert.equal(area.value, 'https://x.com/b/status/2'); assert.equal(submit.label, 'Clip post');
 });
 
+test('a long download closes the dialog; failed links reopen it for retry', async () => {
+	const h = harness();
+	const modal = new h.ClipPostModal(h.app, async (urls, open, tags, progress) => { progress('Downloading', 0, 0); return urls.slice(1); }, false, [], [], true);
+	modal.open();
+	const area = h.widgets.find(w => w.kind === 'text' && !w.setting); const submit = h.widgets.find(w => w.label === 'Clip post');
+	await area.input('https://x.com/a/status/1\nhttps://x.com/b/status/2\nhttps://x.com/c/status/3'); await h.widgets.find(w => w.setting === 'Tags').input('#art');
+	await submit.click();
+	assert(modal.closed);
+	const areas = h.widgets.filter(w => w.kind === 'text' && !w.setting);
+	assert.equal(areas.length, 2); assert.equal(areas[1].value, 'https://x.com/b/status/2\nhttps://x.com/c/status/3');
+	assert.equal(h.widgets.filter(w => w.setting === 'Tags').at(-1).value, '#art');
+	assert.equal(h.widgets.filter(w => w.label === 'Clip 2 posts').length, 1);
+	// Nothing failed: no new dialog.
+	const before = h.widgets.length;
+	const ok = new h.ClipPostModal(h.app, async (urls, open, tags, progress) => { progress('Downloading', 0, 0); return []; });
+	const okArea = h.widgets.slice(before).find(w => w.kind === 'text' && !w.setting);
+	await okArea.input('https://x.com/a/status/1'); await h.widgets.slice(before).find(w => w.label === 'Clip post').click();
+	assert(ok.closed); assert.equal(h.widgets.slice(before).filter(w => w.kind === 'text' && !w.setting).length, 1);
+});
+
 test('batch clipping saves each post, summarizes once and copies every link', async () => {
 	const h = harness(), plugin = new h.Plugin(); await plugin.loadSettings(); plugin.settings.copyPathToClipboard = true;
 	h.setRequest(async ({ url }) => {

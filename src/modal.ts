@@ -62,10 +62,13 @@ export type ClipProgress = (step: "Fetching" | "Saving" | "Downloading", current
 export type ClipSubmit = (urls: string[], shouldOpen: boolean, tags: string, progress: ClipProgress, thread: boolean) => Promise<string[]>;
 
 export class ClipPostModal extends Modal {
-	constructor(app: App, onSubmit: ClipSubmit, openAfterSave = false, suggestedTags: string[] = [], lastUsedTags: string[] = [], clipThreads = false) {
+	// `initialUrls` prefills the links, as when the dialog reopens with failed links.
+	constructor(app: App, onSubmit: ClipSubmit, openAfterSave = false, suggestedTags: string[] = [], lastUsedTags: string[] = [], clipThreads = false, initialUrls = "") {
 		super(app);
 		this.setTitle("Clip post");
-		let url = "";
+		let url = initialUrls;
+		// Set when the dialog closed itself for a background download; failed links then reopen it.
+		let backgrounded = false;
 		let tags = normalizeTags(lastUsedTags).map((tag) => `#${tag}`).join(" ");
 		let shouldOpen = openAfterSave;
 		let thread = clipThreads;
@@ -89,6 +92,7 @@ export class ClipPostModal extends Modal {
 		const urlInput = new TextAreaComponent(controls).setPlaceholder("https://x.com/username/status/...").onChange((value) => { url = value; syncSubmit(); });
 		urlInput.inputEl.classList.add("x-post-saver-text");
 		urlInput.inputEl.rows = 3;
+		if (url) urlInput.setValue(url);
 		noAutofill(urlInput.inputEl);
 		// The paste button adds the clipboard on a new line, so links can be collected one by one.
 		const paste = new ButtonComponent(controls).setIcon("paste").setTooltip("Paste from clipboard").onClick(async () => {
@@ -126,7 +130,7 @@ export class ClipPostModal extends Modal {
 		new Setting(this.contentEl).setName("Open after saving").addToggle((toggle) => toggle.setValue(shouldOpen).onChange((value) => { shouldOpen = value; }));
 		new Setting(this.contentEl)
 			.addButton((button) => button.setButtonText("Close").setTooltip("Closing the dialog does not cancel an active save.").onClick(() => this.close()))
-			.addButton((button) => (submitButton = button).setButtonText("Clip post").setCta().onClick(async () => {
+			.addButton((button) => (submitButton = button).setButtonText(linkCount() > 1 ? `Clip ${linkCount()} posts` : "Clip post").setCta().onClick(async () => {
 			if (busy) return;
 			try {
 				const urls = parsePostUrls(url);
@@ -139,10 +143,14 @@ export class ClipPostModal extends Modal {
 				syncButtons();
 				const failed = await onSubmit(urls, shouldOpen, tags, (step, current, total) => {
 					// A long download shows its own notice and goes on without the dialog.
-					if (step === "Downloading") this.close();
+					if (step === "Downloading" && !backgrounded) { backgrounded = true; this.close(); }
 					else button.setButtonText(`${step} ${current} of ${total}...`);
 				}, thread);
 				if (!failed.length) { this.close(); return; }
+				if (backgrounded) {
+					new ClipPostModal(app, onSubmit, shouldOpen, suggestedTags, normalizeTags(tags.trim().split(/\s+/).filter(Boolean)), thread, failed.join("\n")).open();
+					return;
+				}
 				url = failed.join("\n");
 				urlInput.setValue(url);
 			} catch (error) { new Notice(`Could not save post: ${errorMessage(error)}`); }
