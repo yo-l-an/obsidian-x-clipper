@@ -647,7 +647,15 @@ video[data-x-clipper-sized="true"] {
 	display: flex;
 	flex-direction: column;
 	gap: var(--size-4-1);
+	width: 100%;
 	min-width: 220px;
+}
+/* Progress notices fill the notice's width (the message is sized to its text otherwise). */
+.notice:has(.x-clipper-download) .notice-message,
+.notice-message:has(.x-clipper-download),
+.x-clipper-download-notice {
+	display: block;
+	width: 100%;
 }
 .x-clipper-download progress {
 	width: 100%;

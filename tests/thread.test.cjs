@@ -46,7 +46,7 @@ test('a thread is saved in one note from any of its posts, with a dot between po
 	const quoted = h.files.get('X Posts/quoted/Quoted.md');
 	assert(quoted && quoted.content.includes('![[X Posts/quoted/attachments/post_9_image_1.jpg]]'));
 	assert(!body.includes('[!x-quote]')); assert(![...h.files.keys()].some(p => p.startsWith('X Posts/attachments/post_3_')));
-	assert.match(h.notices.at(-1), /^Thread of 3 posts saved\./);
+	assert.equal(h.notices.at(-1), 'Thread of 3 posts saved. Media: 2 downloaded.');
 	// Clipping another post of the same thread finds the same note.
 	await plugin.clipPost('https://x.com/alice/status/3', false, '', true);
 	assert.equal(notes(h).filter(f => !f.path.includes('quoted/')).length, 1); assert.match(h.notices.at(-1), /kept unchanged/);

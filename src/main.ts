@@ -653,7 +653,9 @@ export default class XClipperPlugin extends Plugin {
 			if (quotedCopy) await this.upgradeQuotedNote(quotedCopy, file, settings);
 			const count = (status: "downloaded" | "skipped" | "failed"): number => allMedia.filter((item) => item.status === status).length;
 			const what = thread.length ? `Thread of ${thread.length + 1} posts` : "Post";
-			if (!run) new Notice(`${what} ${target ? "updated" : "saved"}. Media: ${count("downloaded")} downloaded, ${count("skipped")} skipped, ${count("failed")} failed.`);
+			// Only the media counts that are not zero, e.g. "Post saved. Media: 2 downloaded."
+			const media = (["downloaded", "skipped", "failed"] as const).filter((status) => count(status)).map((status) => `${count(status)} ${status}`);
+			if (!run) new Notice(`${what} ${target ? "updated" : "saved"}.${media.length ? ` Media: ${media.join(", ")}.` : ""}`);
 			const errors = allMedia.filter((item) => item.status === "failed").map((item) => `${item.kind} ${item.index}: ${item.error}`);
 			if (errors.length) new Notice(`Some media${run ? ` of ${post.url}` : ""} could not be saved. ${errors.join("; ")}`);
 			try { await this.recordTagHistory(manualTags, autoTags); }

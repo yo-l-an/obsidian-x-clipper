@@ -194,7 +194,7 @@ export class ClipPostModal extends Modal {
 		this.whenHidden = (): void => {
 			if (!busy || !panel || finished || backgroundNotice) return;
 			backgroundNotice = new Notice("", 0);
-			const box = backgroundNotice.messageEl.createDiv();
+			const box = backgroundNotice.messageEl.createDiv({ cls: "x-clipper-download-notice" });
 			// A click on the notice would hide it while the clip goes on.
 			box.addEventListener("click", (event) => event.stopPropagation());
 			panel.attach(box);
