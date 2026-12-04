@@ -108,3 +108,9 @@ test('a reply quoting an earlier post of the same thread keeps it as a card', as
 		assert(!notes(h).some(f => f.path.includes('quoted/') && f.content.includes('Thread start')));
 	} finally { tweets[2].quote = original; }
 });
+
+test('threads are clipped whole by default; a saved choice is kept', () => {
+	const h = harness();
+	assert.equal(h.normalizeSettings({}).clipThreads, true);
+	assert.equal(h.normalizeSettings({ clipThreads: false }).clipThreads, false);
+});

@@ -49,6 +49,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - `image_count` and `video_count` are left out when there are no images or videos. (`1ebe588`)
 - No Clear all button under the tags in the clip dialog. (`e7aee31`)
 - The link field sits right under its description in the clip dialog. (`a9a9392`)
+- Whole threads are clipped by default. (`PENDING`)
 - X Articles start with their cover image and headline, as on X. (`df7b9b0`)
 - Removed automatic settings migrations and upstream legacy handling: settings are only written when you change them. (`482fa59`) (`f54b3d6`)
 - Clipping a post that was only quoted upgrades it: links move to the full clip and the quoted copy is removed. (`a9f9b94`)
@@ -117,7 +118,7 @@ After the folder and after-save options, settings are grouped under **Media**, *
 | Posts folder | X Posts | Vault-relative folder; empty means the vault root. Saved when the field loses focus. |
 | Copy note link to clipboard | On | Copies a link including the vault-relative path. Failure does not fail the saved note. |
 | Open saved note after saving | Off | Also configurable for each clip. |
-| Clip whole threads | Off | Default for the dialog's **Clip whole thread** toggle: save the author's whole thread in one note. |
+| Clip whole threads | On | Default for the dialog's **Clip whole thread** toggle: save the author's whole thread in one note. |
 | Download images | On | Saves images under `{Posts folder}/attachments/`. |
 | Download videos | On | Independently controls videos. |
 | Media when downloading is disabled | Keep URL links | Choose links, omit, or remote images / video links. |
