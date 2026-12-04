@@ -50,6 +50,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - No Clear all button under the tags in the clip dialog. (`e7aee31`)
 - The link field sits right under its description in the clip dialog. (`a9a9392`)
 - Whole threads are clipped by default. (`74f6c85`)
+- A post with only a video gets the video's thumbnail as its `cover`. (`PENDING`)
 - X Articles start with their cover image and headline, as on X. (`df7b9b0`)
 - Removed automatic settings migrations and upstream legacy handling: settings are only written when you change them. (`482fa59`) (`f54b3d6`)
 - Clipping a post that was only quoted upgrades it: links move to the full clip and the quoted copy is removed. (`a9f9b94`)
@@ -147,7 +148,7 @@ The default note contains only the post, laid out like on X: **article cover and
 | thread_count | Number of posts, for a thread |
 | quoted_post_url | Link to the quoted post |
 | reply_to | Link to the replied-to post |
-| cover | Cover image: the X Article cover, else the post's first image, else the quoted post's first image. A link to the downloaded file, or the image URL when images are not downloaded (none with **Omit**). Videos are not used. Use it as the image property of a Bases card view. |
+| cover | Cover image: the X Article cover, else the post's first image, else its first video's thumbnail, else the quoted post's cover. A link to the downloaded file, or the image URL when images are not downloaded (none with **Omit**). A video's thumbnail is downloaded (as `…_thumb.jpg`, not shown in the note) only when it is the cover and images are downloaded. Use it as the image property of a Bases card view. |
 
 Properties without a value are left out. X Clipper assigns the Date & time type to `date_posted` and `date_saved` (Obsidian keeps one type per property name for the whole vault, so a name first used with text values would otherwise stay Text). Engagement counts, language, community note and the other post data are still available as variables in the template editor. The title, Author, Posted, Saved and Original lines are still available as variables, and their labels can be changed, if you want them back in a custom template.
 

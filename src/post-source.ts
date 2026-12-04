@@ -89,10 +89,19 @@ function mediaItem(value: unknown, kind?: SourceMedia["kind"]): SourceMedia {
 	const width = item.width ?? size.width;
 	const height = item.height ?? size.height;
 	const dimension = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= 1000000;
+	const thumbnail = type === "video" ? twimgUrl(item.thumbnail_url) : undefined;
 	return {
 		kind: type, sourceUrl: type === "image" ? originalImageUrl(item.url) : bestVideoUrl(item.url, item.variants), index: 0,
 		...(dimension(width) && dimension(height) ? { width, height } : {}),
+		...(thumbnail ? { thumbnailUrl: thumbnail } : {}),
 	};
+}
+function twimgUrl(value: unknown): string | undefined {
+	if (typeof value !== "string") return undefined;
+	try {
+		const url = new URL(value);
+		return url.protocol === "https:" && (url.hostname === "twimg.com" || url.hostname.endsWith(".twimg.com")) ? url.href : undefined;
+	} catch { return undefined; }
 }
 function count(value: unknown): number | undefined {
 	return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;

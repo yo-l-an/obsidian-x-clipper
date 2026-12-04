@@ -370,3 +370,29 @@ test('the already-saved prompt names the notes, explains both choices and resolv
 		assert.equal(result, expected);
 	}
 });
+
+test('a post with only a video gets its thumbnail as cover, downloaded with the images', async () => {
+	const video = { type: 'video', url: 'https://video.twimg.com/v.mp4', thumbnail_url: 'https://pbs.twimg.com/amplify_video_thumb/1/img/t.jpg' };
+	const setup = (h, media) => h.setRequest(async ({ url }) => {
+		if (url.includes('api.fxtwitter')) return { status: 200, json: { tweet: { id: '77', text: 'Video post', author: { name: 'Alice', screen_name: 'alice' }, media: { all: media } } } };
+		return response(url.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg');
+	});
+	let h = harness(), plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; setup(h, [video]);
+	await plugin.clipPost('https://x.com/alice/status/77', false, '');
+	let fm = h.frontmatter(notes(h)[0].content);
+	assert.equal(fm.cover, '[[X Posts/attachments/post_77_video_1_thumb.jpg]]'); assert.equal(fm.image_count, undefined); assert.equal(fm.video_count, 1);
+	assert(!notes(h)[0].content.includes('_thumb.jpg]]\n'), 'the thumbnail is not shown in the note body');
+	assert(!notes(h)[0].content.slice(notes(h)[0].content.indexOf('\n---\n')).includes('_thumb'));
+	// Images not downloaded: the thumbnail URL, or nothing with "omit".
+	h = harness(); plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; plugin.settings.downloadImages = false; setup(h, [video]);
+	await plugin.clipPost('https://x.com/alice/status/77', false, '');
+	assert.equal(h.frontmatter(notes(h)[0].content).cover, video.thumbnail_url);
+	assert(![...h.files.keys()].some(p => p.includes('_thumb')));
+	// An image wins over the video, and no thumbnail is downloaded then.
+	h = harness(); plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; setup(h, [video, { type: 'photo', url: 'https://pbs.twimg.com/media/p.jpg' }]);
+	await plugin.clipPost('https://x.com/alice/status/77', false, '');
+	fm = h.frontmatter(notes(h)[0].content);
+	assert.equal(fm.cover, '[[X Posts/attachments/post_77_image_2.jpg]]'); assert(![...h.files.keys()].some(p => p.includes('_thumb')));
+	const settings = { ...h.normalizeSettings({}), downloadImages: false, skippedMediaMode: 'omit' };
+	assert.equal(h.noteCover({ post: { media: [] }, media: [{ kind: 'video', sourceUrl: 'v', index: 1, status: 'skipped', thumbnailUrl: 't' }] }, settings), null);
+});

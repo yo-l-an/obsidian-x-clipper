@@ -11,6 +11,8 @@ export interface SourceMedia {
 	inline?: boolean;
 	/** X Article cover image, shown by [article_cover] (in [media] if the template lacks it). */
 	cover?: boolean;
+	/** Still image X shows for a video; used as the note's cover when it has no image. */
+	thumbnailUrl?: string;
 }
 export interface PollChoice { label: string; votes?: number; percentage?: number; }
 export interface Poll { choices: PollChoice[]; totalVotes?: number; endsAt?: Date; }
@@ -55,6 +57,8 @@ export interface PostData {
 export interface MediaResult extends SourceMedia {
 	status: "downloaded" | "skipped" | "failed";
 	localPath?: string;
+	/** Downloaded video thumbnail (only for a video that can be the note's cover). */
+	thumbnailPath?: string;
 	error?: string;
 }
 // A later post of a thread; `quoteNote` is the vault path of its quoted post's note.

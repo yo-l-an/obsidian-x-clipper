@@ -23,6 +23,19 @@ function extension(item: SourceMedia, contentType: string, url: string): string 
 	}
 	throw new Error(`Unexpected media content type: ${mime || "missing"}`);
 }
+// Writes `base.ext`, or `base_1.ext` and so on when the name is taken. A file of
+// a note being updated (`replaceable`) is overwritten in place instead.
+async function saveFile(vault: Vault, base: string, ext: string, buffer: ArrayBuffer, replaceable: ReadonlySet<string> | undefined, createdFiles: TFile[]): Promise<TFile> {
+	for (let suffix = 0; suffix < 100; suffix++) {
+		const path = `${base}${suffix ? `_${suffix}` : ""}.${ext}`;
+		const current = vault.getAbstractFileByPath(path);
+		if (current instanceof TFile && replaceable?.has(path)) { await vault.modifyBinary(current, buffer); return current; }
+		if (current) continue;
+		try { const saved = await vault.createBinary(path, buffer); createdFiles.push(saved); return saved; }
+		catch (error) { if (!vault.getAbstractFileByPath(path)) throw error; }
+	}
+	throw new Error("Could not find an unused media filename");
+}
 export type MediaRequest = (url: string) => Promise<{ status: number; headers: Record<string, string>; arrayBuffer: ArrayBuffer }>;
 // `replaceable` lists files (of a note being updated) that may be overwritten in
 // place, so their names and the links to them stay the same.
@@ -41,19 +54,25 @@ export async function downloadMedia(post: PostData, settings: XClipperSettings, 
 			const buffer = response.arrayBuffer;
 			if (!buffer.byteLength) throw new Error("Media response is empty");
 			await ensureFolder(folder);
-			const base = `${folder}/post_${post.id}_${item.kind}_${item.index}`;
-			let saved: TFile | undefined;
-			for (let suffix = 0; suffix < 100; suffix++) {
-				const path = `${base}${suffix ? `_${suffix}` : ""}.${ext}`;
-				const current = vault.getAbstractFileByPath(path);
-				if (current instanceof TFile && replaceable?.has(path)) { await vault.modifyBinary(current, buffer); saved = current; break; }
-				if (current) continue;
-				try { saved = await vault.createBinary(path, buffer); createdFiles.push(saved); break; }
-				catch (error) { if (!vault.getAbstractFileByPath(path)) throw error; }
-			}
-			if (!saved) throw new Error("Could not find an unused media filename");
+			const saved = await saveFile(vault, `${folder}/post_${post.id}_${item.kind}_${item.index}`, ext, buffer, replaceable, createdFiles);
 			items.push({ ...item, status: "downloaded", localPath: saved.path });
 		} catch (error) { items.push({ ...item, status: "failed", error: errorMessage(error) }); }
+	}
+	// Without an image of its own, the post's cover is its first video's thumbnail:
+	// downloaded with the images. On failure the cover uses the thumbnail URL.
+	const video = settings.downloadImages && !post.media.some((item) => item.kind === "image" && !item.quoted)
+		? items.find((item) => item.kind === "video" && !item.quoted && item.thumbnailUrl) : undefined;
+	if (video?.thumbnailUrl) {
+		try {
+			const url = mediaUrl(video.thumbnailUrl);
+			const response = await request(url);
+			if (response.status >= 400) throw new Error(`Media server returned ${response.status}`);
+			const type = Object.entries(response.headers).find(([name]) => name.toLowerCase() === "content-type")?.[1] || "";
+			const ext = extension({ kind: "image", sourceUrl: url, index: video.index }, type, url);
+			if (!response.arrayBuffer.byteLength) throw new Error("Media response is empty");
+			await ensureFolder(folder);
+			video.thumbnailPath = (await saveFile(vault, `${folder}/post_${post.id}_video_${video.index}_thumb`, ext, response.arrayBuffer, replaceable, createdFiles)).path;
+		} catch { /* The cover falls back to the thumbnail URL. */ }
 	}
 	return { items, createdFiles };
 }
