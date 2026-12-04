@@ -20,6 +20,8 @@ export interface PostData {
 	authorName: string;
 	authorScreenName: string;
 	authorUrl: string;
+	authorId?: string;
+	quoteAuthorId?: string;
 	text: string;
 	media: SourceMedia[];
 	/** Set for X Articles: the article headline. */

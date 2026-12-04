@@ -73,3 +73,17 @@ test('date properties are assigned the Date & time type when Obsidian supports i
 	delete h.app.metadataTypeManager; await plugin.clipPost('https://x.com/alice/status/8', false, '');
 	assert.deepEqual([...h.files.keys()].filter(path => path.endsWith('.md')).sort(), ['X Posts/Hello 1.md', 'X Posts/Hello.md']);
 });
+
+test('profile links use the permanent user ID when the API provides it, else the handle', () => {
+	const h = harness(), ref = { screenName: 'alice', statusId: '42' };
+	const p = h.normalizePostResponse({ tweet: { id: '42', text: 'Hi', author: { id: '1001', name: 'Alice', screen_name: 'alice' },
+		quote: { id: '40', url: 'https://x.com/carol/status/40', text: 'Q', author: { id: 2002, name: 'Carol', screen_name: 'carol' } } } }, 'fx', ref);
+	assert.equal(p.authorUrl, 'https://x.com/i/user/1001'); assert.equal(p.authorId, '1001'); assert.equal(p.quoteAuthorId, '2002');
+	const settings = h.normalizeSettings({ saveQuotedPosts: false });
+	const output = h.renderNote(note(p, { manualTags: [], autoTags: [] }), settings);
+	assert.equal(h.frontmatter(output).author_url, 'https://x.com/i/user/1001');
+	assert(output.includes('**[Alice](<https://x.com/i/user/1001>)**') && output.includes('[@alice](<https://x.com/i/user/1001>)'), output);
+	assert(output.includes('**[Carol](<https://x.com/i/user/2002>)**'), output);
+	assert.equal(h.normalizePostResponse({ tweet: { id: '42', text: 'Hi', author: { id: 'not-a-number', screen_name: 'alice' } } }, 'fx', ref).authorUrl, 'https://x.com/alice');
+	assert.equal(h.normalizePostResponse({ text: 'Hi', tweetID: '42', user_screen_name: 'alice', user_name: 'Alice' }, 'vx', ref).authorUrl, 'https://x.com/alice');
+});

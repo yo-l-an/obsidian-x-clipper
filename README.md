@@ -34,6 +34,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - Quoted posts are saved as their own notes in `quoted/` (media in `quoted/attachments/`) and embedded in the clipped note. (`19c4b35`)
 - Tags from the post's hashtags are now optional and off by default.
 - Default posts folder is `X Posts` (was `X_Posts`). (`02eae0d`)
+- Profile links use the permanent user ID instead of the handle. (`IHASH`)
 - X Articles start with their cover image and headline, as on X. (`df7b9b0`)
 - Removed automatic settings migrations and upstream legacy handling: settings are only written when you change them. (`482fa59`) (`f54b3d6`)
 - Clipping a post that was only quoted upgrades it: links move to the full clip and the quoted copy is removed. (`a9f9b94`)
@@ -113,7 +114,7 @@ The default note contains only the post, laid out like on X: **article cover and
 | Property | Content |
 |---|---|
 | tags | Tags as a list |
-| author_handle, author_url | Handle and profile link |
+| author_handle, author_url | Handle and profile link. The link uses the permanent user ID (`x.com/i/user/…`), so it keeps working after a handle change; without an ID (vxTwitter fallback) it uses the handle. |
 | type | `article` for X Articles, otherwise `post` |
 | post_url | Link to the post (also used to recognize already-saved posts) |
 | quoted_post_url | Link to the quoted post |
@@ -215,6 +216,7 @@ Use plain property names and flat scalar values/lists. Quote literal dates. Nest
 | quote_note | Wiki link to the quoted post's own note, e.g. `quoted_note: "[quote_note]"`. |
 | community_note | Community note text, if any. |
 | author_avatar_url, author_description, author_followers | Author profile picture URL (400px), bio and follower count. |
+| author_id | Numeric user ID, which does not change when the handle does. |
 | tags_inline | Markdown tags with #. |
 | media, images, videos | Media display respecting download results and skip settings. |
 | article_cover | The X Article cover image. Templates without it show the cover in `[media]` instead. |

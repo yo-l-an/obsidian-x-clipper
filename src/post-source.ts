@@ -84,6 +84,15 @@ function count(value: unknown): number | undefined {
 function text(value: unknown): string | undefined {
 	return typeof value === "string" && value.trim() ? value.trim() : undefined;
 }
+// X user IDs never change, unlike handles; x.com/i/user/<id> opens the current profile.
+export function userId(value: unknown): string | undefined {
+	const id = typeof value === "number" && Number.isSafeInteger(value) ? String(value) : value;
+	return typeof id === "string" && /^\d{1,25}$/.test(id) ? id : undefined;
+}
+export function profileUrl(id: string | undefined, screenName: string | undefined): string {
+	return id ? `https://x.com/i/user/${id}` : screenName ? `https://x.com/${screenName}` : "";
+}
+
 function handle(value: unknown): string | undefined {
 	return typeof value === "string" && /^[A-Za-z0-9_]{1,50}$/.test(value) ? value : undefined;
 }
@@ -140,7 +149,7 @@ function postMetadata(post: Record<string, unknown>, provider: "fx" | "vx"): Par
 		bookmarks: count(post.bookmarks), views: count(post.views), lang: text(post.lang),
 		replyTo, replyToUrl: replyId ? `https://x.com/${replyTo || "i"}/status/${replyId}` : undefined,
 		quoteUrl: quote ? canonicalPostUrl(quote.url) ?? (typeof quote.id === "string" && /^\d+$/.test(quote.id) ? `https://x.com/${handle(quoteAuthor.screen_name) || "i"}/status/${quote.id}` : undefined) : undefined,
-		quoteAuthorName: text(quoteAuthor.name), quoteAuthorScreenName: handle(quoteAuthor.screen_name), quoteAuthorAvatarUrl: httpsUrl(typeof quoteAuthor.avatar_url === "string" ? avatarUrl(quoteAuthor.avatar_url) : undefined),
+		quoteAuthorName: text(quoteAuthor.name), quoteAuthorId: userId(quoteAuthor.id), quoteAuthorScreenName: handle(quoteAuthor.screen_name), quoteAuthorAvatarUrl: httpsUrl(typeof quoteAuthor.avatar_url === "string" ? avatarUrl(quoteAuthor.avatar_url) : undefined),
 		quoteText: quote ? quoteArticle(quote).preview ?? text(stripShortLinks(quote.text)) : undefined,
 		quoteArticleTitle: quote ? quoteArticle(quote).title : undefined,
 		communityNote: typeof note === "string" ? text(note) : text(record(note).text),
@@ -177,10 +186,11 @@ export function normalizePostResponse(value: unknown, provider: "fx" | "vx", ref
 	const rawHandle = provider === "fx" ? author.screen_name : post.user_screen_name;
 	const handle = typeof rawHandle === "string" && /^[A-Za-z0-9_]{1,50}$/.test(rawHandle) ? rawHandle : reference.screenName;
 	const rawName = provider === "fx" ? author.name : post.user_name;
+	const authorId = userId(provider === "fx" ? author.id : post.user_id);
 	return {
 		id: reference.statusId, url: `https://x.com/${handle || "i"}/status/${reference.statusId}`,
 		authorName: typeof rawName === "string" && rawName.trim() ? rawName : handle || "Unknown",
-		authorScreenName: handle, authorUrl: handle ? `https://x.com/${handle}` : "",
+		authorScreenName: handle, authorUrl: profileUrl(authorId, handle), ...(authorId ? { authorId } : {}),
 		text: articleText || (typeof post.text === "string" ? post.text : ""),
 		media: items.map((item, index) => ({ ...item, index: index + 1 })),
 		...(articleText ? { textIsMarkdown: true } : {}),

@@ -3,6 +3,7 @@ import { DEFAULT_DATE_FORMAT, DEFAULT_LABELS, DEFAULT_FRONTMATTER_TEMPLATE, DEFA
 import type { XClipperSettings } from "./constants";
 import { mediaUrl } from "./media";
 import { INLINE_MEDIA_MARKER } from "./article";
+import { profileUrl } from "./post-source";
 import type { MediaResult, NoteData, PostData, SourceMedia } from "./types";
 import { isMediaVariable, mediaDisplayWidth, parseMediaSizeOptions } from "./media-size";
 import type { MediaSizeOptions } from "./media-size";
@@ -13,7 +14,7 @@ export const DATA_VARIABLES = [
 	"image_count", "video_count", "downloaded_media_count", "date_saved", "saved_display", "post_type",
 	"date_posted", "posted_display", "likes", "reposts", "replies", "quotes", "bookmarks", "views", "lang",
 	"reply_to", "reply_to_url", "quote_url", "quote_author_name", "quote_author_screen_name", "quote_author_avatar_url", "quote_text", "quote_note", "community_note",
-	"author_avatar_url", "author_description", "author_followers",
+	"author_avatar_url", "author_description", "author_followers", "author_id",
 ] as const;
 export const DISPLAY_VARIABLES = ["tags_inline", "media", "images", "videos", "image_links", "video_links", "author_line", "original_line", "saved_line", "properties",
 	"posted_line", "reply_line", "quote_block", "community_note_block", "stats_line", "poll_block", "author_avatar", "author_header", "article_cover"] as const;
@@ -28,7 +29,7 @@ export const VARIABLE_GROUPS: ReadonlyArray<{ name: string; variables: ReadonlyA
 	] },
 	{ name: "Author", variables: [
 		["author_name", "Display name"], ["author_screen_name", "Handle without @"], ["author_url", "Profile link"],
-		["author_description", "Profile bio"], ["author_followers", "Follower count"], ["author_avatar_url", "Profile picture URL"],
+		["author_description", "Profile bio"], ["author_followers", "Follower count"], ["author_avatar_url", "Profile picture URL"], ["author_id", "Numeric user ID (does not change when the handle does)"],
 		["author_avatar", "Profile picture, shown from X (not downloaded)"], ["author_header", "Profile picture, name and @handle, like on X"],
 	] },
 	{ name: "Dates", variables: [
@@ -320,7 +321,7 @@ function renderAuthorHeader(post: PostData, avatar: string): string {
 // title, the quoted author (the same x-author callout, nested), then text and media.
 function renderQuote(post: PostData, media: string[], labels: typeof DEFAULT_LABELS): string {
 	const screenName = post.quoteAuthorScreenName;
-	const profile = screenName ? `https://x.com/${screenName}` : undefined;
+	const profile = profileUrl(post.quoteAuthorId, screenName) || undefined;
 	const avatar = remoteAvatar(post.quoteAuthorAvatarUrl, screenName, 40);
 	const label = labels.quoteLink.trim() || DEFAULT_LABELS.quoteLink;
 	const title = post.quoteUrl ? ` ${link(label, post.quoteUrl)}` : "";
@@ -410,7 +411,7 @@ function metadataValues(post: PostData, settings: XClipperSettings): Array<[stri
 		["reply_to", optional(post.replyTo)], ["reply_to_url", optional(post.replyToUrl)],
 		["quote_url", optional(post.quoteUrl)], ["quote_author_name", optional(post.quoteAuthorName)],
 		["quote_author_screen_name", optional(post.quoteAuthorScreenName)], ["quote_author_avatar_url", optional(post.quoteAuthorAvatarUrl)], ["quote_text", optional(post.quoteText)],
-		["community_note", optional(post.communityNote)], ["author_avatar_url", optional(post.authorAvatarUrl)],
+		["community_note", optional(post.communityNote)], ["author_avatar_url", optional(post.authorAvatarUrl)], ["author_id", optional(post.authorId)],
 		["author_description", optional(post.authorDescription)], ["author_followers", optional(post.authorFollowers)],
 	];
 }
