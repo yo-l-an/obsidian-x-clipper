@@ -8,10 +8,10 @@ export type ShortLinkChoice = { expand: boolean; remember: boolean };
 // Asks before contacting t.co. Closing the dialog keeps the t.co links.
 export class ShortLinkModal extends Modal {
 	private choice: ShortLinkChoice = { expand: false, remember: false };
-	constructor(app: App, count: number, private resolve: (choice: ShortLinkChoice) => void) {
+	constructor(app: App, count: number, private resolve: (choice: ShortLinkChoice) => void, inBatch = false) {
 		super(app);
 		this.setTitle("Expand shortened links?");
-		this.contentEl.createEl("p", { text: `This post still contains ${count === 1 ? "1 shortened t.co link" : `${count} shortened t.co links`}. X Clipper can look up where ${count === 1 ? "it leads" : "they lead"} and save the full ${count === 1 ? "URL" : "URLs"} instead.` });
+		this.contentEl.createEl("p", { text: `This post still contains ${count === 1 ? "1 shortened t.co link" : `${count} shortened t.co links`}. X Clipper can look up where ${count === 1 ? "it leads" : "they lead"} and save the full ${count === 1 ? "URL" : "URLs"} instead.${inBatch ? " Your answer also applies to the other posts in this batch." : ""}` });
 		this.contentEl.createEl("p", { text: "This sends one request per link to t.co, X's link shortener. The linked sites themselves are not visited. Links that cannot be resolved stay as they are.", cls: "setting-item-description" });
 		let remember = false;
 		new Setting(this.contentEl).setName("Remember my choice").setDesc("Change it later in the settings under Expand remaining t.co links.").addToggle((toggle) => toggle.setValue(false).onChange((value) => { remember = value; }));

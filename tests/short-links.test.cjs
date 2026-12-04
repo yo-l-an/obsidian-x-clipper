@@ -47,6 +47,23 @@ test('ask mode only contacts t.co after approval and can remember the choice', a
 	assert.match(h.notices.at(-3) + h.notices.join('|'), /Expanded 1 of 1 t\.co link/);
 });
 
+test('a batch asks about t.co links once and applies the answer to every post', async () => {
+	for (const expand of [true, false]) {
+		const h = harness(), plugin = new h.Plugin(); await plugin.loadSettings(); const asked = []; const requests = [];
+		plugin.askToExpandShortLinks = async (count, inBatch) => { asked.push(inBatch); return { expand, remember: false }; };
+		h.setRequest(async ({ url }) => {
+			requests.push(url);
+			if (url.startsWith('https://t.co/')) return { status: 200, headers: {}, text: page('https://example.com/article') };
+			const id = url.match(/(\d+)$/)[1];
+			return { status: 200, json: { tweet: { id, text: `Read https://t.co/L${id}`, author: { name: 'Alice', screen_name: 'alice' } } } };
+		});
+		await plugin.clipPosts(['https://x.com/alice/status/7', 'https://x.com/alice/status/8', 'https://x.com/alice/status/9'], false, '');
+		assert.deepEqual(asked, [true]); assert.equal(plugin.settings.expandShortLinks, 'ask');
+		assert.equal(requests.filter(u => u.startsWith('https://t.co/')).length, expand ? 3 : 0);
+		assert.equal(/Expanded 3 of 3 t\.co links/.test(h.notices.at(-1)), expand); assert(!h.notices.slice(0, -1).some(n => /^Expanded/.test(n)));
+	}
+});
+
 test('always and never modes do not prompt', async () => {
 	for (const mode of ['always', 'never']) {
 		const h = harness(), plugin = new h.Plugin(); await plugin.loadSettings(); plugin.settings.expandShortLinks = mode;
