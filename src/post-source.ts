@@ -1,7 +1,7 @@
 import { record } from "./constants";
 import { avatarUrl } from "./media";
 import { articleCoverUrl, articleMedia, articleTitle, articleToMarkdown, inlineMediaUrls } from "./article";
-import type { Poll, PostData, PostReference, SourceMedia } from "./types";
+import type { Poll, PostData, PostReference, SourceMedia, VideoEncoding } from "./types";
 
 const POST_HOSTS = new Set(["x.com", "www.x.com", "mobile.x.com", "m.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com", "m.twitter.com"]);
 export function parsePostUrl(input: string): PostReference | null {
@@ -55,21 +55,25 @@ export function originalImageUrl(value: string): string {
 		return url.href;
 	} catch { return value; }
 }
-// Videos above 1080p (4K is around 25 Mbit/s) are too large to hold in memory on phones.
+// Videos above 1080p (4K is around 25 Mbit/s) are rarely worth their size.
 const MAX_VIDEO_SIDE = 1080;
 function videoShortSide(url: string): number | undefined {
 	const size = url.match(/\/(\d{2,5})x(\d{2,5})\//);
 	return size ? Math.min(Number(size[1]), Number(size[2])) : undefined;
 }
-// Use the highest-bitrate MP4 up to 1080p when the API lists the available encodings.
-export function bestVideoUrl(fallback: string, variants: unknown): string {
-	if (!Array.isArray(variants)) return fallback;
+// MP4 encodings in order of preference: up to 1080p from the highest bitrate down,
+// then larger ones from the smallest up.
+export function videoEncodings(variants: unknown): VideoEncoding[] {
+	if (!Array.isArray(variants)) return [];
 	const mp4 = variants.map(record)
 		.filter((variant): variant is Record<string, unknown> & { url: string } => typeof variant.url === "string" && (variant.content_type === "video/mp4" || /\.mp4(?:$|\?)/.test(variant.url)))
-		.sort((a, b) => (Number(b.bitrate) || 0) - (Number(a.bitrate) || 0));
-	const fitting = mp4.filter((variant) => (videoShortSide(variant.url) ?? 0) <= MAX_VIDEO_SIDE);
-	const best = fitting[0] ?? mp4[mp4.length - 1];
-	return best?.url ?? fallback;
+		.map((variant) => ({ url: variant.url, ...(typeof variant.bitrate === "number" && variant.bitrate > 0 ? { bitrate: variant.bitrate } : {}) }))
+		.sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0));
+	const fits = (item: VideoEncoding): boolean => (videoShortSide(item.url) ?? 0) <= MAX_VIDEO_SIDE;
+	return [...mp4.filter(fits), ...mp4.filter((item) => !fits(item)).reverse()];
+}
+export function bestVideoUrl(fallback: string, variants: unknown): string {
+	return videoEncodings(variants)[0]?.url ?? fallback;
 }
 function fxMedia(post: Record<string, unknown>): SourceMedia[] {
 	const media = record(post.media);
@@ -98,8 +102,12 @@ function mediaItem(value: unknown, kind?: SourceMedia["kind"]): SourceMedia {
 	const height = item.height ?? size.height;
 	const dimension = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= 1000000;
 	const thumbnail = type === "video" ? twimgUrl(item.thumbnail_url) : undefined;
+	const encodings = type === "video" ? videoEncodings(item.variants) : [];
+	const seconds = typeof item.duration === "number" ? item.duration : typeof item.duration_millis === "number" ? item.duration_millis / 1000 : undefined;
 	return {
-		kind: type, sourceUrl: type === "image" ? originalImageUrl(item.url) : bestVideoUrl(item.url, item.variants), index: 0,
+		kind: type, sourceUrl: type === "image" ? originalImageUrl(item.url) : encodings[0]?.url ?? item.url, index: 0,
+		...(encodings.length ? { encodings } : {}),
+		...(seconds !== undefined && Number.isFinite(seconds) && seconds > 0 ? { duration: seconds } : {}),
 		...(dimension(width) && dimension(height) ? { width, height } : {}),
 		...(thumbnail ? { thumbnailUrl: thumbnail } : {}),
 	};

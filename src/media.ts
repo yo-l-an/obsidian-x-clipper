@@ -1,4 +1,4 @@
-import { requestUrl, TFile, normalizePath } from "obsidian";
+import { requestUrl, TFile, normalizePath, Platform } from "obsidian";
 import type { Vault } from "obsidian";
 import type { XClipperSettings } from "./constants";
 import { errorMessage } from "./types";
@@ -36,21 +36,47 @@ async function saveFile(vault: Vault, base: string, ext: string, buffer: ArrayBu
 	}
 	throw new Error("Could not find an unused media filename");
 }
-export type MediaRequest = (url: string) => Promise<{ status: number; headers: Record<string, string>; arrayBuffer: ArrayBuffer }>;
+export type MediaRequest = (url: string, method?: "GET" | "HEAD") => Promise<{ status: number; headers: Record<string, string>; arrayBuffer: ArrayBuffer }>;
+// A download is held in memory whole, so a long video can crash the app (phones first).
+// Larger videos are linked instead of saved.
+export function maxVideoBytes(): number { return (Platform.isMobile ? 40 : 300) * 1024 * 1024; }
+const megabytes = (bytes: number): string => `${Math.ceil(bytes / 1024 / 1024)} MB`;
+function header(headers: Record<string, string>, name: string): string {
+	return Object.entries(headers).find(([key]) => key.toLowerCase() === name)?.[1] || "";
+}
+// The encoding to download: the best one whose size (bitrate × length) fits the
+// limit. Without that information the server is asked for the file size first.
+async function videoToDownload(item: SourceMedia, request: MediaRequest, limit: number): Promise<string> {
+	const tooLarge = (bytes: number): Error => new Error(`Video too large to download (about ${megabytes(bytes)}; the limit is ${megabytes(limit)}). It is linked instead`);
+	const sized = item.duration ? (item.encodings ?? []).filter((encoding) => encoding.bitrate) : [];
+	if (sized.length) {
+		const size = (bitrate: number): number => bitrate * (item.duration as number) / 8;
+		const fitting = sized.find((encoding) => size(encoding.bitrate as number) <= limit);
+		if (fitting) return mediaUrl(fitting.url);
+		throw tooLarge(Math.min(...sized.map((encoding) => size(encoding.bitrate as number))));
+	}
+	const url = mediaUrl(item.sourceUrl);
+	let length = 0;
+	try {
+		const head = await request(url, "HEAD");
+		length = Number(header(head.headers, "content-length")) || 0;
+	} catch { /* Unknown size: try the download. */ }
+	if (length > limit) throw tooLarge(length);
+	return url;
+}
 // `replaceable` lists files (of a note being updated) that may be overwritten in
 // place, so their names and the links to them stay the same.
-export async function downloadMedia(post: PostData, settings: XClipperSettings, vault: Vault, ensureFolder: (path: string) => Promise<void>, request: MediaRequest = (url) => requestUrl({ url, method: "GET" }), replaceable?: ReadonlySet<string>): Promise<{ items: MediaResult[]; createdFiles: TFile[] }> {
+export async function downloadMedia(post: PostData, settings: XClipperSettings, vault: Vault, ensureFolder: (path: string) => Promise<void>, request: MediaRequest = (url, method = "GET") => requestUrl({ url, method }), replaceable?: ReadonlySet<string>, videoLimit = maxVideoBytes()): Promise<{ items: MediaResult[]; createdFiles: TFile[] }> {
 	const items: MediaResult[] = [];
 	const createdFiles: TFile[] = [];
 	const folder = normalizePath(settings.postsFolder ? `${settings.postsFolder}/attachments` : "attachments");
 	for (const item of post.media) {
 		if (!(item.kind === "image" ? settings.downloadImages : settings.downloadVideos)) { items.push({ ...item, status: "skipped" }); continue; }
 		try {
-			const url = mediaUrl(item.sourceUrl);
+			const url = item.kind === "video" ? await videoToDownload(item, request, videoLimit) : mediaUrl(item.sourceUrl);
 			const response = await request(url);
 			if (response.status >= 400) throw new Error(`Media server returned ${response.status}`);
-			const type = Object.entries(response.headers).find(([name]) => name.toLowerCase() === "content-type")?.[1] || "";
-			const ext = extension(item, type, url);
+			const ext = extension(item, header(response.headers, "content-type"), url);
 			const buffer = response.arrayBuffer;
 			if (!buffer.byteLength) throw new Error("Media response is empty");
 			await ensureFolder(folder);
