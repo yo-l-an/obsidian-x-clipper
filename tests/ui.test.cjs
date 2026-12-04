@@ -29,6 +29,7 @@ test('invalid URL and failed submissions keep modal input, successful save close
 test('several links are clipped in one go; failed links stay in the dialog', async () => {
 	const h = harness(); const calls = [];
 	const modal = new h.ClipPostModal(h.app, async (urls, open, tags, progress) => { calls.push(urls); progress(1, urls.length); return urls.slice(1); });
+	modal.open();
 	const area = h.widgets.find(w => w.kind === 'text' && !w.setting); const submit = h.widgets.find(w => w.label === 'Clip post');
 	await area.input('https://x.com/a/status/1\nnot-a-link'); await submit.click(); assert.equal(calls.length, 0); assert.match(h.notices.at(-1), /not-a-link/);
 	await area.input('https://x.com/a/status/1\n\nhttps://x.com/b/status/2, https://x.com/a/status/1'); assert.equal(submit.label, 'Clip 3 posts');
@@ -48,6 +49,15 @@ test('a long download closes the dialog; failed links reopen it for retry', asyn
 	assert.equal(areas.length, 2); assert.equal(areas[1].value, 'https://x.com/b/status/2\nhttps://x.com/c/status/3');
 	assert.equal(h.widgets.filter(w => w.setting === 'Tags').at(-1).value, '#art');
 	assert.equal(h.widgets.filter(w => w.label === 'Clip 2 posts').length, 1);
+	// Closed by hand during the save: failed links reopen it too.
+	let finish; const start = h.widgets.length;
+	const manual = new h.ClipPostModal(h.app, () => new Promise(resolve => { finish = resolve; }));
+	manual.open();
+	await h.widgets.slice(start).find(w => w.kind === 'text' && !w.setting).input('https://x.com/a/status/1\nhttps://x.com/b/status/2');
+	const clicked = h.widgets.slice(start).find(w => w.label === 'Clip 2 posts').click();
+	manual.close(); finish(['https://x.com/b/status/2']); await clicked;
+	const reopened = h.widgets.slice(start).filter(w => w.kind === 'text' && !w.setting);
+	assert.equal(reopened.length, 2); assert.equal(reopened[1].value, 'https://x.com/b/status/2');
 	// Nothing failed: no new dialog.
 	const before = h.widgets.length;
 	const ok = new h.ClipPostModal(h.app, async (urls, open, tags, progress) => { progress('Downloading', 0, 0); return []; });

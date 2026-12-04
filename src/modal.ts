@@ -62,13 +62,15 @@ export type ClipProgress = (step: "Fetching" | "Saving" | "Downloading", current
 export type ClipSubmit = (urls: string[], shouldOpen: boolean, tags: string, progress: ClipProgress, thread: boolean) => Promise<string[]>;
 
 export class ClipPostModal extends Modal {
+	private shown = false;
+	onOpen(): void { this.shown = true; }
+	onClose(): void { this.shown = false; }
 	// `initialUrls` prefills the links, as when the dialog reopens with failed links.
 	constructor(app: App, onSubmit: ClipSubmit, openAfterSave = false, suggestedTags: string[] = [], lastUsedTags: string[] = [], clipThreads = false, initialUrls = "") {
 		super(app);
 		this.setTitle("Clip post");
 		let url = initialUrls;
-		// Set when the dialog closed itself for a background download; failed links then reopen it.
-		let backgrounded = false;
+
 		let tags = normalizeTags(lastUsedTags).map((tag) => `#${tag}`).join(" ");
 		let shouldOpen = openAfterSave;
 		let thread = clipThreads;
@@ -129,11 +131,14 @@ export class ClipPostModal extends Modal {
 		new Setting(this.contentEl).setName("Clip whole thread").setDesc("Save the author's whole thread in one note, from any of its posts").addToggle((toggle) => toggle.setValue(thread).onChange((value) => { thread = value; }));
 		new Setting(this.contentEl).setName("Open after saving").addToggle((toggle) => toggle.setValue(shouldOpen).onChange((value) => { shouldOpen = value; }));
 		new Setting(this.contentEl)
-			.addButton((button) => button.setButtonText("Close").setTooltip("Closing the dialog does not cancel an active save.").onClick(() => this.close()))
+			.addButton((button) => button.setButtonText("Close").setTooltip("Closing the dialog does not cancel an active save. Links that fail reopen it.").onClick(() => this.close()))
 			.addButton((button) => (submitButton = button).setButtonText(linkCount() > 1 ? `Clip ${linkCount()} posts` : "Clip post").setCta().onClick(async () => {
 			if (busy) return;
+			let urls: string[] = [];
+			// Closed during the save (by a long download or by hand): reopen with the failed links.
+			const reopen = (failed: string[]): void => new ClipPostModal(app, onSubmit, shouldOpen, suggestedTags, normalizeTags(tags.trim().split(/\s+/).filter(Boolean)), thread, failed.join("\n")).open();
 			try {
-				const urls = parsePostUrls(url);
+				urls = parsePostUrls(url);
 				parseManualTags(tags);
 				busy = true;
 				button.setDisabled(true).setButtonText("Saving...");
@@ -143,17 +148,17 @@ export class ClipPostModal extends Modal {
 				syncButtons();
 				const failed = await onSubmit(urls, shouldOpen, tags, (step, current, total) => {
 					// A long download shows its own notice and goes on without the dialog.
-					if (step === "Downloading" && !backgrounded) { backgrounded = true; this.close(); }
+					if (step === "Downloading" && this.shown) this.close();
 					else button.setButtonText(`${step} ${current} of ${total}...`);
 				}, thread);
 				if (!failed.length) { this.close(); return; }
-				if (backgrounded) {
-					new ClipPostModal(app, onSubmit, shouldOpen, suggestedTags, normalizeTags(tags.trim().split(/\s+/).filter(Boolean)), thread, failed.join("\n")).open();
-					return;
-				}
+				if (!this.shown) { reopen(failed); return; }
 				url = failed.join("\n");
 				urlInput.setValue(url);
-			} catch (error) { new Notice(`Could not save post: ${errorMessage(error)}`); }
+			} catch (error) {
+				new Notice(`Could not save post: ${errorMessage(error)}`);
+				if (busy && !this.shown) reopen(urls);
+			}
 			finally {
 				busy = false;
 				button.setDisabled(false);
