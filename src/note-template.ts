@@ -297,37 +297,40 @@ function remoteAvatar(url: string | undefined, handle: string | undefined, size 
 
 type Author = { name?: string; screenName?: string; url?: string };
 
-// Picture and bold name on the first line, @handle (and extras) underneath, as on X.
-function authorLines(author: Author, avatar: string, extra = ""): string[] {
+// Picture and bold name on the first line, @handle underneath, as on X.
+function authorLines(author: Author, avatar: string): string[] {
 	const name = (author.name || "").replace(/[\r\n]+/g, " ");
-	if (!name && !author.screenName) return extra ? [`${avatar ? `${avatar} ` : ""}${extra}`] : [];
+	if (!name && !author.screenName) return [];
 	const nameLink = author.url ? `**${link(name || `@${author.screenName}`, author.url)}**` : `**${escapeMarkdown(name || `@${author.screenName}`)}**`;
 	const handle = author.screenName && name ? (author.url ? link(`@${author.screenName}`, author.url) : escapeMarkdown(`@${author.screenName}`)) : "";
-	const second = [handle, extra].filter(Boolean).join(" · ");
-	return [`${avatar ? `${avatar} ` : ""}${nameLink}${second ? "  " : ""}`, ...(second ? [second] : [])];
+	return [`${avatar ? `${avatar} ` : ""}${nameLink}${handle ? "  " : ""}`, ...(handle ? [handle] : [])];
 }
 
 // An "x-author" callout; the plugin's stylesheet lays it out like X (round
 // picture, name, @handle underneath). Without the stylesheet it is a plain callout.
-function renderAuthorHeader(post: PostData, avatar: string): string {
-	const lines = authorLines({ name: post.authorName, screenName: post.authorScreenName, url: post.authorUrl }, avatar);
-	return lines.length ? ["> [!x-author]", ...lines.map((line) => `> ${line}`)].join("\n") : "";
+function authorCallout(lines: string[]): string[] {
+	return lines.length ? ["> [!x-author]", ...lines.map((line) => `> ${line}`)] : [];
 }
 
-// An "x-quote" callout styled like X's quote card: author, then text and media.
+function renderAuthorHeader(post: PostData, avatar: string): string {
+	return authorCallout(authorLines({ name: post.authorName, screenName: post.authorScreenName, url: post.authorUrl }, avatar)).join("\n");
+}
+
+// An "x-quote" callout styled like X's quote card: the "View post" link as its
+// title, the quoted author (the same x-author callout, nested), then text and media.
 function renderQuote(post: PostData, media: string[], labels: typeof DEFAULT_LABELS): string {
 	const screenName = post.quoteAuthorScreenName;
 	const profile = screenName ? `https://x.com/${screenName}` : undefined;
 	const avatar = remoteAvatar(post.quoteAuthorAvatarUrl, screenName, 40);
 	const label = labels.quoteLink.trim() || DEFAULT_LABELS.quoteLink;
-	const viewPost = post.quoteUrl ? link(label, post.quoteUrl) : "";
-	const header = authorLines({ name: post.quoteAuthorName, screenName, url: profile }, avatar, viewPost);
+	const title = post.quoteUrl ? ` ${link(label, post.quoteUrl)}` : "";
+	const header = authorCallout(authorLines({ name: post.quoteAuthorName, screenName, url: profile }, avatar));
 	const content = [
 		...(post.quoteArticleTitle ? [`**${escapeMarkdown(post.quoteArticleTitle)}**`] : []),
 		...(post.quoteText ? formatPostText(post.quoteText).split(/\r?\n/) : []),
 	];
 	const lines = [...header, ...(header.length && content.length ? [""] : []), ...content, ...media.flatMap((item) => ["", ...item.split("\n")])];
-	return ["> [!x-quote]", ...lines.map((line) => (line.trim() ? `> ${line}` : ">"))].join("\n");
+	return [`> [!x-quote]${title}`, ...lines.map((line) => (line.trim() ? `> ${line}` : ">"))].join("\n");
 }
 
 function renderPoll(poll: NonNullable<PostData["poll"]>, labels: typeof DEFAULT_LABELS): string {

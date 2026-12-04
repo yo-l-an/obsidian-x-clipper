@@ -434,40 +434,50 @@ video[data-x-clipper-sized="true"] {
   mix-blend-mode: normal;
 }
 
+/* The title holds the "View post" link; without a link it would read "X-quote". */
 .callout[data-callout="x-quote"] > .callout-title {
+  padding: 0 0 8px;
+  gap: 0;
+  font-size: var(--font-ui-small);
+  font-weight: normal;
+}
+
+.callout[data-callout="x-quote"] > .callout-title:not(:has(a)),
+.callout[data-callout="x-quote"] > .callout-title > .callout-icon {
   display: none;
 }
 
+.callout[data-callout="x-quote"] > .callout-title a {
+  color: var(--text-muted);
+  text-decoration: none;
+}
+
 .callout[data-callout="x-quote"] > .callout-content {
+  padding: 0;
   overflow: visible;
 }
 
-.callout[data-callout="x-quote"] > .callout-content > p:first-child {
-  display: flow-root;
+.callout[data-callout="x-quote"] > .callout-content > :last-child {
+  margin-bottom: 0;
+}
+
+.callout[data-callout="x-quote"] .callout[data-callout="x-author"] img,
+.callout[data-callout="x-quote"] .callout[data-callout="x-author"] .x-clipper-avatar-placeholder {
+  width: 40px;
+  height: 40px;
+  margin-right: 10px;
+}
+
+.callout[data-callout="x-quote"] .callout[data-callout="x-author"] > .callout-content > p {
   min-height: 40px;
   line-height: 20px;
 }
 
-.callout[data-callout="x-quote"] > .callout-content > p:first-child img,
-.callout[data-callout="x-quote"] > .callout-content > p:first-child .x-clipper-avatar-placeholder {
-  float: left;
-  width: 40px;
-  height: 40px;
-  margin: 0 10px 0 0;
-  border-radius: 50%;
-  object-fit: cover;
+.callout[data-callout="x-quote"] .callout[data-callout="x-author"] {
+  margin-bottom: 0.75em;
 }
 
-.callout[data-callout="x-quote"] > .callout-content > p:first-child a {
-  text-decoration: none;
-  color: var(--text-muted);
-}
-
-.callout[data-callout="x-quote"] > .callout-content > p:first-child strong a {
-  color: var(--text-normal);
-}
-
-.callout[data-callout="x-quote"] img {
+.callout[data-callout="x-quote"] > .callout-content img:not(.callout[data-callout="x-author"] img) {
   border-radius: 12px;
 }
 
@@ -537,7 +547,7 @@ video[data-x-clipper-sized="true"] {
 
 /* Author names and handles read as text, as on X: no external-link icon. */
 .callout[data-callout="x-author"] a.external-link,
-.callout[data-callout="x-quote"] > .callout-content > p:first-child a.external-link {
+.callout[data-callout="x-quote"] > .callout-title a.external-link {
   padding-inline-end: 0;
   background-image: none;
 }

@@ -216,7 +216,7 @@ Use plain property names and flat scalar values/lists. Quote literal dates. Nest
 | image_links, video_links | Explicit safe URL links, even when skip mode is omit. |
 | author_line, original_line, saved_line, posted_line, reply_line | Complete Markdown lines using the configured labels. |
 | author_header, author_avatar | Profile picture, name and @handle laid out like on X (an `x-author` callout styled by the plugin), or just the picture. The picture is shown from X, not downloaded. |
-| quote_block, community_note_block | Quoted post: an embed of its own note, or (when that note is off or unavailable, and in the editor preview) an X-style card (`[!x-quote]` callout: profile picture, name, @handle, then its text, images and videos); community note as a `[!note]` callout. |
+| quote_block, community_note_block | Quoted post: an embed of its own note, or (when that note is off or unavailable, and in the editor preview) an X-style card (`[!x-quote]` callout: a View post link on top, the quoted author's picture, name and @handle as a nested `[!x-author]` callout, then its text, images and videos); community note as a `[!note]` callout. |
 | poll_block | Poll options with their final or current percentages. |
 | stats_line | Engagement counts using the Stats format. |
 | properties | Static table of final frontmatter values. |
