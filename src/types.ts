@@ -9,6 +9,8 @@ export interface SourceMedia {
 	quoted?: boolean;
 	/** X Article media placed inside the article text rather than in [media]. */
 	inline?: boolean;
+	/** X Article cover image, shown by [article_cover] (in [media] if the template lacks it). */
+	cover?: boolean;
 }
 export interface PollChoice { label: string; votes?: number; percentage?: number; }
 export interface Poll { choices: PollChoice[]; totalVotes?: number; endsAt?: Date; }

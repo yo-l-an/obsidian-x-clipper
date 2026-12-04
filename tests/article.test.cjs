@@ -97,13 +97,19 @@ test('article links with a post ID are accepted; internal article IDs get a help
 	assert.equal(h.postUrlError('https://example.com'), 'Enter a valid X/Twitter post URL.');
 });
 
-test('article images are placed where they appear in the text; the cover stays in [media]', () => {
+test('article images are placed where they appear in the text; the cover goes on top', () => {
 	const h = harness();
 	const p = h.normalizePostResponse({ tweet: { id: '42', text: 'https://t.co/abc', author: { name: 'Alice', screen_name: 'alice' }, article: inlineArticle } }, 'fx', ref42);
-	assert.deepEqual(plain(p.media.map(m => [m.sourceUrl.split('/').pop(), !!m.inline])), [['cover.jpg', false], ['diagram.jpg', true]]);
+	assert.deepEqual(plain(p.media.map(m => [m.sourceUrl.split('/').pop(), !!m.inline, !!m.cover])), [['cover.jpg', false, true], ['diagram.jpg', true, false]]);
 	const media = p.media.map(m => ({ ...m, status: 'downloaded', localPath: `X Posts/attachments/${m.sourceUrl.split('/').pop()}` }));
 	const output = h.renderNote({ post: p, media, manualTags: [], autoTags: [], savedAt: new Date('2026-01-01T12:00:00Z') }, h.normalizeSettings());
-	assert(output.includes('Before the diagram.\n\n![[X Posts/attachments/diagram.jpg]]\n\nAfter the diagram.\n\n![[X Posts/attachments/cover.jpg]]'), output);
+	const body = output.slice(output.indexOf('\n---\n') + 5);
+	assert(body.trimStart().startsWith('![[X Posts/attachments/cover.jpg]]'), body);
+	assert(body.indexOf('cover.jpg') < body.indexOf('> [!x-author]'));
+	assert(body.includes('Before the diagram.\n\n![[X Posts/attachments/diagram.jpg]]\n\nAfter the diagram.'), body);
+	assert.equal(body.split('cover.jpg').length, 2, 'the cover is shown once');
+	const custom = h.renderNote({ post: p, media, manualTags: [], autoTags: [], savedAt: new Date() }, h.normalizeSettings({ templateMode: 'custom', frontmatterTemplate: '', noteTemplate: '[post_text]\n\n[media]' }));
+	assert(custom.trimEnd().endsWith('![[X Posts/attachments/cover.jpg]]'), 'without [article_cover] the cover stays in [media]');
 	assert(!output.includes(''));
 	const fm = h.frontmatter(output); assert.equal(fm.type, 'article'); assert.equal(fm.image_count, 2);
 	const yaml = h.renderNote({ post: p, media, manualTags: [], autoTags: [], savedAt: new Date() }, h.normalizeSettings({ templateMode: 'custom', noteTemplate: 'x', frontmatterTemplate: 'text: "[post_text]"' }));

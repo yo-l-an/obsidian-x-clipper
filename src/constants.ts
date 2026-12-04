@@ -3,11 +3,13 @@ export const X_ICON_SVG = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 
 
 // Only the post itself, laid out like on X. Technical and filterable data is in
 // the frontmatter (Obsidian's Properties), and the file name serves as the title.
-export const DEFAULT_NOTE_TEMPLATE = `[author_header][if reply_line]
+export const DEFAULT_NOTE_TEMPLATE = `[if article_cover][article_cover]
 
-[reply_line][/if][if article_title]
+[/if][if article_title]# [article_title]
 
-# [article_title][/if][if post_text]
+[/if][author_header][if reply_line]
+
+[reply_line][/if][if post_text]
 
 [post_text][/if][if media]
 

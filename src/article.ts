@@ -161,6 +161,12 @@ export function articleToMarkdown(article: unknown): string {
 	}, "");
 }
 
+// URL of the article's cover image, if it has a usable one.
+export function articleCoverUrl(article: unknown): string | undefined {
+	const cover = record(article).cover_media;
+	return cover === undefined || cover === null ? undefined : articleMediaItem(cover)?.sourceUrl;
+}
+
 export function articleTitle(article: unknown): string {
 	const title = record(article).title;
 	return typeof title === "string" ? title.replace(/\s+/g, " ").trim() : "";

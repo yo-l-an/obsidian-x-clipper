@@ -1,6 +1,6 @@
 import { record } from "./constants";
 import { avatarUrl } from "./media";
-import { articleMedia, articleTitle, articleToMarkdown, inlineMediaUrls } from "./article";
+import { articleCoverUrl, articleMedia, articleTitle, articleToMarkdown, inlineMediaUrls } from "./article";
 import type { Poll, PostData, PostReference, SourceMedia } from "./types";
 
 const POST_HOSTS = new Set(["x.com", "www.x.com", "mobile.x.com", "m.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com", "m.twitter.com"]);
@@ -156,7 +156,11 @@ export function normalizePostResponse(value: unknown, provider: "fx" | "vx", ref
 	let items: SourceMedia[] = provider === "vx" ? list(post.media_extended).map((item) => mediaItem(item)) : fxMedia(post);
 	const article = provider === "fx" && post.article && typeof post.article === "object" ? post.article : undefined;
 	const articleText = article ? articleToMarkdown(article) : "";
-	if (article) items = [...items, ...articleMedia(article, items.map((item) => item.sourceUrl), inlineMediaUrls(articleText)).map((item) => ({ ...item, index: 0 }))];
+	if (article) {
+		items = [...items, ...articleMedia(article, items.map((item) => item.sourceUrl), inlineMediaUrls(articleText)).map((item) => ({ ...item, index: 0 }))];
+		const coverUrl = articleCoverUrl(article);
+		items = items.map((item) => item.sourceUrl === coverUrl && !item.inline ? { ...item, cover: true } : item);
+	}
 	if ((post.text !== undefined && typeof post.text !== "string") || (typeof post.text !== "string" && !items.length && !articleText)) throw new Error("API response does not contain a valid post");
 	// Quoted post media (FxTwitter only); invalid entries are skipped rather than failing the clip.
 	if (provider === "fx" && post.quote && typeof post.quote === "object") {

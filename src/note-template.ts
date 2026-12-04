@@ -16,7 +16,7 @@ export const DATA_VARIABLES = [
 	"author_avatar_url", "author_description", "author_followers",
 ] as const;
 export const DISPLAY_VARIABLES = ["tags_inline", "media", "images", "videos", "image_links", "video_links", "author_line", "original_line", "saved_line", "properties",
-	"posted_line", "reply_line", "quote_block", "community_note_block", "stats_line", "poll_block", "author_avatar", "author_header"] as const;
+	"posted_line", "reply_line", "quote_block", "community_note_block", "stats_line", "poll_block", "author_avatar", "author_header", "article_cover"] as const;
 const knownVariables = new Set<string>([...DATA_VARIABLES, ...DISPLAY_VARIABLES]);
 
 export type VariableName = typeof DATA_VARIABLES[number] | typeof DISPLAY_VARIABLES[number];
@@ -47,7 +47,7 @@ export const VARIABLE_GROUPS: ReadonlyArray<{ name: string; variables: ReadonlyA
 		["tags", "All tags (list)"], ["manual_tags", "Tags you typed (list)"], ["auto_tags", "Hashtags found in the post (list)"], ["tags_inline", "All tags as #tag text"],
 	] },
 	{ name: "Media", variables: [
-		["media", "Images and videos, in post order"], ["images", "Images only"], ["videos", "Videos only"],
+		["media", "Images and videos, in post order"], ["article_cover", "X Article cover image (otherwise part of [media])"], ["images", "Images only"], ["videos", "Videos only"],
 		["image_links", "Image URL links"], ["video_links", "Video URL links"], ["image_urls", "Image URLs (list)"], ["video_urls", "Video URLs (list)"],
 		["image_paths", "Downloaded image paths (list)"], ["video_paths", "Downloaded video paths (list)"],
 		["image_count", "Number of images"], ["video_count", "Number of videos"], ["downloaded_media_count", "Files downloaded"],
@@ -481,6 +481,10 @@ export function formatSavedDate(date: Date, format = DEFAULT_DATE_FORMAT): strin
 	return moment(date).format(format.trim() || DEFAULT_DATE_FORMAT);
 }
 
+function usesVariable(tokens: Token[], name: string): boolean {
+	return tokens.some((token) => token.kind !== "text" && (token.name === name || (token.kind === "if" && usesVariable(token.children, name))));
+}
+
 export function renderNote(data: NoteData, settings: XClipperSettings, compiled = compileTemplates(settings)): string {
 	const { post } = data;
 	const tags = normalizeTags([...data.manualTags, ...data.autoTags]);
@@ -510,7 +514,10 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 	};
 	body.set("post_text", post.textIsMarkdown ? post.text.replace(INLINE_MEDIA_MARKER, (_match, url: string) => inlineMedia(url)).replace(/\n{3,}/g, "\n\n").trim() : formatPostText(post.text));
 	body.set("tags_inline", tags.map((tag) => `#${tag}`).join(" "));
-	const ownMedia = data.media.filter((item) => !item.quoted && !item.inline);
+	// With [article_cover] in the template, the cover is shown there instead of in [media].
+	const coverApart = usesVariable(compiled.body, "article_cover");
+	const ownMedia = data.media.filter((item) => !item.quoted && !item.inline && !(coverApart && item.cover));
+	body.set("article_cover", data.media.filter((item) => item.cover && !item.quoted).map((item) => renderMedia(item, settings)).filter(Boolean).join("\n\n"));
 	body.set("media", ownMedia.map((item) => renderMedia(item, settings)).filter(Boolean).join("\n\n"));
 	for (const kind of ["image", "video"] as const) {
 		const items = ownMedia.filter((item) => item.kind === kind);

@@ -130,12 +130,12 @@ test('bracket conditions and YAML list misuse report validation errors', () => {
 	assert.throws(() => h.renderNote(note(), { ...settings, noteTemplate: '', frontmatterTemplate: 'tags: "prefix [tags]"' }), /entire value/);
 });
 
-test('legacy custom templates remain supported and untouched by settings migration', () => {
+test('{{variable}} custom templates remain supported and are kept as saved', () => {
 	const h = harness(), custom = '{{author_name}}\n{{post_text}}\n[unrelated]';
 	const settings = h.normalizeSettings({ templateMode: 'custom', noteTemplate: custom, frontmatterTemplate: 'name: "{{author_name}}"' });
 	assert.equal(settings.noteTemplate, custom); assert.equal(settings.frontmatterTemplate, 'name: "{{author_name}}"');
 	assert(h.renderNote(note(), settings).includes('Alice\nA post about'));
-	assert(h.DEFAULT_NOTE_TEMPLATE.startsWith('[author_header]')); assert(h.DEFAULT_FRONTMATTER_TEMPLATE.includes('"[tags]"'));
+	assert(h.DEFAULT_NOTE_TEMPLATE.includes('[/if][author_header]')); assert(h.DEFAULT_FRONTMATTER_TEMPLATE.includes('"[tags]"'));
 });
 
 test('saved date uses an English-friendly configurable format instead of a Japanese locale', () => {

@@ -34,6 +34,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - Quoted posts are saved as their own notes in `quoted/` (media in `quoted/attachments/`) and embedded in the clipped note. (`19c4b35`)
 - Tags from the post's hashtags are now optional and off by default.
 - Default posts folder is `X Posts` (was `X_Posts`). (`02eae0d`)
+- X Articles start with their cover image and headline, as on X. (`CHASH`)
 - Removed automatic settings migrations and upstream legacy handling: settings are only written when you change them. (`482fa59`) (`f54b3d6`)
 - Clipping a post that was only quoted upgrades it: links move to the full clip and the quoted copy is removed. (`a9f9b94`)
 - Fixed the template editor panes overlapping on phones. (`dc82c5e`)
@@ -48,7 +49,7 @@ Paste a post URL using the ribbon's X icon or the **Clip post** command. Add spa
 
 ### X Articles
 
-X Articles (long-form posts) are saved in full: headings, lists, quotes, links, bold/italic, code blocks, LaTeX and embedded posts are converted to Markdown, and images and videos are placed where they appear in the article. The cover image is shown with the post's media. The note title is the full headline (**Note title for X Articles**, default `[article_title]`), the headline also appears above the text, and the `type` property is `article` (otherwise `post`).
+X Articles (long-form posts) are saved in full: headings, lists, quotes, links, bold/italic, code blocks, LaTeX and embedded posts are converted to Markdown, and images and videos are placed where they appear in the article. As on X, the note starts with the cover image (`[article_cover]`) and the headline, followed by the author and the text. The note title is the full headline (**Note title for X Articles**, default `[article_title]`), and the `type` property is `article` (otherwise `post`).
 
 You can clip an article with the link of the post that published it (`x.com/<user>/status/…`) or its article link with a post ID (`x.com/<user>/article/…`). Links of the form `x.com/i/article/…` use an internal ID that cannot be looked up; X Clipper explains this and asks for the post link instead. When a clipped post quotes an article, the quote shows the article's headline, preview text and cover image.
 
@@ -107,7 +108,7 @@ Downloaded media is fetched sequentially at the best available quality: images a
 
 ## Templates
 
-The default note contains only the post, laid out like on X: **profile picture, name and @handle → Replying to → article headline (X Articles) → text → images / videos → poll → quoted post (embedded from its own note) → community note**. There is no title heading (the file name is the title) and no Author / Saved / Original link lines. Empty sections are omitted. Everything technical is stored as Properties (frontmatter) so you can sort, filter and search by it:
+The default note contains only the post, laid out like on X: **article cover and headline (X Articles) → profile picture, name and @handle → Replying to → text → images / videos → poll → quoted post (embedded from its own note) → community note**. There is no title heading (the file name is the title) and no Author / Saved / Original link lines. Empty sections are omitted. Everything technical is stored as Properties (frontmatter) so you can sort, filter and search by it:
 
 | Property | Content |
 |---|---|
@@ -216,6 +217,7 @@ Use plain property names and flat scalar values/lists. Quote literal dates. Nest
 | author_avatar_url, author_description, author_followers | Author profile picture URL (400px), bio and follower count. |
 | tags_inline | Markdown tags with #. |
 | media, images, videos | Media display respecting download results and skip settings. |
+| article_cover | The X Article cover image. Templates without it show the cover in `[media]` instead. |
 | image_links, video_links | Explicit safe URL links, even when skip mode is omit. |
 | author_line, original_line, saved_line, posted_line, reply_line | Complete Markdown lines using the configured labels. |
 | author_header, author_avatar | Profile picture, name and @handle laid out like on X (an `x-author` callout styled by the plugin), or just the picture. The picture is shown from X, not downloaded. |
