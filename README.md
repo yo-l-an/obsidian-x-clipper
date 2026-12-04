@@ -146,13 +146,13 @@ Third post
   obsidian://x-clipper?url=https://x.com/alice/status/42&tags=tools&open=true&thread=true
   ```
 
-- A shared post first asks for tags in a small dialog: an empty **Tags** field with your recent tags under it, **Skip** (save without tags) and **Confirm**. Closing it saves nothing. Setting **Ask for tags when sharing**, on by default; turn it off to save shared posts right away.
+- A shared post first asks for tags in a small dialog: an empty **Tags** field with your recent tags under it, **Cancel** (save nothing, like closing it), **Skip** (save without tags) and **Confirm**. Setting **Ask for tags when sharing**, on by default; turn it off to save shared posts right away.
 
   ```text
   ┌ Add tags ─────────────────────────────┐
   │ Tags   [                            ] │
   │ Recent tags: #reading #tools #art     │
-  │                     [Skip] [Confirm]  │
+  │            [Cancel] [Skip] [Confirm]  │
   └───────────────────────────────────────┘
   ```
 
@@ -195,7 +195,7 @@ Saving the same post again keeps the existing note, including your edits, and do
 
 ### Clip from other apps
 
-Open `obsidian://x-clipper?url=<encoded post URL>` to clip a post from another app, for example from an Android share-sheet automation (Tasker, MacroDroid, HTTP Shortcuts) or an iOS Shortcut. With **Ask for tags when sharing** on (the default), a small dialog first asks for tags (Skip saves without, closing it saves nothing); the link's `tags` are added to the ones you type. Turn the setting off to save the post right away. Optional parameters:
+Open `obsidian://x-clipper?url=<encoded post URL>` to clip a post from another app, for example from an Android share-sheet automation (Tasker, MacroDroid, HTTP Shortcuts) or an iOS Shortcut. With **Ask for tags when sharing** on (the default), a small dialog first asks for tags (Skip saves without tags; Cancel or closing it saves nothing); the link's `tags` are added to the ones you type. Turn the setting off to save the post right away. Optional parameters:
 
 | Parameter | Meaning |
 |---|---|

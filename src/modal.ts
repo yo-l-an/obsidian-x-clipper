@@ -96,7 +96,7 @@ function addTagField(container: HTMLElement, initial: string, recent: string[]):
 }
 
 // Asks for tags for a post shared from another app (an obsidian://x-clipper link).
-// Resolves with the typed tags, "" for Skip, or null when closed (nothing is saved).
+// Resolves with the typed tags, "" for Skip, or null for Cancel or a close (nothing is saved).
 export class ShareTagsModal extends Modal {
 	private result: string | null = null;
 	constructor(app: App, recent: string[], private readonly resolve: (tags: string | null) => void) {
@@ -111,6 +111,7 @@ export class ShareTagsModal extends Modal {
 		};
 		tags.input.inputEl.addEventListener("keydown", (event: KeyboardEvent) => { if (event.key === "Enter") { event.preventDefault(); confirm(); } });
 		new Setting(this.contentEl)
+			.addButton((button) => button.setButtonText("Cancel").setTooltip("Do not save the post").onClick(() => this.close()))
 			.addButton((button) => button.setButtonText("Skip").setTooltip("Save without tags").onClick(() => { this.result = ""; this.close(); }))
 			.addButton((button) => button.setButtonText("Confirm").setCta().onClick(confirm));
 	}

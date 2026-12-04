@@ -43,8 +43,11 @@ test('a shared post asks for tags first, by default: Confirm, Skip or close', as
 	shared = plugin.clipFromProtocol({ url: 'https://x.com/alice/status/8' }); await tick();
 	await button('Skip').click(); await shared;
 	assert.equal(clips.at(-1).tags, '');
-	// Closed: nothing is saved.
+	// Cancel, or a close: nothing is saved.
 	shared = plugin.clipFromProtocol({ url: 'https://x.com/alice/status/9' }); await tick();
+	await button('Cancel').click(); await shared;
+	assert(dialog.closed); assert.equal(clips.length, 2);
+	shared = plugin.clipFromProtocol({ url: 'https://x.com/alice/status/10' }); await tick();
 	dialog.close(); await shared;
 	assert.equal(clips.length, 2);
 });
