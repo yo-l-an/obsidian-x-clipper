@@ -6,7 +6,8 @@
   gap: var(--spacing-xs, 0.5rem);
   align-items: center;
   margin-top: var(--spacing-xs, 0.5rem);
-  padding: var(--spacing-xs, 0.5rem);
+  /* No side padding: the field lines up with the setting names and inputs. */
+  padding: var(--spacing-xs, 0.5rem) 0;
 }
 
 .x-post-saver-text {
