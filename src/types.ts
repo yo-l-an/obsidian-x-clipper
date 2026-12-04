@@ -13,11 +13,7 @@ export interface SourceMedia {
 	cover?: boolean;
 	/** Still image X shows for a video; used as the note's cover when it has no image. */
 	thumbnailUrl?: string;
-	/** Video: the MP4 encodings to try, best first, and the length in seconds, to keep downloads within the size limit. */
-	encodings?: VideoEncoding[];
-	duration?: number;
 }
-export interface VideoEncoding { url: string; bitrate?: number; }
 export interface PollChoice { label: string; votes?: number; percentage?: number; }
 export interface Poll { choices: PollChoice[]; totalVotes?: number; endsAt?: Date; }
 export interface PostData {

@@ -12,7 +12,7 @@ for (const images of [true, false]) for (const videos of [true, false]) for (con
 		const h = harness(), plugin = new h.Plugin();
 		const settings = h.normalizeSettings({ downloadImages: images, downloadVideos: videos, skippedMediaMode: mode });
 		const calls = [], folders = [];
-		const result = await h.downloadMedia(post({ media: sourceMedia }), settings, h.vault, path => plugin.ensureFolderExists(path, folders), async (url, method) => { if (method !== 'HEAD') calls.push(url); return response(url.includes('.mp4') ? 'video/mp4' : 'image/jpeg'); });
+		const result = await h.downloadMedia(post({ media: sourceMedia }), settings, h.vault, path => plugin.ensureFolderExists(path, folders), async url => { calls.push(url); return response(url.includes('.mp4') ? 'video/mp4' : 'image/jpeg'); });
 		assert.equal(calls.length, Number(images) + Number(videos));
 		assert.equal(result.createdFiles.length, calls.length);
 		assert.equal(folders.length, calls.length ? 2 : 0);
@@ -416,46 +416,31 @@ test('a quoted video\'s thumbnail is the cover when the post has no media of its
 	assert.equal(h.frontmatter(notes(h)[0].content).cover, '[[X Posts/attachments/post_79_video_1_thumb.jpg]]');
 });
 
-test('a video too large for the limit is linked instead of downloaded, with an error', async () => {
+test('videos are downloaded part by part and appended, so a large file is never held in memory whole', async () => {
 	const h = harness(), plugin = new h.Plugin();
 	const settings = h.normalizeSettings({ downloadImages: true, downloadVideos: true });
-	const MB = 1024 * 1024;
-	const enc = (size, bitrate) => ({ url: `https://video.twimg.com/vid/avc1/${size}/x.mp4`, bitrate });
-	const video = { kind: 'video', sourceUrl: enc('1920x1080').url, index: 1, duration: 7200, encodings: [enc('1920x1080', 10368000), enc('1280x720', 2176000), enc('480x270', 256000)] };
-	const run = async (media, limit, sizes = {}) => {
-		const calls = [];
-		const result = await h.downloadMedia(post({ media: [media] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), async (url, method = 'GET') => {
-			calls.push(`${method} ${url}`);
-			return { status: 200, headers: { 'Content-Type': 'video/mp4', ...(sizes[url] ? { 'Content-Length': String(sizes[url]) } : {}) }, arrayBuffer: new ArrayBuffer(4) };
-		}, undefined, limit);
-		return { item: result.items[0], calls };
-	};
-	// A 2-hour video is too large for a phone in every encoding: nothing is requested.
-	const long = await run(video, 40 * MB);
-	assert.equal(long.item.status, 'failed'); assert.equal(long.calls.length, 0);
-	assert.match(long.item.error, /too large.*about 220 MB.*limit is 40 MB/);
-	const output = h.renderNote(note(post({ media: [video] }), { media: [long.item] }), settings);
-	assert(output.includes(video.sourceUrl));
-	// A shorter one falls back to the best encoding that fits.
-	const mid = await run({ ...video, duration: 600 }, 300 * MB);
-	assert.equal(mid.item.status, 'downloaded'); assert.deepEqual(mid.calls, [`GET ${enc('1280x720').url}`]);
-	// Without bitrate and length, the size comes from the server before the download.
-	const bare = { kind: 'video', sourceUrl: 'https://video.twimg.com/a.mp4', index: 1 };
-	const big = await run(bare, 40 * MB, { [bare.sourceUrl]: 57 * MB });
-	assert.equal(big.item.status, 'failed'); assert.deepEqual(big.calls, [`HEAD ${bare.sourceUrl}`]);
-	const small = await run(bare, 40 * MB, { [bare.sourceUrl]: 5 * MB });
-	assert.equal(small.item.status, 'downloaded'); assert.deepEqual(small.calls, [`HEAD ${bare.sourceUrl}`, `GET ${bare.sourceUrl}`]);
-	// The limit is lower on phones.
-	h.mock.Platform.isMobile = true; assert.equal(h.maxVideoBytes(), 40 * MB);
-	h.mock.Platform.isMobile = false; assert.equal(h.maxVideoBytes(), 300 * MB);
-});
-
-test('the API video length and encodings are kept for the size check', () => {
-	const h = harness();
-	const p = h.normalizePostResponse({ tweet: { id: '42', text: 'x', media: { all: [{ type: 'video', url: 'https://video.twimg.com/vid/avc1/3840x2160/x.mp4', duration: 18.2, variants: [
-		{ content_type: 'video/mp4', bitrate: 25128000, url: 'https://video.twimg.com/vid/avc1/3840x2160/x.mp4' },
-		{ content_type: 'video/mp4', bitrate: 10368000, url: 'https://video.twimg.com/vid/avc1/1920x1080/x.mp4' },
-	] }] } } }, 'fx', { statusId: '42', handle: 'a' });
-	assert.equal(p.media[0].duration, 18.2);
-	assert.equal(p.media[0].encodings.map(e => e.bitrate).join(), '10368000,25128000');
+	const part = h.VIDEO_PART_BYTES, total = part * 2 + 5;
+	const appended = [];
+	h.vault.appendBinary = async (file, data) => { appended.push(data.byteLength); file.content = (file.content?.byteLength ?? 0) + data.byteLength; };
+	const video = { kind: 'video', sourceUrl: 'https://video.twimg.com/a.mp4', index: 1 };
+	const ranged = (fail) => { const asked = []; return { asked, request: async (url, headers) => {
+		const [from, to] = headers.Range.match(/(\d+)-(\d+)/).slice(1).map(Number);
+		asked.push(from);
+		if (fail && from > 0) throw Error('network lost');
+		const end = Math.min(to, total - 1);
+		return { status: 206, headers: { 'Content-Type': 'video/mp4', 'Content-Range': `bytes ${from}-${end}/${total}` }, arrayBuffer: new ArrayBuffer(end - from + 1) };
+	} }; };
+	const ok = ranged(false);
+	const result = await h.downloadMedia(post({ media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), ok.request);
+	assert.equal(result.items[0].status, 'downloaded');
+	assert.equal(ok.asked.join(), `0,${part},${part * 2}`);
+	assert.equal(appended.join(), `${part},5`);
+	// A failed part removes the incomplete file; the note links the video instead.
+	const broken = ranged(true);
+	const failed = await h.downloadMedia(post({ id: '43', media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), broken.request);
+	assert.equal(failed.items[0].status, 'failed'); assert.equal(failed.createdFiles.length, 0);
+	assert(!h.files.has('X Posts/attachments/post_43_video_1.mp4'));
+	// A server that ignores the range sends the whole file, saved as is.
+	const whole = await h.downloadMedia(post({ id: '44', media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), async () => ({ status: 200, headers: { 'Content-Type': 'video/mp4' }, arrayBuffer: new ArrayBuffer(4) }));
+	assert.equal(whole.items[0].status, 'downloaded');
 });

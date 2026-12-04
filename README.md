@@ -53,9 +53,8 @@ cover: "[[X Posts/attachments/post_42_image_1.jpg]]"
 - **Tags:** tags from hashtags are optional and off by default.
 
 ### Content and media
-
-- Images are saved at original resolution and videos at the best MP4 up to 1080p.
-- A video too large to download safely (over 40 MB on phones, 300 MB on desktop) falls back to a smaller encoding, or is linked instead with an error notice.
+- Images are saved at original resolution and videos at the highest-bitrate MP4. Videos are downloaded in 8 MB parts, so even long 4K videos save on phones without running out of memory (Obsidian 1.12.3 or later).
+- Images are saved at original resolution and videos at the highest-bitrate MP4.
 - Polls are saved with their results.
 - Links and @mentions stay clickable.
 - More post data is available: posted time, engagement counts, language, community note, author bio, followers and profile picture.

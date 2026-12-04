@@ -1,4 +1,4 @@
-import { requestUrl, TFile, normalizePath, Platform } from "obsidian";
+import { requestUrl, TFile, normalizePath } from "obsidian";
 import type { Vault } from "obsidian";
 import type { XClipperSettings } from "./constants";
 import { errorMessage } from "./types";
@@ -36,51 +36,73 @@ async function saveFile(vault: Vault, base: string, ext: string, buffer: ArrayBu
 	}
 	throw new Error("Could not find an unused media filename");
 }
-export type MediaRequest = (url: string, method?: "GET" | "HEAD") => Promise<{ status: number; headers: Record<string, string>; arrayBuffer: ArrayBuffer }>;
-// A download is held in memory whole, so a long video can crash the app (phones first).
-// Larger videos are linked instead of saved.
-export function maxVideoBytes(): number { return (Platform.isMobile ? 40 : 300) * 1024 * 1024; }
-const megabytes = (bytes: number): string => `${Math.ceil(bytes / 1024 / 1024)} MB`;
+export type MediaRequest = (url: string, headers?: Record<string, string>) => Promise<{ status: number; headers: Record<string, string>; arrayBuffer: ArrayBuffer }>;
+// A response is held in memory whole, so a large video downloaded at once can
+// crash the app (phones first). Videos are fetched in parts of this size and
+// appended to the file instead.
+export const VIDEO_PART_BYTES = 8 * 1024 * 1024;
 function header(headers: Record<string, string>, name: string): string {
 	return Object.entries(headers).find(([key]) => key.toLowerCase() === name)?.[1] || "";
 }
-// The encoding to download: the best one whose size (bitrate × length) fits the
-// limit. Without that information the server is asked for the file size first.
-async function videoToDownload(item: SourceMedia, request: MediaRequest, limit: number): Promise<string> {
-	const tooLarge = (bytes: number): Error => new Error(`Video too large to download (about ${megabytes(bytes)}; the limit is ${megabytes(limit)}). It is linked instead`);
-	const sized = item.duration ? (item.encodings ?? []).filter((encoding) => encoding.bitrate) : [];
-	if (sized.length) {
-		const size = (bitrate: number): number => bitrate * (item.duration as number) / 8;
-		const fitting = sized.find((encoding) => size(encoding.bitrate as number) <= limit);
-		if (fitting) return mediaUrl(fitting.url);
-		throw tooLarge(Math.min(...sized.map((encoding) => size(encoding.bitrate as number))));
-	}
-	const url = mediaUrl(item.sourceUrl);
-	let length = 0;
+// "bytes 0-8388607/57268135" → start 0 and total 57268135 (total undefined if "*").
+function contentRange(value: string): { start: number; total?: number } | undefined {
+	const match = value.match(/^bytes\s+(\d+)-\d+\/(\d+|\*)$/i);
+	return match ? { start: Number(match[1]), ...(match[2] === "*" ? {} : { total: Number(match[2]) }) } : undefined;
+}
+async function fetchMedia(request: MediaRequest, url: string, item: SourceMedia, headers?: Record<string, string>): Promise<{ ext: string; buffer: ArrayBuffer; range?: { start: number; total?: number } }> {
+	const response = await request(url, headers);
+	if (response.status >= 400) throw new Error(`Media server returned ${response.status}`);
+	const ext = extension(item, header(response.headers, "content-type"), url);
+	if (!response.arrayBuffer.byteLength) throw new Error("Media response is empty");
+	return { ext, buffer: response.arrayBuffer, ...(response.status === 206 ? { range: contentRange(header(response.headers, "content-range")) } : {}) };
+}
+// Saves a video part by part. A server that ignores the range sends the whole
+// file at once, which is saved as is. Without Vault.appendBinary (Obsidian
+// before 1.12.3) the video is downloaded at once.
+async function saveVideo(vault: Vault, request: MediaRequest, url: string, item: SourceMedia, base: string, ensureFolder: () => Promise<void>, replaceable: ReadonlySet<string> | undefined, createdFiles: TFile[]): Promise<TFile> {
+	const append = typeof vault.appendBinary === "function";
+	const part = (from: number): Record<string, string> => ({ Range: `bytes=${from}-${from + VIDEO_PART_BYTES - 1}` });
+	const first = await fetchMedia(request, url, item, append ? part(0) : undefined);
+	if (first.range && first.range.start !== 0) throw new Error("Media server returned the wrong part of the video");
+	await ensureFolder();
+	const file = await saveFile(vault, base, first.ext, first.buffer, replaceable, createdFiles);
+	if (!first.range) return file;
+	const total = first.range.total;
+	let received = first.buffer.byteLength;
 	try {
-		const head = await request(url, "HEAD");
-		length = Number(header(head.headers, "content-length")) || 0;
-	} catch { /* Unknown size: try the download. */ }
-	if (length > limit) throw tooLarge(length);
-	return url;
+		// With an unknown total, a part shorter than asked is the last one.
+		for (let last = first.buffer.byteLength; total === undefined ? last === VIDEO_PART_BYTES : received < total;) {
+			const next = await fetchMedia(request, url, item, part(received));
+			if (next.range?.start !== received) throw new Error("Media server returned the wrong part of the video");
+			await vault.appendBinary(file, next.buffer);
+			received += last = next.buffer.byteLength;
+		}
+	} catch (error) {
+		// Remove an incomplete new file; the note links the video instead.
+		const index = createdFiles.indexOf(file);
+		if (index >= 0) { createdFiles.splice(index, 1); await vault.delete(file).catch(() => undefined); }
+		throw error;
+	}
+	return file;
 }
 // `replaceable` lists files (of a note being updated) that may be overwritten in
 // place, so their names and the links to them stay the same.
-export async function downloadMedia(post: PostData, settings: XClipperSettings, vault: Vault, ensureFolder: (path: string) => Promise<void>, request: MediaRequest = (url, method = "GET") => requestUrl({ url, method }), replaceable?: ReadonlySet<string>, videoLimit = maxVideoBytes()): Promise<{ items: MediaResult[]; createdFiles: TFile[] }> {
+export async function downloadMedia(post: PostData, settings: XClipperSettings, vault: Vault, ensureFolder: (path: string) => Promise<void>, request: MediaRequest = (url, headers) => requestUrl({ url, method: "GET", ...(headers ? { headers } : {}) }), replaceable?: ReadonlySet<string>): Promise<{ items: MediaResult[]; createdFiles: TFile[] }> {
 	const items: MediaResult[] = [];
 	const createdFiles: TFile[] = [];
 	const folder = normalizePath(settings.postsFolder ? `${settings.postsFolder}/attachments` : "attachments");
 	for (const item of post.media) {
 		if (!(item.kind === "image" ? settings.downloadImages : settings.downloadVideos)) { items.push({ ...item, status: "skipped" }); continue; }
 		try {
-			const url = item.kind === "video" ? await videoToDownload(item, request, videoLimit) : mediaUrl(item.sourceUrl);
-			const response = await request(url);
-			if (response.status >= 400) throw new Error(`Media server returned ${response.status}`);
-			const ext = extension(item, header(response.headers, "content-type"), url);
-			const buffer = response.arrayBuffer;
-			if (!buffer.byteLength) throw new Error("Media response is empty");
-			await ensureFolder(folder);
-			const saved = await saveFile(vault, `${folder}/post_${post.id}_${item.kind}_${item.index}`, ext, buffer, replaceable, createdFiles);
+			const url = mediaUrl(item.sourceUrl);
+			const base = `${folder}/post_${post.id}_${item.kind}_${item.index}`;
+			let saved: TFile;
+			if (item.kind === "video") saved = await saveVideo(vault, request, url, item, base, () => ensureFolder(folder), replaceable, createdFiles);
+			else {
+				const { ext, buffer } = await fetchMedia(request, url, item);
+				await ensureFolder(folder);
+				saved = await saveFile(vault, base, ext, buffer, replaceable, createdFiles);
+			}
 			items.push({ ...item, status: "downloaded", localPath: saved.path });
 		} catch (error) { items.push({ ...item, status: "failed", error: errorMessage(error) }); }
 	}
