@@ -51,7 +51,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - The link field sits right under its description in the clip dialog. (`a9a9392`)
 - Whole threads are clipped by default. (`74f6c85`)
 - A post with only a video gets the video's thumbnail as its `cover`. (`368b946`)
-- A quoted video's thumbnail is the cover too when the post has no media of its own. (`PENDING`)
+- A quoted video's thumbnail is the cover too when the post has no media of its own. (`59bf742`)
 - X Articles start with their cover image and headline, as on X. (`df7b9b0`)
 - Removed automatic settings migrations and upstream legacy handling: settings are only written when you change them. (`482fa59`) (`f54b3d6`)
 - Clipping a post that was only quoted upgrades it: links move to the full clip and the quoted copy is removed. (`a9f9b94`)
