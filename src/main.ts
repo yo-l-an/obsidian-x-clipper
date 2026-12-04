@@ -9,7 +9,7 @@ import { expandShortLinks, findShortLinks } from "./short-links";
 import { parsePostUrl, postUrlError, fetchPostData } from "./post-source";
 import type { ClipProgress } from "./modal";
 import { downloadMedia } from "./media";
-import { compileTemplates, dateProperties, renderFileName, renderNote, previewData } from "./note-template";
+import { compileTemplates, dateProperties, renderFileName, renderNote, previewData, noteCover } from "./note-template";
 import type { CompiledTemplates } from "./note-template";
 import { errorMessage } from "./types";
 import type { PostData } from "./types";
@@ -274,6 +274,13 @@ export default class XClipperPlugin extends Plugin {
 				.filter((file): file is TFile => file instanceof TFile && file.path.startsWith(attachments));
 			await this.relink(quoted, clipped);
 			await this.app.fileManager.trashFile(quoted);
+			// Other notes can link to the quoted copy's images (e.g. their cover
+			// property); point them to the clip's copy of the same file when it has one.
+			const clippedAttachments = settings.postsFolder ? `${settings.postsFolder}/attachments/` : "attachments/";
+			for (const file of new Set(media)) {
+				const copy = this.app.vault.getAbstractFileByPath(`${clippedAttachments}${file.name}`);
+				if (copy instanceof TFile && copy !== file) await this.relink(file, copy);
+			}
 			for (const file of new Set(media)) {
 				const used = Object.entries(this.app.metadataCache.resolvedLinks || {}).some(([source, targets]) => source !== quoted.path && Object.prototype.hasOwnProperty.call(targets, file.path));
 				if (!used && this.app.vault.getAbstractFileByPath(file.path) === file) await this.app.fileManager.trashFile(file);
@@ -283,17 +290,33 @@ export default class XClipperPlugin extends Plugin {
 		}
 	}
 
+	// The cover of an already saved note: its "cover" property, or else its first
+	// embedded image (the quote card's avatar is a remote image, not an embed).
+	private async existingCover(file: TFile): Promise<string | undefined> {
+		const property: unknown = this.app.metadataCache.getFileCache(file)?.frontmatter?.cover;
+		if (typeof property === "string" && property.trim()) return property;
+		try {
+			const content = await this.app.vault.cachedRead(file);
+			for (const match of content.matchAll(/!\[\[([^\]|#^\n]+)/g)) {
+				const target = this.app.metadataCache.getFirstLinkpathDest(match[1].trim(), file.path);
+				if (target && /^(?:jpe?g|png|gif|webp|avif)$/i.test(target.extension)) return `[[${target.path}]]`;
+			}
+		} catch { /* Without a readable note, the quoted image URL is used. */ }
+		return undefined;
+	}
+
 	// Saves the quoted post like a clip, with its media in "quoted/attachments".
 	// Its own quote (if any) stays an inline card, so this never recurses.
-	private async saveQuotedNote(post: PostData, settings: XClipperSettings, compiled: CompiledTemplates, folders: TFolder[]): Promise<{ file: TFile; createdFiles: TFile[] }> {
+	private async saveQuotedNote(post: PostData, settings: XClipperSettings, compiled: CompiledTemplates, folders: TFolder[]): Promise<{ file: TFile; createdFiles: TFile[]; cover?: string }> {
 		const quotedSettings: XClipperSettings = { ...settings, postsFolder: quotedFolder(settings.postsFolder) };
 		await this.ensureFolderExists(quotedSettings.postsFolder, folders);
 		const batch = await downloadMedia(post, quotedSettings, this.app.vault, (path) => this.ensureFolderExists(path, folders));
 		try {
 			const savedAt = new Date();
-			const content = renderNote({ post, media: batch.items, manualTags: [], autoTags: postTags(post.text, settings), savedAt }, quotedSettings, compiled);
+			const data = { post, media: batch.items, manualTags: [], autoTags: postTags(post.text, settings), savedAt };
+			const content = renderNote(data, quotedSettings, compiled);
 			const file = await this.savePostAsNote(renderFileName(post, savedAt, quotedSettings, compiled), quotedSettings.postsFolder, content);
-			return { file, createdFiles: [file, ...batch.createdFiles] };
+			return { file, createdFiles: [file, ...batch.createdFiles], cover: noteCover(data, settings) ?? undefined };
 		} catch (error) {
 			await this.cleanup(batch.createdFiles, []);
 			throw error;
@@ -426,12 +449,14 @@ export default class XClipperPlugin extends Plugin {
 				const saved = await this.findExisting(quotedPost.id, settings.postsFolder) ?? await this.findExisting(quotedPost.id, quotedFolder(settings.postsFolder));
 				if (saved) { quoteNote = saved; quotedPost = undefined; }
 			}
+			let quoteCover = quoteNote ? await this.existingCover(quoteNote) : undefined;
 			this.ensureDateTimeProperties(dateProperties(compiled));
 			await this.ensureFolderExists(settings.postsFolder, folders);
 			if (quotedPost) {
 				try {
 					const saved = await this.saveQuotedNote(quotedPost, settings, compiled, folders);
 					quoteNote = saved.file;
+					quoteCover = saved.cover;
 					createdFiles.push(...saved.createdFiles);
 				} catch (error) { new Notice(`Could not save the quoted post as a note; it is kept inside the note. ${errorMessage(error)}`); }
 			}
@@ -441,7 +466,7 @@ export default class XClipperPlugin extends Plugin {
 			createdFiles.push(...batch.createdFiles);
 			const autoTags = postTags(post.text, settings);
 			const savedAt = new Date();
-			const content = renderNote({ post, media: batch.items, manualTags, autoTags, savedAt, quoteNote: quoteNote?.path }, settings, compiled);
+			const content = renderNote({ post, media: batch.items, manualTags, autoTags, savedAt, quoteNote: quoteNote?.path, quoteCover }, settings, compiled);
 			const file = await this.savePostAsNote(renderFileName(post, savedAt, settings, compiled), settings.postsFolder, content);
 			committed = true;
 			if (quotedCopy) await this.upgradeQuotedNote(quotedCopy, file, settings);

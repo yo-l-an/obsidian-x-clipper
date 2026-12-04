@@ -62,6 +62,8 @@ export interface NoteData {
 	media: MediaResult[];
 	// Vault path of the quoted post's own note, embedded in place of the quote card.
 	quoteNote?: string;
+	// The quoted note's cover, used by [cover] when this post has no image of its own.
+	quoteCover?: string;
 	manualTags: string[];
 	autoTags: string[];
 	savedAt: Date;

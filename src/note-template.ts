@@ -13,7 +13,7 @@ export const DATA_VARIABLES = [
 	"tags", "manual_tags", "auto_tags", "image_urls", "video_urls", "image_paths", "video_paths",
 	"image_count", "video_count", "downloaded_media_count", "date_saved", "saved_display", "post_type",
 	"date_posted", "posted_display", "likes", "reposts", "replies", "quotes", "bookmarks", "views", "lang",
-	"reply_to", "reply_to_url", "quote_url", "quote_author_name", "quote_author_screen_name", "quote_author_avatar_url", "quote_text", "quote_note", "community_note",
+	"reply_to", "reply_to_url", "quote_url", "quote_author_name", "quote_author_screen_name", "quote_author_avatar_url", "quote_text", "quote_note", "community_note", "cover",
 	"author_avatar_url", "author_description", "author_followers", "author_id",
 ] as const;
 export const DISPLAY_VARIABLES = ["tags_inline", "media", "images", "videos", "image_links", "video_links", "author_line", "original_line", "saved_line", "properties",
@@ -48,7 +48,7 @@ export const VARIABLE_GROUPS: ReadonlyArray<{ name: string; variables: ReadonlyA
 		["tags", "All tags (list)"], ["manual_tags", "Tags you typed (list)"], ["auto_tags", "Hashtags found in the post (list)"], ["tags_inline", "All tags as #tag text"],
 	] },
 	{ name: "Media", variables: [
-		["media", "Images and videos, in post order"], ["article_cover", "X Article cover image (otherwise part of [media])"], ["images", "Images only"], ["videos", "Videos only"],
+		["media", "Images and videos, in post order"], ["article_cover", "X Article cover image (otherwise part of [media])"], ["cover", "Cover image for the note: the article cover, else the first image, else the quoted post's first image"], ["images", "Images only"], ["videos", "Videos only"],
 		["image_links", "Image URL links"], ["video_links", "Video URL links"], ["image_urls", "Image URLs (list)"], ["video_urls", "Video URLs (list)"],
 		["image_paths", "Downloaded image paths (list)"], ["video_paths", "Downloaded video paths (list)"],
 		["image_count", "Number of images"], ["video_count", "Number of videos"], ["downloaded_media_count", "Files downloaded"],
@@ -486,6 +486,23 @@ function usesVariable(tokens: Token[], name: string): boolean {
 	return tokens.some((token) => token.kind !== "text" && (token.name === name || (token.kind === "if" && usesVariable(token.children, name))));
 }
 
+// The note's cover image as a property value: a link to the downloaded file, or
+// the image URL when it was not downloaded (none with "omit"). The article cover comes first, then
+// the post's first image, then the quoted post's first image. Videos are skipped.
+export function noteCover(data: Pick<NoteData, "post" | "media" | "quoteCover">, settings: XClipperSettings): string | null {
+	// Like [media]: with "omit", images that were not downloaded leave no URL behind.
+	const value = (item: SourceMedia | MediaResult): string | null => {
+		if ("localPath" in item && item.status === "downloaded" && item.localPath) return `[[${item.localPath}]]`;
+		return settings.skippedMediaMode === "omit" && !("status" in item && item.status === "failed") ? null : item.sourceUrl;
+	};
+	const own = data.media.filter((item) => item.kind === "image" && !item.quoted);
+	const pick = own.find((item) => item.cover) ?? own[0];
+	if (pick) return value(pick);
+	if (data.quoteCover) return data.quoteCover;
+	const quoted = data.media.find((item) => item.kind === "image" && item.quoted) ?? data.post.media.find((item) => item.kind === "image");
+	return quoted ? value(quoted) : null;
+}
+
 export function renderNote(data: NoteData, settings: XClipperSettings, compiled = compileTemplates(settings)): string {
 	const { post } = data;
 	const tags = normalizeTags([...data.manualTags, ...data.autoTags]);
@@ -498,6 +515,7 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 		["date_saved", propertyDate(data.savedAt)], ["saved_display", saved],
 		["downloaded_media_count", data.media.filter((item) => item.status === "downloaded").length],
 		["quote_note", data.quoteNote ? `[[${data.quoteNote.replace(/\.md$/, "")}]]` : null],
+		["cover", noteCover(data, settings)],
 		...metadataValues(post, settings),
 	]);
 	for (const kind of ["image", "video"] as const) {

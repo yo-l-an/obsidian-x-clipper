@@ -46,7 +46,7 @@ URLリンク方式ではクリックするまでメディアを取得しませ�
 
 ## ノートとテンプレート
 
-デフォルトのノート本文はポストのみで、Xと同じ見た目です：**アイコン・名前・@ユーザー名 → 返信先 → 記事タイトル（記事のみ） → 本文 → 画像・動画 → 投票 → 引用ポスト（メディア含む） → コミュニティノート**。タイトル見出し（ファイル名がタイトル）やAuthor／Saved／元ポストへのリンク行はありません。技術的な情報はすべてProperties（Frontmatter）に保存し、並べ替え・絞り込みに使えます：tags、type、author_handle、author_url、post_url、date_posted、date_saved（ローカル時刻の日時プロパティ。種類を「日付と時刻」に設定します）、image_count、video_count、quoted_post_url、reply_to。値のないプロパティは省略します。
+デフォルトのノート本文はポストのみで、Xと同じ見た目です：**アイコン・名前・@ユーザー名 → 返信先 → 記事タイトル（記事のみ） → 本文 → 画像・動画 → 投票 → 引用ポスト（メディア含む） → コミュニティノート**。タイトル見出し（ファイル名がタイトル）やAuthor／Saved／元ポストへのリンク行はありません。技術的な情報はすべてProperties（Frontmatter）に保存し、並べ替え・絞り込みに使えます：tags、type、author_handle、author_url、post_url、date_posted、date_saved（ローカル時刻の日時プロパティ。種類を「日付と時刻」に設定します）、image_count、video_count、quoted_post_url、reply_to、cover（記事のカバー画像、なければ最初の画像、なければ引用ポストの最初の画像）。値のないプロパティは省略します。
 
 Propertiesの正本はObsidianの仕様に従ってファイル先頭のYAMLへ保存します。上部の標準Properties UIを隠したい場合は、Obsidian側のProperties in documentをHiddenにしてください。プラグインはその全体設定を変更しません。`[properties]` 変数は独自テンプレート向けに残していますが、デフォルトでは使いません。既存ノートの本文は書き換えません。
 

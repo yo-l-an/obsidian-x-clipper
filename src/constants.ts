@@ -31,7 +31,8 @@ date_saved: "[date_saved]"
 image_count: "[image_count]"
 video_count: "[video_count]"
 quoted_post_url: "[quote_url]"
-reply_to: "[reply_to_url]"`;
+reply_to: "[reply_to_url]"
+cover: "[cover]"`;
 // Text that the plugin writes around template variables. Formats accept [variable]
 // placeholders; empty line labels drop the "**Label:**" prefix.
 export interface NoteLabels {

@@ -244,7 +244,33 @@ test('quoted attachments still used elsewhere are kept when the quoted copy is r
 	await h.vault.create('Gallery.md', '![[X Posts/quoted/attachments/post_40_image_1.jpg]]');
 	await plugin.clipPost('https://x.com/carol/status/40', false, '');
 	assert(!notes(h).some(f => f.parent.path === 'X Posts/quoted'));
-	assert(h.files.has('X Posts/quoted/attachments/post_40_image_1.jpg'));
+	// Links to the quoted copy's image move to the clip's copy, then the old file goes.
+	assert.equal(h.files.get('Gallery.md').content, '![[X Posts/attachments/post_40_image_1.jpg]]');
+	assert(!h.files.has('X Posts/quoted/attachments/post_40_image_1.jpg'));
+	const take = notes(h).find(f => f.path.includes('My take'));
+	assert.equal(h.frontmatter(take.content).cover, '[[X Posts/attachments/post_42_image_1.jpg]]');
+	// Without a copy in the clip (images not downloaded), the quoted file is kept.
+	const h2 = harness(), plugin2 = new h2.Plugin(); plugin2.settings.copyPathToClipboard = false; quoteApi(h2);
+	await plugin2.clipPost('https://x.com/alice/status/42', false, '');
+	await h2.vault.create('Gallery.md', '![[X Posts/quoted/attachments/post_40_image_1.jpg]]');
+	plugin2.settings.downloadImages = false;
+	await plugin2.clipPost('https://x.com/carol/status/40', false, '');
+	assert(h2.files.has('X Posts/quoted/attachments/post_40_image_1.jpg'));
+	assert.equal(h2.files.get('Gallery.md').content, '![[X Posts/quoted/attachments/post_40_image_1.jpg]]');
+});
+
+test('the cover property: article cover, else first image, else the quoted post\'s image', async () => {
+	const h = harness(), plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; quoteApi(h);
+	await plugin.clipPost('https://x.com/bob/status/43', false, '');
+	const also = notes(h).find(f => f.path.includes('Also this'));
+	assert.equal(h.frontmatter(also.content).cover, '[[X Posts/quoted/attachments/post_40_image_1.jpg]]');
+	const settings = h.normalizeSettings({});
+	const p = post({ media: [{ kind: 'image', sourceUrl: 'https://pbs.twimg.com/media/a.jpg', index: 1 }, { kind: 'image', sourceUrl: 'https://pbs.twimg.com/media/c.jpg', index: 2, cover: true }] });
+	assert.equal(h.noteCover({ post: p, media: [{ ...p.media[0], status: 'downloaded', localPath: 'X Posts/attachments/a.jpg' }, { ...p.media[1], status: 'skipped' }] }, settings), 'https://pbs.twimg.com/media/c.jpg');
+	assert.equal(h.noteCover({ post: p, media: [{ ...p.media[0], status: 'skipped' }] }, { ...settings, skippedMediaMode: 'omit' }), null);
+	const video = post({ media: [{ kind: 'video', sourceUrl: 'https://video.twimg.com/v.mp4', index: 1 }] });
+	assert.equal(h.noteCover({ post: video, media: [{ ...video.media[0], status: 'downloaded', localPath: 'v.mp4' }] }, settings), null);
+	assert.equal(h.noteCover({ post: video, media: [], quoteCover: '[[q.jpg]]' }, settings), '[[q.jpg]]');
 });
 
 test('hashtags are ignored by default, and become tags when the setting is on', async () => {

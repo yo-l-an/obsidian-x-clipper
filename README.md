@@ -40,6 +40,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - A batch asks about remaining t.co links once for all its posts. (`b09d3d5`)
 - The link field lines up with the rest of the dialog and grows to at most a fifth of the screen height. (`4965c3f`, `1a4f5bb`)
 - A batch fetches every post before asking about t.co links, so the prompt shows the total; the link field grows with its content. (`8a772c0`)
+- New `cover` property with the note's cover image (article cover, first image, or the quoted post's first image). (`PENDING`)
 - X Articles start with their cover image and headline, as on X. (`df7b9b0`)
 - Removed automatic settings migrations and upstream legacy handling: settings are only written when you change them. (`482fa59`) (`f54b3d6`)
 - Clipping a post that was only quoted upgrades it: links move to the full clip and the quoted copy is removed. (`a9f9b94`)
@@ -71,7 +72,7 @@ When a clipped post quotes another post, X Clipper fetches the quoted post in fu
 
 If the quoted post already has a note, it is linked without a notice: the clipped note in the posts folder if there is one, otherwise its note in `quoted/`.
 
-A clipped note is always preferred over a quoted copy. When you clip a post that was only saved as a quoted post, X Clipper tells you it is upgrading it: the full clip is saved in the posts folder, every link and embed pointing to the quoted copy is changed to point to the clip, and the quoted copy and its attachments (unless used elsewhere) are moved to the trash. The same clean-up happens when a post exists both as a clip and as a quoted copy (from older versions), the next time it is clipped or quoted. If the quoted post cannot be fetched or saved, the quote is kept inside the clipped note as a card, as when **Save quoted posts as notes** is off. With t.co expansion set to ask, one prompt covers both posts.
+A clipped note is always preferred over a quoted copy. When you clip a post that was only saved as a quoted post, X Clipper tells you it is upgrading it: the full clip is saved in the posts folder, every link and embed pointing to the quoted copy is changed to point to the clip, links to the quoted copy's images (such as `cover` properties) move to the clip's copy of the same image, and the quoted copy and its attachments (unless still used elsewhere) are moved to the trash. The same clean-up happens when a post exists both as a clip and as a quoted copy (from older versions), the next time it is clipped or quoted. If the quoted post cannot be fetched or saved, the quote is kept inside the clipped note as a card, as when **Save quoted posts as notes** is off. With t.co expansion set to ask, one prompt covers both posts.
 
 Saving the same post again keeps the existing note, including your edits, and does not download its media again. Posts are recognized by their `post_url` property, or by the post ID in the file name when a template has no `post_url`. Existing notes and attachments are never bulk-renamed or migrated, and settings are never changed automatically: new options use their default until you change them.
 
@@ -128,6 +129,7 @@ The default note contains only the post, laid out like on X: **article cover and
 | image_count, video_count | Number of images and videos |
 | quoted_post_url | Link to the quoted post |
 | reply_to | Link to the replied-to post |
+| cover | Cover image: the X Article cover, else the post's first image, else the quoted post's first image. A link to the downloaded file, or the image URL when images are not downloaded (none with **Omit**). Videos are not used. Use it as the image property of a Bases card view. |
 
 Properties without a value are left out. X Clipper assigns the Date & time type to `date_posted` and `date_saved` (Obsidian keeps one type per property name for the whole vault, so a name first used with text values would otherwise stay Text). Engagement counts, language, community note and the other post data are still available as variables in the template editor. The title, Author, Posted, Saved and Original lines are still available as variables, and their labels can be changed, if you want them back in a custom template.
 
