@@ -444,3 +444,30 @@ test('videos are downloaded part by part and appended, so a large file is never 
 	const whole = await h.downloadMedia(post({ id: '44', media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), async () => ({ status: 200, headers: { 'Content-Type': 'video/mp4' }, arrayBuffer: new ArrayBuffer(4) }));
 	assert.equal(whole.items[0].status, 'downloaded');
 });
+
+test('a long video download reports progress and can be canceled', async () => {
+	const h = harness(), plugin = new h.Plugin();
+	const settings = h.normalizeSettings({ downloadImages: true, downloadVideos: true });
+	const part = h.VIDEO_PART_BYTES, total = part * 3;
+	h.vault.appendBinary = async () => {};
+	const video = { kind: 'video', sourceUrl: 'https://video.twimg.com/a.mp4', index: 1 };
+	const request = async (url, headers) => {
+		const from = Number(headers.Range.match(/(\d+)-/)[1]), end = Math.min(from + part, total) - 1;
+		return { status: 206, headers: { 'Content-Type': 'video/mp4', 'Content-Range': `bytes ${from}-${end}/${total}` }, arrayBuffer: new ArrayBuffer(end - from + 1) };
+	};
+	const seen = [];
+	let tracker;
+	const track = (p, item, size) => (tracker = { canceled: false, update: n => { seen.push(n); if (n >= part * 2 && cancelAt) tracker.canceled = true; }, done: () => seen.push('done'), size });
+	let cancelAt = false;
+	const done = await h.downloadMedia(post({ media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), request, undefined, track);
+	assert.equal(done.items[0].status, 'downloaded'); assert.equal(tracker.size, total);
+	assert.equal(seen.join(), `${part},${part * 2},${total},done`);
+	seen.length = 0; cancelAt = true;
+	const canceled = await h.downloadMedia(post({ id: '43', media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), request, undefined, track);
+	assert.equal(canceled.items[0].status, 'failed'); assert.equal(canceled.items[0].error, 'Download canceled');
+	assert.equal(canceled.createdFiles.length, 0); assert.equal(seen.at(-1), 'done');
+	// A video downloaded in one part needs no progress.
+	tracker = undefined;
+	await h.downloadMedia(post({ id: '44', media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), async () => ({ status: 200, headers: { 'Content-Type': 'video/mp4' }, arrayBuffer: new ArrayBuffer(4) }), undefined, track);
+	assert.equal(tracker, undefined);
+});

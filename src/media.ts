@@ -44,6 +44,9 @@ export const VIDEO_PART_BYTES = 8 * 1024 * 1024;
 function header(headers: Record<string, string>, name: string): string {
 	return Object.entries(headers).find(([key]) => key.toLowerCase() === name)?.[1] || "";
 }
+// Follows a video that takes more than one part: shows progress and can cancel it.
+export interface DownloadTracker { readonly canceled: boolean; update(received: number): void; done(): void; }
+export type TrackDownload = (post: PostData, item: SourceMedia, total: number | undefined) => DownloadTracker;
 // "bytes 0-8388607/57268135" → start 0 and total 57268135 (total undefined if "*").
 function contentRange(value: string): { start: number; total?: number } | undefined {
 	const match = value.match(/^bytes\s+(\d+)-\d+\/(\d+|\*)$/i);
@@ -59,7 +62,7 @@ async function fetchMedia(request: MediaRequest, url: string, item: SourceMedia,
 // Saves a video part by part. A server that ignores the range sends the whole
 // file at once, which is saved as is. Without Vault.appendBinary (Obsidian
 // before 1.12.3) the video is downloaded at once.
-async function saveVideo(vault: Vault, request: MediaRequest, url: string, item: SourceMedia, base: string, ensureFolder: () => Promise<void>, replaceable: ReadonlySet<string> | undefined, createdFiles: TFile[]): Promise<TFile> {
+async function saveVideo(vault: Vault, request: MediaRequest, url: string, post: PostData, item: SourceMedia, base: string, ensureFolder: () => Promise<void>, replaceable: ReadonlySet<string> | undefined, createdFiles: TFile[], track?: TrackDownload): Promise<TFile> {
 	const append = typeof vault.appendBinary === "function";
 	const part = (from: number): Record<string, string> => ({ Range: `bytes=${from}-${from + VIDEO_PART_BYTES - 1}` });
 	const first = await fetchMedia(request, url, item, append ? part(0) : undefined);
@@ -69,25 +72,32 @@ async function saveVideo(vault: Vault, request: MediaRequest, url: string, item:
 	if (!first.range) return file;
 	const total = first.range.total;
 	let received = first.buffer.byteLength;
+	// With an unknown total, a part shorter than asked is the last one.
+	const more = (last: number): boolean => total === undefined ? last === VIDEO_PART_BYTES : received < total;
+	if (!more(received)) return file;
+	const tracker = track?.(post, item, total);
 	try {
-		// With an unknown total, a part shorter than asked is the last one.
-		for (let last = first.buffer.byteLength; total === undefined ? last === VIDEO_PART_BYTES : received < total;) {
+		tracker?.update(received);
+		for (let last = received; more(last);) {
+			if (tracker?.canceled) throw new Error("Download canceled");
 			const next = await fetchMedia(request, url, item, part(received));
+			if (tracker?.canceled) throw new Error("Download canceled");
 			if (next.range?.start !== received) throw new Error("Media server returned the wrong part of the video");
 			await vault.appendBinary(file, next.buffer);
 			received += last = next.buffer.byteLength;
+			tracker?.update(received);
 		}
 	} catch (error) {
 		// Remove an incomplete new file; the note links the video instead.
 		const index = createdFiles.indexOf(file);
 		if (index >= 0) { createdFiles.splice(index, 1); await vault.delete(file).catch(() => undefined); }
 		throw error;
-	}
+	} finally { tracker?.done(); }
 	return file;
 }
 // `replaceable` lists files (of a note being updated) that may be overwritten in
 // place, so their names and the links to them stay the same.
-export async function downloadMedia(post: PostData, settings: XClipperSettings, vault: Vault, ensureFolder: (path: string) => Promise<void>, request: MediaRequest = (url, headers) => requestUrl({ url, method: "GET", ...(headers ? { headers } : {}) }), replaceable?: ReadonlySet<string>): Promise<{ items: MediaResult[]; createdFiles: TFile[] }> {
+export async function downloadMedia(post: PostData, settings: XClipperSettings, vault: Vault, ensureFolder: (path: string) => Promise<void>, request: MediaRequest = (url, headers) => requestUrl({ url, method: "GET", ...(headers ? { headers } : {}) }), replaceable?: ReadonlySet<string>, track?: TrackDownload): Promise<{ items: MediaResult[]; createdFiles: TFile[] }> {
 	const items: MediaResult[] = [];
 	const createdFiles: TFile[] = [];
 	const folder = normalizePath(settings.postsFolder ? `${settings.postsFolder}/attachments` : "attachments");
@@ -97,7 +107,7 @@ export async function downloadMedia(post: PostData, settings: XClipperSettings, 
 			const url = mediaUrl(item.sourceUrl);
 			const base = `${folder}/post_${post.id}_${item.kind}_${item.index}`;
 			let saved: TFile;
-			if (item.kind === "video") saved = await saveVideo(vault, request, url, item, base, () => ensureFolder(folder), replaceable, createdFiles);
+			if (item.kind === "video") saved = await saveVideo(vault, request, url, post, item, base, () => ensureFolder(folder), replaceable, createdFiles, track);
 			else {
 				const { ext, buffer } = await fetchMedia(request, url, item);
 				await ensureFolder(folder);

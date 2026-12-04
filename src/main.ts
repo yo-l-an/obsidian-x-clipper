@@ -10,6 +10,7 @@ import { parsePostUrl, postUrlError, fetchPostData, fetchThreadIds } from "./pos
 import type { PostRequest } from "./post-source";
 import type { ClipProgress } from "./modal";
 import { downloadMedia } from "./media";
+import type { DownloadTracker, TrackDownload } from "./media";
 import { compileTemplates, dateProperties, renderFileName, renderNote, previewData, noteCover } from "./note-template";
 import type { CompiledTemplates } from "./note-template";
 import { errorMessage } from "./types";
@@ -372,10 +373,10 @@ export default class XClipperPlugin extends Plugin {
 
 	// Saves the quoted post like a clip, with its media in "quoted/attachments".
 	// Its own quote (if any) stays an inline card, so this never recurses.
-	private async saveQuotedNote(post: PostData, settings: XClipperSettings, compiled: CompiledTemplates, folders: TFolder[]): Promise<{ file: TFile; createdFiles: TFile[]; cover?: string }> {
+	private async saveQuotedNote(post: PostData, settings: XClipperSettings, compiled: CompiledTemplates, folders: TFolder[], track?: TrackDownload): Promise<{ file: TFile; createdFiles: TFile[]; cover?: string }> {
 		const quotedSettings: XClipperSettings = { ...settings, postsFolder: quotedFolder(settings.postsFolder) };
 		await this.ensureFolderExists(quotedSettings.postsFolder, folders);
-		const batch = await downloadMedia(post, quotedSettings, this.app.vault, (path) => this.ensureFolderExists(path, folders));
+		const batch = await downloadMedia(post, quotedSettings, this.app.vault, (path) => this.ensureFolderExists(path, folders), undefined, undefined, track);
 		try {
 			const savedAt = new Date();
 			const data = { post, media: batch.items, manualTags: [], autoTags: postTags(post.text, settings), savedAt };
@@ -405,7 +406,7 @@ export default class XClipperPlugin extends Plugin {
 	// them all, then the notes are saved. A single link behaves like clipPost; with
 	// several, routine notices are replaced by one summary and the failed links are returned.
 	async clipPosts(urls: string[], shouldOpen: boolean, tags: string, progress?: ClipProgress, thread = false): Promise<string[]> {
-		if (urls.length === 1) { await this.clipPost(urls[0], shouldOpen, tags, thread); return []; }
+		if (urls.length === 1) { await this.clipPost(urls[0], shouldOpen, tags, thread, progress); return []; }
 		parseManualTags(tags);
 		new Notice(`Clipping ${urls.length} posts...`);
 		const run: BatchState = { expanded: 0, shortLinks: 0 };
@@ -438,7 +439,7 @@ export default class XClipperPlugin extends Plugin {
 			await this.maybeExpandShortLinks(clips, run);
 			for (const [index, clip] of clips.entries()) {
 				progress?.("Saving", index + 1, clips.length);
-				try { files.push(await this.saveClip(clip, run)); if (clip.existing) updated++; }
+				try { files.push(await this.saveClip(clip, run, progress)); if (clip.existing) updated++; }
 				catch (error) { failed.push({ url: clip.url, error: errorMessage(error) }); }
 			}
 		} finally {
@@ -456,7 +457,7 @@ export default class XClipperPlugin extends Plugin {
 		return failed.map((item) => item.url).sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
 	}
 
-	async clipPost(url: string, shouldOpen: boolean, tags: string, thread = false): Promise<void> {
+	async clipPost(url: string, shouldOpen: boolean, tags: string, thread = false, progress?: ClipProgress): Promise<void> {
 		const result = await this.prepareClip(url, tags, undefined, thread);
 		try {
 			if (result.existing && !await this.askToUpdateExisting([result.existing])) {
@@ -465,7 +466,7 @@ export default class XClipperPlugin extends Plugin {
 				return;
 			}
 			await this.maybeExpandShortLinks([result]);
-			await this.afterSave([await this.saveClip(result)], result.settings, shouldOpen);
+			await this.afterSave([await this.saveClip(result, undefined, progress)], result.settings, shouldOpen);
 		} finally {
 			this.inProgress.delete(result.post.id);
 		}
@@ -546,7 +547,7 @@ export default class XClipperPlugin extends Plugin {
 	// The note of a quoted post: one saved meanwhile (in a batch, or by an earlier
 	// post of the same thread), the one found when fetching, or a new one in
 	// "quoted". Without a note, the quote stays a card.
-	private async resolveQuote(quote: QuoteRef | undefined, settings: XClipperSettings, compiled: CompiledTemplates, folders: TFolder[], createdFiles: TFile[]): Promise<{ note?: TFile; cover?: string }> {
+	private async resolveQuote(quote: QuoteRef | undefined, settings: XClipperSettings, compiled: CompiledTemplates, folders: TFolder[], createdFiles: TFile[], track?: TrackDownload): Promise<{ note?: TFile; cover?: string }> {
 		let note = quote?.existing;
 		let post = quote?.post;
 		if (post) {
@@ -555,7 +556,7 @@ export default class XClipperPlugin extends Plugin {
 		}
 		if (post) {
 			try {
-				const saved = await this.saveQuotedNote(post, settings, compiled, folders);
+				const saved = await this.saveQuotedNote(post, settings, compiled, folders, track);
 				createdFiles.push(...saved.createdFiles);
 				return { note: saved.file, cover: saved.cover };
 			} catch (error) {
@@ -568,8 +569,44 @@ export default class XClipperPlugin extends Plugin {
 
 	// Saves a prepared clip. Vault lookups are repeated here because, in a batch,
 	// an earlier post may have saved this post or its quoted post in the meantime.
-	private async saveClip(clip: PreparedClip, run?: BatchState): Promise<TFile> {
+	// A video download that takes several parts shows a notice with its progress and
+	// a Cancel button; a canceled video is linked instead. The clip dialog is told,
+	// so it closes and the save goes on in the background.
+	private trackDownloads(progress?: ClipProgress): TrackDownload {
+		return (post, item, total): DownloadTracker => {
+			progress?.("Downloading", 0, 0);
+			let canceled = false;
+			const fragment = document.createDocumentFragment();
+			const box = fragment.appendChild(document.createElement("div"));
+			box.className = "x-clipper-download";
+			const label = box.appendChild(document.createElement("div"));
+			label.textContent = `Downloading video ${item.index} of @${post.authorScreenName}`;
+			const bar = box.appendChild(document.createElement("progress"));
+			if (total) bar.max = total; else bar.removeAttribute("value");
+			const status = box.appendChild(document.createElement("div"));
+			status.className = "x-clipper-download-status";
+			const cancel = box.appendChild(document.createElement("button"));
+			cancel.textContent = "Cancel";
+			cancel.addEventListener("click", () => { canceled = true; cancel.disabled = true; status.textContent = "Canceling..."; });
+			// A click on the notice would hide it while the download goes on.
+			box.addEventListener("click", (event) => event.stopPropagation());
+			const notice = new Notice(fragment, 0);
+			const mb = (bytes: number): string => (bytes / 1024 / 1024).toFixed(bytes < 100 * 1024 * 1024 ? 1 : 0);
+			return {
+				get canceled() { return canceled; },
+				update(received) {
+					if (canceled) return;
+					if (total) bar.value = received;
+					status.textContent = total ? `${mb(received)} of ${mb(total)} MB · ${Math.floor(received / total * 100)}%` : `${mb(received)} MB`;
+				},
+				done() { notice.hide(); },
+			};
+		};
+	}
+
+	private async saveClip(clip: PreparedClip, run?: BatchState, progress?: ClipProgress): Promise<TFile> {
 		const { post, manualTags, settings, compiled } = clip;
+		const track = this.trackDownloads(progress);
 		const folders: TFolder[] = [];
 		const createdFiles: TFile[] = [];
 		let committed = false;
@@ -582,20 +619,20 @@ export default class XClipperPlugin extends Plugin {
 			const keptTags = target ? this.noteTags(target) : [];
 			this.ensureDateTimeProperties(dateProperties(compiled));
 			await this.ensureFolderExists(settings.postsFolder, folders);
-			const { note: quoteNote, cover: quoteCover } = await this.resolveQuote(clip.quote, settings, compiled, folders, createdFiles);
+			const { note: quoteNote, cover: quoteCover } = await this.resolveQuote(clip.quote, settings, compiled, folders, createdFiles, track);
 			// With its own note, the quoted post's media lives there, not in this post's attachments.
 			const ownPost = quoteNote ? { ...post, media: post.media.filter((item) => !item.quoted) } : post;
 			const replaceable = new Set(previous.map((file) => file.path));
 			const ensure = (path: string) => this.ensureFolderExists(path, folders);
-			const batch = await downloadMedia(ownPost, settings, this.app.vault, ensure, undefined, replaceable);
+			const batch = await downloadMedia(ownPost, settings, this.app.vault, ensure, undefined, replaceable, track);
 			createdFiles.push(...batch.createdFiles);
 			// Later thread posts get their quoted posts' notes too; a quote without one
 			// stays a card, with its media downloaded alongside the post's.
 			const thread: ThreadPost[] = [];
 			for (const part of clip.thread) {
-				const quote = await this.resolveQuote(part.quote, settings, compiled, folders, createdFiles);
+				const quote = await this.resolveQuote(part.quote, settings, compiled, folders, createdFiles, track);
 				const own = quote.note ? { ...part.post, media: part.post.media.filter((item) => !item.quoted) } : part.post;
-				const result = await downloadMedia(own, settings, this.app.vault, ensure, undefined, replaceable);
+				const result = await downloadMedia(own, settings, this.app.vault, ensure, undefined, replaceable, track);
 				createdFiles.push(...result.createdFiles);
 				thread.push({ post: part.post, media: result.items, ...(quote.note ? { quoteNote: quote.note.path } : {}) });
 			}

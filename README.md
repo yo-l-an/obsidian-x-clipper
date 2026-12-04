@@ -53,8 +53,19 @@ cover: "[[X Posts/attachments/post_42_image_1.jpg]]"
 - **Tags:** tags from hashtags are optional and off by default.
 
 ### Content and media
+
 - Images are saved at original resolution and videos at the highest-bitrate MP4. Videos are downloaded in 8 MB parts, so even long 4K videos save on phones without running out of memory (Obsidian 1.12.3 or later).
-- Images are saved at original resolution and videos at the highest-bitrate MP4.
+- A long video download goes on in the background: the clip dialog closes, and a notice shows its progress with a Cancel button. A canceled video is linked instead.
+
+  ```text
+  ┌────────────────────────────────────┐
+  │ Downloading video 1 of @username     │
+  │ ▓▓▓▓▓▓▓▓▓▓░░░░░░░░░░░░             │
+  │ 23.5 of 57.0 MB · 41%              │
+  │                          [Cancel]  │
+  └────────────────────────────────────┘
+  ```
+
 - Polls are saved with their results.
 - Links and @mentions stay clickable.
 - More post data is available: posted time, engagement counts, language, community note, author bio, followers and profile picture.

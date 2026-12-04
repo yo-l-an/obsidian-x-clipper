@@ -56,7 +56,8 @@ function noAutofill(el: HTMLInputElement | HTMLTextAreaElement): void {
 		["data-1p-ignore", "true"], ["data-lpignore", "true"], ["data-bwignore", "true"], ["data-form-type", "other"]]) el.setAttribute(name, value);
 }
 
-export type ClipProgress = (step: "Fetching" | "Saving", current: number, total: number) => void;
+// "Downloading" means a long media download started; it goes on in the background.
+export type ClipProgress = (step: "Fetching" | "Saving" | "Downloading", current: number, total: number) => void;
 // Resolves with the links that could not be clipped; they stay in the dialog.
 export type ClipSubmit = (urls: string[], shouldOpen: boolean, tags: string, progress: ClipProgress, thread: boolean) => Promise<string[]>;
 
@@ -136,7 +137,11 @@ export class ClipPostModal extends Modal {
 				tagInput.setDisabled(true);
 				paste.setDisabled(true);
 				syncButtons();
-				const failed = await onSubmit(urls, shouldOpen, tags, (step, current, total) => button.setButtonText(`${step} ${current} of ${total}...`), thread);
+				const failed = await onSubmit(urls, shouldOpen, tags, (step, current, total) => {
+					// A long download shows its own notice and goes on without the dialog.
+					if (step === "Downloading") this.close();
+					else button.setButtonText(`${step} ${current} of ${total}...`);
+				}, thread);
 				if (!failed.length) { this.close(); return; }
 				url = failed.join("\n");
 				urlInput.setValue(url);
