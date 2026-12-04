@@ -14,7 +14,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 
 **Default note**
 - The note body contains only the post, laid out like on X: profile picture, name and @handle, reply line, text, media, poll, quoted post and community note. No title heading or Author / Saved / Original lines. (`e835190`)
-- Technical and filterable data moves to Properties: tags, author, handle, author and post URLs, posted and saved dates, reply and quoted-post links, image and video counts. Date properties get Obsidian's Date & time type. (`e835190`, `ec5abdf`)
+- Technical and filterable data moves to Properties: tags, handle, profile and post URLs, type, posted and saved dates, reply and quoted-post links, image and video counts. Date properties get Obsidian's Date & time type. (`e835190`, `ec5abdf`)
 
 **Content and media**
 - X Articles (long-form posts) are saved in full as Markdown, with their cover and inline media. (`a1b0642`, ported from [lucassynnott/x-clipper](https://github.com/lucassynnott/x-clipper))
@@ -26,7 +26,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - New post data: posted time, likes, reposts, replies, quotes, bookmarks, views, language, reply and quote details, community note, author bio, followers and profile picture. (`3bca198`)
 
 **Templates and editor**
-- Note title template (the file name), default `[post_text:64]`, with `[name:N]` shortening and an ellipsis. (`b674e5a`)
+- Note title template (the file name), default `[post_text:80]`, with `[name:N]` shortening and an ellipsis. (`b674e5a`)
 - Editable line labels ("Post by…", "Author", "Saved", …) with live preview. (`2b86b81`)
 - An **Available variables** list in the editor documents every variable; selecting one inserts it. (`9c0be27`)
 - X-style author header (`[author_header]`) with a remote profile picture. (`b29e3be`)
@@ -109,8 +109,8 @@ The default note contains only the post, laid out like on X: **profile picture, 
 | Property | Content |
 |---|---|
 | tags | Tags as a list |
+| author_handle, author_url | Handle and profile link |
 | type | `article` for X Articles, otherwise `post` |
-| author, author_handle, author_url | Display name, handle, profile link |
 | post_url | Link to the post (also used to recognize already-saved posts) |
 | quoted_post_url | Link to the quoted post |
 | date_posted, date_saved | Date & time properties (local time) |
@@ -133,7 +133,7 @@ The default template uses only some of the variables. The editor's **Available v
 
 ### Note title
 
-The note's file name is its title in Obsidian. Set it with **Note title** at the top of the template editor; the preview shows the result as you type. The default, `[post_text:64]`, is the first 64 characters of the post followed by `…` when the post is longer. Links are left out of the text, and X Articles use their headline. An empty post falls back to the `[title]` variable ("Post by Author").
+The note's file name is its title in Obsidian. Set it with **Note title** at the top of the template editor; the preview shows the result as you type. The default, `[post_text:80]`, is the first 80 characters of the post followed by `…` when the post is longer. Links are left out of the text, and X Articles use their headline. An empty post falls back to the `[title]` variable ("Post by Author").
 
 `[name:N]` works with any variable in the note title and `[title]` formats: it keeps the first N characters and adds `…` only when it cut something. Examples: `[author_name] - [post_text:30]`, `[posted_display] [author_screen_name]`, `[post_id]`.
 

@@ -46,7 +46,7 @@ URLリンク方式ではクリックするまでメディアを取得しませ�
 
 ## ノートとテンプレート
 
-デフォルトのノート本文はポストのみで、Xと同じ見た目です：**アイコン・名前・@ユーザー名 → 返信先 → 記事タイトル（記事のみ） → 本文 → 画像・動画 → 投票 → 引用ポスト（メディア含む） → コミュニティノート**。タイトル見出し（ファイル名がタイトル）やAuthor／Saved／元ポストへのリンク行はありません。技術的な情報はすべてProperties（Frontmatter）に保存し、並べ替え・絞り込みに使えます：tags、type、author、author_handle、author_url、post_url、quoted_post_url、date_posted、date_saved（ローカル時刻の日時プロパティ。種類を「日付と時刻」に設定します）、reply_to、image_count、video_count。値のないプロパティは省略します。
+デフォルトのノート本文はポストのみで、Xと同じ見た目です：**アイコン・名前・@ユーザー名 → 返信先 → 記事タイトル（記事のみ） → 本文 → 画像・動画 → 投票 → 引用ポスト（メディア含む） → コミュニティノート**。タイトル見出し（ファイル名がタイトル）やAuthor／Saved／元ポストへのリンク行はありません。技術的な情報はすべてProperties（Frontmatter）に保存し、並べ替え・絞り込みに使えます：tags、author_handle、author_url、type、post_url、quoted_post_url、date_posted、date_saved（ローカル時刻の日時プロパティ。種類を「日付と時刻」に設定します）、reply_to、image_count、video_count。値のないプロパティは省略します。
 
 Propertiesの正本はObsidianの仕様に従ってファイル先頭のYAMLへ保存します。上部の標準Properties UIを隠したい場合は、Obsidian側のProperties in documentをHiddenにしてください。プラグインはその全体設定を変更しません。`[properties]` 変数は独自テンプレート向けに残していますが、デフォルトでは使いません。既存ノートの本文は書き換えません。
 
@@ -58,7 +58,7 @@ Propertiesの正本はObsidianの仕様に従ってファイル先頭のYAMLへ�
 
 編集画面の **Available variables** に全変数を分類・説明付きで表示します。選ぶとカーソル位置に挿入し、YAML欄にフォーカスがある場合は `name: "[name]"` の行として追加します（既存のプロパティは追加しません）。
 
-ノートのタイトル（ファイル名）は編集画面上部の **Note title** で設定します。初期値 `[post_text:64]` は本文の先頭64文字で、長い場合は末尾に `…` を付けます（リンクは除外、記事は記事タイトル）。`[変数名:N]` で任意の変数をN文字に短縮できます。YAMLに `post_url` がない場合はファイル名に ` (ポストID)` を付加します。
+ノートのタイトル（ファイル名）は編集画面上部の **Note title** で設定します。初期値 `[post_text:80]` は本文の先頭80文字で、長い場合は末尾に `…` を付けます（リンクは除外、記事は記事タイトル）。`[変数名:N]` で任意の変数をN文字に短縮できます。YAMLに `post_url` がない場合はファイル名に ` (ポストID)` を付加します。
 
 テンプレート編集画面の **Labels** 欄で、タイトル（初期値 `Post by [author_name]`）、記事タイトル、Author／Original Tweet／View on X／Saved の各ラベル、メディアリンク名（Image／Video）、ダウンロード失敗の注記を変更できます。ラベルを空にすると `**ラベル:**` 部分を省略します。
 

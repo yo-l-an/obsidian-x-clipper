@@ -20,10 +20,9 @@ export const DEFAULT_NOTE_TEMPLATE = `[author_header][if reply_line]
 [community_note_block][/if]`;
 
 export const DEFAULT_FRONTMATTER_TEMPLATE = `tags: "[tags]"
-type: "[post_type]"
-author: "[author_name]"
 author_handle: "[author_screen_name]"
 author_url: "[author_url]"
+type: "[post_type]"
 post_url: "[post_url]"
 quoted_post_url: "[quote_url]"
 date_posted: "[date_posted]"
@@ -54,7 +53,7 @@ export interface NoteLabels {
 	pollVotes: string;
 }
 export const DEFAULT_LABELS: NoteLabels = {
-	title: "Post by [author_name]", articleTitle: "[article_title]", fileName: "[post_text:64]", articleFileName: "[article_title]",
+	title: "Post by [author_name]", articleTitle: "[article_title]", fileName: "[post_text:80]", articleFileName: "[article_title]",
 	author: "Author", original: "Original Tweet", originalLink: "View on X", saved: "Saved",
 	image: "Image", video: "Video", downloadFailed: "download failed",
 	posted: "Posted", replyingTo: "Replying to", quoteLink: "View post", communityNote: "Community note",

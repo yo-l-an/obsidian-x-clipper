@@ -116,7 +116,7 @@ test('article notes use the full headline as their title by default', () => {
 	const article = post({ articleTitle: longHeadline, text: 'Body', textIsMarkdown: true });
 	assert.equal(h.renderFileName(article, when, h.normalizeSettings()), longHeadline + '.md');
 	assert.equal(h.renderFileName(article, when, h.normalizeSettings({ labels: { articleFileName: 'Article - [article_title:20]' } })), 'Article - How we rebuilt our e….md');
-	assert.equal(h.renderFileName(post({ text: longHeadline }), when, h.normalizeSettings()), 'How we rebuilt our entire data pipeline in six weeks without dow….md');
+	assert.equal(h.renderFileName(post({ text: longHeadline }), when, h.normalizeSettings()), 'How we rebuilt our entire data pipeline in six weeks without downtime.md');
 });
 
 test('a quoted X Article shows its headline, preview and cover', () => {

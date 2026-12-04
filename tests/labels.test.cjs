@@ -4,7 +4,7 @@ const { harness, plain, post, note } = require('./helpers.cjs');
 
 test('labels have defaults, are normalized safely, and saved formats are kept as they are', () => {
 	const h = harness(), settings = h.normalizeSettings();
-	assert.deepEqual(plain(settings.labels), plain(h.DEFAULT_LABELS)); assert.equal(settings.labels.fileName, '[post_text:64]'); assert.equal(h.normalizeSettings({ labels: { fileName: '[post_text:48]' } }).labels.fileName, '[post_text:48]');
+	assert.deepEqual(plain(settings.labels), plain(h.DEFAULT_LABELS)); assert.equal(settings.labels.fileName, '[post_text:80]'); assert.equal(h.normalizeSettings({ labels: { fileName: '[post_text:48]' } }).labels.fileName, '[post_text:48]');
 	const custom = h.normalizeSettings({ labels: { title: '  ', author: '', saved: 'Clipped\non', image: 5 } });
 	assert.equal(custom.labels.title, 'Post by [author_name]'); assert.equal(custom.labels.author, ''); assert.equal(custom.labels.saved, 'Clipped on'); assert.equal(custom.labels.image, 'Image');
 	const old = h.normalizeSettings({ labels: { fileName: '[author_name] - [post_text]' }, keep: 1 });
@@ -29,10 +29,10 @@ test('[name:N] truncates with an ellipsis only when the text is longer', () => {
 	assert.equal(h.fillFormat('[author_name:3] [unknown:5] [author_name]', values), 'Ali… [unknown:5] Alice');
 });
 
-test('default note title is the first 64 characters of the post, without links or the ID', () => {
+test('default note title is the first 80 characters of the post, without links or the ID', () => {
 	const h = harness(), when = new Date('2026-01-01T12:00:00Z'), settings = h.normalizeSettings();
-	const long = post({ text: 'Just shipped: https://example.com/x a new release of our app with dark mode, offline sync & more' });
-	assert.equal(h.renderFileName(long, when, settings), 'Just shipped a new release of our app with dark mode, offline sy….md');
+	const long = post({ text: 'Just shipped: https://example.com/x a new release of our app with dark mode, offline sync, widgets and a faster search & more' });
+	assert.equal(h.renderFileName(long, when, settings), 'Just shipped a new release of our app with dark mode, offline sync, widgets and….md');
 	assert.equal(h.renderFileName(post({ text: 'Short post' }), when, settings), 'Short post.md');
 	assert.equal(h.renderFileName(post({ text: 'https://example.com only a link' }), when, settings), 'only a link.md');
 	assert.equal(h.renderFileName(post({ text: '' }), when, settings), 'Post by Alice.md');
