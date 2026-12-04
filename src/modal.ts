@@ -121,12 +121,6 @@ export class ClipPostModal extends Modal {
 				});
 			}
 		}
-		const clear = new ButtonComponent(this.contentEl).setButtonText("Clear all").onClick(() => {
-			if (busy) return;
-			tags = "";
-			tagInput.setValue("");
-			syncButtons();
-		});
 		new Setting(this.contentEl).setName("Clip whole thread").setDesc("Save the author's whole thread in one note, from any of its posts").addToggle((toggle) => toggle.setValue(thread).onChange((value) => { thread = value; }));
 		new Setting(this.contentEl).setName("Open after saving").addToggle((toggle) => toggle.setValue(shouldOpen).onChange((value) => { shouldOpen = value; }));
 		new Setting(this.contentEl)
@@ -141,7 +135,6 @@ export class ClipPostModal extends Modal {
 				urlInput.setDisabled(true);
 				tagInput.setDisabled(true);
 				paste.setDisabled(true);
-				clear.setDisabled(true);
 				syncButtons();
 				const failed = await onSubmit(urls, shouldOpen, tags, (step, current, total) => button.setButtonText(`${step} ${current} of ${total}...`), thread);
 				if (!failed.length) { this.close(); return; }
@@ -155,7 +148,6 @@ export class ClipPostModal extends Modal {
 				urlInput.setDisabled(false);
 				tagInput.setDisabled(false);
 				paste.setDisabled(false);
-				clear.setDisabled(false);
 				syncButtons();
 			}
 		}));

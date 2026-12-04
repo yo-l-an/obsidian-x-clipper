@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { harness, plain } = require('./helpers.cjs');
 
-test('typed tags and suggestion buttons share state; Clear all removes typed tags too', async () => {
+test('typed tags and suggestion buttons share state; there is no Clear all button', async () => {
 	const h = harness(); const modal = new h.ClipPostModal(h.app, async () => {}, false, ['foo', 'bar'], ['outside']);
 	const input = h.widgets.find(w => w.setting === 'Tags');
 	assert.equal(input.value, '#outside');
@@ -12,7 +12,7 @@ test('typed tags and suggestion buttons share state; Clear all removes typed tag
 	assert.equal(buttons.find(b => b.text === '#foo').attributes['aria-pressed'], 'true');
 	buttons.find(b => b.text === '#bar').events.click(); assert.equal(input.value, '#foo #new #bar');
 	await input.input('#new'); buttons.find(b => b.text === '#bar').events.click(); assert.equal(input.value, '#new #bar');
-	await h.widgets.find(w => w.label === 'Clear all').click(); assert.equal(input.value, '');
+	assert(!h.widgets.some(w => w.label === 'Clear all'));
 });
 
 test('invalid URL and failed submissions keep modal input, successful save closes it', async () => {

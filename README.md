@@ -47,6 +47,7 @@ This is a fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper
 - Quoted posts in thread replies get their own notes; clearer "Post already saved" dialog (one description of what is kept and replaced); less space around thread dots. (`8dc2fcb`)
 - The clip dialog's fields tell password managers and autofill to stay away. (`7298d1a`)
 - `image_count` and `video_count` are left out when there are no images or videos. (`1ebe588`)
+- No Clear all button under the tags in the clip dialog. (`PENDING`)
 - X Articles start with their cover image and headline, as on X. (`df7b9b0`)
 - Removed automatic settings migrations and upstream legacy handling: settings are only written when you change them. (`482fa59`) (`f54b3d6`)
 - Clipping a post that was only quoted upgrades it: links move to the full clip and the quoted copy is removed. (`a9f9b94`)
@@ -255,7 +256,7 @@ Use plain property names and flat scalar values/lists. Quote literal dates. Nest
 
 Data variables above are available in YAML. Markdown display variables are body-only. Use display variables instead of directly printing lists in Markdown. Templates never trigger downloads. If downloads are enabled while a custom template omits all media/path variables, disable downloads to avoid unused attachments; Save displays a reminder.
 
-Tag suggestions reflect usage frequency, and the last manually selected tags are remembered, including an intentionally empty selection. Typed tags and suggestion buttons stay synchronized. Clear all clears both. Tags support Unicode, hyphens and nested paths such as art/rigging; numeric-only tags are invalid.
+Tag suggestions reflect usage frequency, and the last manually selected tags are remembered, including an intentionally empty selection. Typed tags and suggestion buttons stay synchronized. Tags support Unicode, hyphens and nested paths such as art/rigging; numeric-only tags are invalid.
 
 ## Image and video display sizes
 

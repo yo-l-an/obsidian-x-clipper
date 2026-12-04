@@ -86,25 +86,6 @@ textarea.x-post-saver-text {
   border-color: var(--interactive-accent);
 }
 
-/* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-   Clear allボタン
-   ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
-.x-post-saver-tag-clear {
-  margin-top: 6px;
-  padding: 2px 8px;
-  border-radius: 8px;
-  border: 1px solid var(--background-modifier-border);
-  background: transparent;
-  color: var(--text-muted);
-  font-size: 0.8em;
-  cursor: pointer;
-}
-
-.x-post-saver-tag-clear:hover {
-  color: var(--text-normal);
-  border-color: var(--text-muted);
-}
-
 video[data-x-clipper-sized="true"] {
   max-width: 100%;
   height: auto;
