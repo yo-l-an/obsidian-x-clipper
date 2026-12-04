@@ -32,6 +32,12 @@ export class XClipperSettingTab extends PluginSettingTab {
 				await this.persist();
 			}));
 		}
+		new Setting(containerEl).setName("Media when downloading is disabled").setDesc("Links avoid automatic media requests. Remote mode embeds images; videos remain links. Remote URLs may stop working. Synced settings can affect other devices.").addDropdown((dropdown) => dropdown
+			.addOption("links", "Keep URL links").addOption("omit", "Omit media").addOption("remote", "Remote images / video links")
+			.setValue(this.plugin.settings.skippedMediaMode).onChange(async (value) => {
+				this.plugin.settings.skippedMediaMode = value as SkippedMediaMode;
+				await this.persist();
+			}));
 		new Setting(containerEl).setName("Tags from hashtags").setDesc("Add the post's hashtags to the note's tags. Off by default: hashtags stay in the text only. Tags you type when clipping are always added.").addToggle((toggle) => toggle.setValue(this.plugin.settings.tagsFromHashtags).onChange(async (value) => {
 			this.plugin.settings.tagsFromHashtags = value;
 			await this.persist();
@@ -40,12 +46,6 @@ export class XClipperSettingTab extends PluginSettingTab {
 			this.plugin.settings.saveQuotedPosts = value;
 			await this.persist();
 		}));
-		new Setting(containerEl).setName("Media when downloading is disabled").setDesc("Links avoid automatic media requests. Remote mode embeds images; videos remain links. Remote URLs may stop working. Synced settings can affect other devices.").addDropdown((dropdown) => dropdown
-			.addOption("links", "Keep URL links").addOption("omit", "Omit media").addOption("remote", "Remote images / video links")
-			.setValue(this.plugin.settings.skippedMediaMode).onChange(async (value) => {
-				this.plugin.settings.skippedMediaMode = value as SkippedMediaMode;
-				await this.persist();
-			}));
 		new Setting(containerEl).setName("Expand remaining t.co links").setDesc("Links in posts are already saved as full URLs. Occasionally a few stay shortened as t.co links, for example at the end of long posts fetched from the backup source. This chooses what happens then: ask each time, always look up their full URLs, or keep them. Each lookup sends one request to t.co, X's link shortener.").addDropdown((dropdown) => dropdown
 			.addOption("ask", "Ask each time").addOption("always", "Always").addOption("never", "Never")
 			.setValue(this.plugin.settings.expandShortLinks).onChange(async (value) => {
