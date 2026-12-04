@@ -29,7 +29,7 @@ textarea.x-post-saver-text {
     field-sizing: content;
     flex: 1 1 0;
     width: 100%;
-    max-height: 40vh;
+    max-height: 20vh;
     resize: none;
   }
 }
