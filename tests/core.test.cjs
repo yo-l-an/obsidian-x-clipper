@@ -38,10 +38,10 @@ test('transient requests retry once per provider', async () => {
 test('settings keep unknown keys, false and intentional empty templates; invalid values use defaults', () => {
 	const h = harness();
 	const settings = h.normalizeSettings({ tweetsFolder: 'legacy', downloadImages: false, downloadVideos: false, noteTemplate: '', frontmatterTemplate: '', recentTagHistory: [{ manual: ['#New'], auto: [], all: ['#New'] }], lastManualTags: ['#New'] });
-	assert.equal(settings.postsFolder, 'X_Posts'); assert.equal(settings.tweetsFolder, 'legacy'); assert.equal(settings.noteTemplate, ''); assert.equal(settings.downloadImages, false);
+	assert.equal(settings.postsFolder, 'X Posts'); assert.equal(settings.tweetsFolder, 'legacy'); assert.equal(settings.noteTemplate, ''); assert.equal(settings.downloadImages, false);
 	assert.deepEqual(plain(settings.lastManualTags), ['New']); assert.deepEqual(plain(h.normalizeSettings(settings)), plain(settings));
 	const first = h.normalizeSettings(), second = h.normalizeSettings(); first.recentTagHistory.push({}); assert.equal(second.recentTagHistory.length, 0);
-	assert.equal(h.normalizeSettings({ postsFolder: null, recentTagHistory: 'bad' }).postsFolder, 'X_Posts');
+	assert.equal(h.normalizeSettings({ postsFolder: null, recentTagHistory: 'bad' }).postsFolder, 'X Posts');
 	assert.deepEqual(plain(h.normalizeSettings({ recentTagHistory: [{ manual: ['Old'], auto: [], all: ['Old'] }] }).lastManualTags), []);
 });
 
@@ -56,10 +56,10 @@ test('folder validation and tag normalization handle Unicode, hierarchy and inva
 test('default body order, missing sections and safe typed YAML', () => {
 	const h = harness(), settings = h.normalizeSettings();
 	const p = post({ authorName: 'Alice "TA"\ncustom: injected', text: 'content $& {{title}}\n\n\nlast ![[secret]]', media: [{ kind: 'image', sourceUrl: 'https://pbs.twimg.com/a.jpg', index: 1 }] });
-	const output = h.renderNote(note(p, { media: [{ ...p.media[0], status: 'downloaded', localPath: 'X_Posts/attachments/a.jpg' }] }), settings);
+	const output = h.renderNote(note(p, { media: [{ ...p.media[0], status: 'downloaded', localPath: 'X Posts/attachments/a.jpg' }] }), settings);
 	const fm = h.frontmatter(output); assert.equal(fm.author, undefined); assert.equal(fm.custom, undefined); assert.deepEqual(fm.tags, ['bookmarks', 'tools']);
 	const body = output.slice(output.indexOf('\n---\n') + 5);
-	const sections = ['> [!x-author]', 'content $& {{title}}', '![[X_Posts/attachments/a.jpg]]'];
+	const sections = ['> [!x-author]', 'content $& {{title}}', '![[X Posts/attachments/a.jpg]]'];
 	let index = -1; for (const section of sections) { const next = body.indexOf(section); assert(next > index, section); index = next; }
 	for (const absent of ['# Post by', '#bookmarks', '**Author:**', '**Original Tweet:**', '**Saved:**']) assert(!body.includes(absent), absent);
 	assert.equal(fm.post_url, p.url); assert.equal(fm.image_count, 1); assert.equal(fm.video_count, 0);

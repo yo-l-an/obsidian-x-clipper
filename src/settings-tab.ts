@@ -18,7 +18,7 @@ export class XClipperSettingTab extends PluginSettingTab {
 		containerEl.empty();
 		let folder = this.plugin.settings.postsFolder;
 		new Setting(containerEl).setName("Posts folder").setDesc("Vault-relative folder. Leave empty to save in the vault root.").addText((text) => {
-			text.setValue(folder).setPlaceholder("X_Posts").onChange((value) => { folder = value; });
+			text.setValue(folder).setPlaceholder("X Posts").onChange((value) => { folder = value; });
 			text.inputEl.addEventListener("blur", () => {
 				try {
 					const normalized = normalizeFolder(folder);

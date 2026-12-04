@@ -101,9 +101,9 @@ test('article images are placed where they appear in the text; the cover stays i
 	const h = harness();
 	const p = h.normalizePostResponse({ tweet: { id: '42', text: 'https://t.co/abc', author: { name: 'Alice', screen_name: 'alice' }, article: inlineArticle } }, 'fx', ref42);
 	assert.deepEqual(plain(p.media.map(m => [m.sourceUrl.split('/').pop(), !!m.inline])), [['cover.jpg', false], ['diagram.jpg', true]]);
-	const media = p.media.map(m => ({ ...m, status: 'downloaded', localPath: `X_Posts/attachments/${m.sourceUrl.split('/').pop()}` }));
+	const media = p.media.map(m => ({ ...m, status: 'downloaded', localPath: `X Posts/attachments/${m.sourceUrl.split('/').pop()}` }));
 	const output = h.renderNote({ post: p, media, manualTags: [], autoTags: [], savedAt: new Date('2026-01-01T12:00:00Z') }, h.normalizeSettings());
-	assert(output.includes('Before the diagram.\n\n![[X_Posts/attachments/diagram.jpg]]\n\nAfter the diagram.\n\n![[X_Posts/attachments/cover.jpg]]'), output);
+	assert(output.includes('Before the diagram.\n\n![[X Posts/attachments/diagram.jpg]]\n\nAfter the diagram.\n\n![[X Posts/attachments/cover.jpg]]'), output);
 	assert(!output.includes(''));
 	const fm = h.frontmatter(output); assert.equal(fm.type, 'article'); assert.equal(fm.image_count, 2);
 	const yaml = h.renderNote({ post: p, media, manualTags: [], autoTags: [], savedAt: new Date() }, h.normalizeSettings({ templateMode: 'custom', noteTemplate: 'x', frontmatterTemplate: 'text: "[post_text]"' }));

@@ -7,7 +7,7 @@ function media(kind, width, height, index = 1) {
 }
 function render(h, body, items, mode = 'downloaded', overrides = {}) {
 	const settings = h.normalizeSettings({ templateMode: 'custom', noteTemplate: body, frontmatterTemplate: '', skippedMediaMode: 'remote', ...overrides });
-	const results = items.map(item => ({ ...item, status: mode, ...(mode === 'downloaded' ? { localPath: `X_Posts/attachments/post_123_${item.kind}_${item.index}.${item.kind === 'image' ? 'jpg' : 'mp4'}` } : {}) }));
+	const results = items.map(item => ({ ...item, status: mode, ...(mode === 'downloaded' ? { localPath: `X Posts/attachments/post_123_${item.kind}_${item.index}.${item.kind === 'image' ? 'jpg' : 'mp4'}` } : {}) }));
 	return h.renderNote(note(post({ media: items }), { media: results }), settings);
 }
 
@@ -48,7 +48,7 @@ test('square media uses landscape then generic fallback, unknown dimensions use 
 test('per-kind media overrides preserve mixed ordering and remain local to each placeholder', () => {
 	const h = harness(), items = [media('video', 720, 1280, 1), media('image', 1280, 720, 2)];
 	const output = render(h, '[media landscape=500 portrait=x500 image_landscape=640 video_portrait=x640]\n[images size=200]', items);
-	assert(output.startsWith('![[X_Posts/attachments/post_123_video_1.mp4|360]]'));
+	assert(output.startsWith('![[X Posts/attachments/post_123_video_1.mp4|360]]'));
 	assert(output.includes('post_123_image_2.jpg|640]]'));
 	assert(output.includes('post_123_image_2.jpg|200]]'));
 	assert(!output.includes('image_2.jpg|500]]'));
@@ -82,10 +82,10 @@ for (const option of ['landscape=0', 'portrait=-1', 'size=10001', 'size=640px', 
 test('media sizing is unavailable in frontmatter and leaves unsized output unchanged', () => {
 	const h = harness();
 	assert.throws(() => h.compileTemplates(h.normalizeSettings({ templateMode: 'custom', noteTemplate: '', frontmatterTemplate: 'display: "[images landscape=640]"' })), /unavailable/);
-	assert.equal(render(h, '[images]', [media('image', 1920, 1080)]), '![[X_Posts/attachments/post_123_image_1.jpg]]\n');
+	assert.equal(render(h, '[images]', [media('image', 1920, 1080)]), '![[X Posts/attachments/post_123_image_1.jpg]]\n');
 });
 
-function videoElement(path = 'X_Posts/attachments/post_123_video_1.mp4', width = '640') {
+function videoElement(path = 'X Posts/attachments/post_123_video_1.mp4', width = '640') {
 	const attributes = {};
 	return { tagName: 'VIDEO', style: {}, attributes, closest: () => ({ getAttribute: name => name === 'src' ? path : width }), setAttribute: (name, value) => { attributes[name] = value; } };
 }

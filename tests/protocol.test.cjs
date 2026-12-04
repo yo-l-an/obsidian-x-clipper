@@ -15,7 +15,7 @@ test('protocol clips save directly and report failures as notices', async () => 
 	const h = harness(), plugin = new h.Plugin(); await plugin.loadSettings();
 	h.setRequest(async ({ url }) => ({ status: 200, json: { tweet: { id: '7', text: 'Shared post', author: { name: 'Alice', screen_name: 'alice' } } } }));
 	await plugin.clipFromProtocol({ text: 'look https://x.com/alice/status/7', tags: 'shared' });
-	const saved = [...h.files.keys()].find(path => path.startsWith('X_Posts/') && path.endsWith('.md'));
+	const saved = [...h.files.keys()].find(path => path.startsWith('X Posts/') && path.endsWith('.md'));
 	assert(saved); assert.deepEqual(h.frontmatter(h.files.get(saved).content).tags, ['shared']);
 	await plugin.clipFromProtocol({ url: 'nope' }); assert.match(h.notices.at(-1), /no valid X post URL/);
 	await plugin.clipFromProtocol({ url: 'https://x.com/alice/status/8', tags: '#123' }); assert.match(h.notices.at(-1), /Could not save post: Invalid tag/);
