@@ -38,6 +38,8 @@ author_url: https://x.com/i/user/12345   # permanent user ID, survives handle ch
 post_url: https://x.com/alice/status/42
 date_posted: 2026-01-01T12:00:00          # Date & time properties, local time
 date_saved: 2026-01-02T09:30:00
+translated_from: es     # translated posts only
+translated_to: en
 image_count: 2        # left out when 0
 video_count: 1        # left out when 0
 thread_count: 3       # threads only
@@ -115,12 +117,13 @@ Third post
 
 - **X's translation** of a post in another language, with setting **Translate posts** (on by default). It is X's own translation (Grok), fetched through FxTwitter. A post already in the translation language, or without one, is saved as before.
 - **One tab menu** at the top of the note, above the author: the translation ("Translated from Spanish") and the original. It switches every post of the note at once (a whole thread). The tab titles can be edited in the template editor.
-- **No extra space:** each post's two versions sit in one flat callout (no nested callouts), so the text stays as close to the author block as plain post text, in live preview too.
+- **No extra space:** the two versions are plain note text, not a quote block. Each follows a title line, and an end marker (an HTML comment) closes them. In reading view and live preview, the plugin hides the titles, the marker and the version not shown, so the text sits where plain post text would. Source mode shows everything.
+- **Properties:** `translated_from` and `translated_to`, under `date_saved` (language codes, e.g. `es` and `en`).
 - **The note is named after the version shown first** (the translation or the original, as chosen when clipping).
 - **Translation language:** Obsidian's language by default, or one chosen in the settings.
 - **Which tab first:** **Translation first** in the clip dialog (shown when translations are on), with its default in the settings.
 - **Threads and quoted posts' notes** are translated too. **Update saved posts** adds translations to saved posts.
-- **Templates:** `[post_text]` shows both versions, and the menu is added at the top of the note when there are some; `[translated_text]` is the translation alone and `[translation_lang]` its language. In YAML, `[post_text]` stays the original.
+- **Templates:** `[post_text]` shows both versions, and the menu is added at the top of the note when there are some; `[translated_text]` is the translation alone, `[translation_lang]` its language and `[translation_source_lang]` the original's. In YAML, `[post_text]` stays the original.
 - **Without the plugin** (another app, a published vault), the menu is a list of the two titles, and both versions show one after the other, each under its title.
 
 ```text
@@ -314,6 +317,7 @@ The default note contains only the post, laid out like on X: **article cover and
 | author_handle, author_url | Handle and profile link. The link uses the permanent user ID (`x.com/i/user/…`), so it keeps working after a handle change; without an ID (vxTwitter fallback) it uses the handle. |
 | post_url | Link to the post (also used to recognize already-saved posts) |
 | date_posted, date_saved | Date & time properties (local time) |
+| translated_from, translated_to | Language codes of the original post and of X's translation, for a translated post |
 | image_count, video_count | Number of images and videos (of the whole thread for a thread); left out when there are none |
 | thread_count | Number of posts, for a thread |
 | quoted_post_url | Link to the quoted post |

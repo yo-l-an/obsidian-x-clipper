@@ -849,15 +849,15 @@ video[data-x-clipper-sized="true"] {
   font-size: var(--font-ui-small);
 }
 
-/* Translated posts: each post's text and X's translation in one flat callout
-   (x-clipper-tabs), and the note's one tab menu at its top (x-clipper-translation,
-   see tabs.ts). Both take no more room than plain post text. Before the tabs are
-   built, or without the plugin, both versions show after their titles. */
-.callout[data-callout="x-clipper-translation"],
-.callout[data-callout="x-clipper-tabs"] {
+/* Translated posts: each post's text and X's translation as plain note text,
+   each after its title and followed by an end marker, and the note's one tab
+   menu at its top (x-clipper-translation, see tabs.ts). In reading view, the
+   sections of the version not shown and the markers are hidden; live preview
+   hides their lines. Without the plugin, both versions show after their titles. */
+.callout[data-callout="x-clipper-translation"] {
   --callout-padding: 0;
   --callout-color: var(--background-modifier-border-rgb, 128, 128, 128);
-  margin: 0;
+  margin: 0 0 1em;
   padding: 0;
   border: none;
   border-radius: 0;
@@ -866,27 +866,13 @@ video[data-x-clipper-sized="true"] {
   mix-blend-mode: normal;
 }
 .callout[data-callout="x-clipper-translation"] > .callout-title,
-.callout[data-callout="x-clipper-tabs"] > .callout-title,
 .callout[data-callout="x-clipper-translation"].x-clipper-tabs-ready > .callout-content,
-.x-clipper-tabs-ready .x-clipper-version-title,
-.x-clipper-tabs-ready .x-clipper-version:not(.is-active) {
+.x-clipper-version-marker,
+.x-clipper-version-hidden {
   display: none;
 }
-.callout[data-callout="x-clipper-translation"] > .callout-content,
-.callout[data-callout="x-clipper-tabs"] > .callout-content {
+.callout[data-callout="x-clipper-translation"] > .callout-content {
   padding: 0;
-}
-.callout[data-callout="x-clipper-tabs"] > .callout-content > :first-child,
-.x-clipper-version > :first-child:not(.x-clipper-version-title),
-.x-clipper-version > .x-clipper-version-title + * {
-  margin-top: 0;
-}
-.callout[data-callout="x-clipper-tabs"] > .callout-content > :last-child,
-.x-clipper-version > :last-child {
-  margin-bottom: 0;
-}
-.callout[data-callout="x-clipper-translation"] {
-  margin-bottom: 1em;
 }
 span.x-clipper-version-title {
   font-size: var(--font-ui-small);

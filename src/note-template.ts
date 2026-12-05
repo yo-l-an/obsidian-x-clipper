@@ -14,7 +14,7 @@ export const DATA_VARIABLES = [
 	"image_count", "video_count", "downloaded_media_count", "date_saved", "saved_display", "post_type",
 	"date_posted", "posted_display", "likes", "reposts", "replies", "quotes", "bookmarks", "views", "lang",
 	"reply_to", "reply_to_url", "quote_url", "quote_author_name", "quote_author_screen_name", "quote_author_avatar_url", "quote_text", "quote_note", "community_note", "cover", "thread_count",
-	"author_avatar_url", "author_description", "author_followers", "author_id", "translated_text", "translation_lang",
+	"author_avatar_url", "author_description", "author_followers", "author_id", "translated_text", "translation_lang", "translation_source_lang",
 ] as const;
 export const DISPLAY_VARIABLES = ["tags_inline", "media", "images", "videos", "image_links", "video_links", "author_line", "original_line", "saved_line", "properties",
 	"posted_line", "reply_line", "quote_block", "community_note_block", "stats_line", "poll_block", "author_avatar", "author_header", "article_cover", "thread"] as const;
@@ -26,7 +26,7 @@ export const VARIABLE_GROUPS: ReadonlyArray<{ name: string; variables: ReadonlyA
 	{ name: "Post", variables: [
 		["title", "Note title (Title / Article title format)"], ["post_text", "Post text, or the full X Article as Markdown"],
 		["article_title", "X Article headline; empty for regular posts"], ["post_type", "\"article\" for X Articles, otherwise \"post\""], ["post_url", "Link to the post"], ["post_id", "Post ID"], ["lang", "Language code, e.g. en"],
-		["translated_text", "X's translation of the post (Translations setting); empty when there is none. With a translation, [post_text] shows both in tabs"], ["translation_lang", "Language of the translation, e.g. fr"],
+		["translated_text", "X's translation of the post (Translations setting); empty when there is none. With a translation, [post_text] shows both in tabs"], ["translation_lang", "Language of the translation, e.g. fr"], ["translation_source_lang", "Language of the translated post, as X detected it, e.g. es"],
 	] },
 	{ name: "Author", variables: [
 		["author_name", "Display name"], ["author_screen_name", "Handle without @"], ["author_url", "Profile link"],
@@ -414,7 +414,7 @@ function metadataValues(post: PostData, settings: XClipperSettings): Array<[stri
 		["quote_author_screen_name", optional(post.quoteAuthorScreenName)], ["quote_author_avatar_url", optional(post.quoteAuthorAvatarUrl)], ["quote_text", optional(post.quoteText)],
 		["community_note", optional(post.communityNote)], ["author_avatar_url", optional(post.authorAvatarUrl)], ["author_id", optional(post.authorId)],
 		["author_description", optional(post.authorDescription)], ["author_followers", optional(post.authorFollowers)],
-		["translated_text", optional(post.translation?.text)], ["translation_lang", optional(post.translation?.targetLang)],
+		["translated_text", optional(post.translation?.text)], ["translation_lang", optional(post.translation?.targetLang)], ["translation_source_lang", optional(post.translation?.sourceLang)],
 	];
 }
 
@@ -564,16 +564,18 @@ function tabTitles(post: PostData, settings: XClipperSettings, labels: typeof DE
 	return settings.translationFirst === false ? [clean(original), clean(translated)] : [clean(translated), clean(original)];
 }
 
-// The post text with X's translation, when there is one: both versions in one
-// flat x-clipper-tabs callout, the preferred one first (translationFirst), each
-// after a paragraph holding its title. The plugin shows one version at a time
-// (see tabs.ts); elsewhere they show one after the other.
+// The post text with X's translation, when there is one: both versions as plain
+// text, the preferred one first (translationFirst), each after a paragraph
+// holding its title, and an end marker (an HTML comment) after them. The plugin
+// shows one version at a time (see tabs.ts); elsewhere they show one after the
+// other.
+export const VERSION_END = "<!-- x-clipper-version-end -->";
+function versionTitle(title: string): string { return `<span class="x-clipper-version-title">${title}</span>`; }
 function withTranslation(post: PostData, text: string, settings: XClipperSettings, labels: typeof DEFAULT_LABELS): string {
 	if (!post.translation || !text.trim()) return text;
-	const version = (title: string, content: string): string => [`> <span class="x-clipper-version-title">${title}</span>`, ">", ...content.split("\n").map((line) => `> ${line}`.trimEnd())].join("\n");
 	const titles = tabTitles(post, settings, labels);
 	const versions = settings.translationFirst === false ? [text, formatPostText(post.translation.text)] : [formatPostText(post.translation.text), text];
-	return ["> [!x-clipper-tabs]", version(titles[0], versions[0]), ">", version(titles[1], versions[1])].join("\n");
+	return [versionTitle(titles[0]), versions[0], versionTitle(titles[1]), versions[1], VERSION_END].join("\n\n");
 }
 
 // The note's one tab menu, at its top: it switches every translated post of the
@@ -682,7 +684,7 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 	}).join("");
 	const rendered = render(compiled.body).replace(/^\n+|\n+$/g, "");
 	// With translated posts shown in tabs, their tab menu comes first.
-	const menu = rendered.includes("> [!x-clipper-tabs]") ? translationMenu([post, ...(data.thread ?? []).map((part) => part.post)], settings, labels) : "";
+	const menu = rendered.includes(VERSION_END) ? translationMenu([post, ...(data.thread ?? []).map((part) => part.post)], settings, labels) : "";
 	const content = menu ? `${menu}\n\n${rendered}` : rendered;
 	return `${rows.length ? `---\n${stringifyYaml(frontmatter).trimEnd()}\n---\n\n` : ""}${content}\n`;
 }
