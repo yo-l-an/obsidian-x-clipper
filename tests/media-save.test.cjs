@@ -510,6 +510,8 @@ test('a link preview\'s image is the cover when the post has no image or video',
 	assert.deepEqual(plain(h.normalizePostResponse({ tweet: { id: '80', text: 'x', card } }, 'fx', ref).linkPreview), { url: card.url, title: 'An article', domain: 'example.com', imageUrl: card.image.url });
 	assert.equal(h.normalizePostResponse({ tweet: { id: '80', text: 'x', card: { ...card, image: { url: 'https://evil.example/i.jpg' } } } }, 'fx', ref).linkPreview.imageUrl, undefined);
 	assert.equal(h.normalizePostResponse({ tweet: { id: '80', text: 'x' } }, 'fx', ref).linkPreview, undefined);
+	// A card for a plain http link keeps its image.
+	assert.equal(h.normalizePostResponse({ tweet: { id: '80', text: 'x', card: { ...card, url: 'http://example.com/article' } } }, 'fx', ref).linkPreview.imageUrl, card.image.url);
 });
 
 test('without an image from X, the link preview is read from the linked page', async () => {
@@ -562,6 +564,15 @@ test('link preview pages: tags, links and hosts', async () => {
 	assert.equal(h.sharedLink(post('https://t.co/abc https://twitter.com/bob http://example.net/x!')), 'http://example.net/x');
 	assert.equal(h.sharedLink(post('https://example.com/text', { url: 'https://example.org/card' })), 'https://example.org/card');
 	assert.equal(h.sharedLink(post('No link')), undefined);
+	// An http link is read over https first, then over http if that fails.
+	const page = '<meta property="og:image" content="https://example.com/i.jpg">';
+	const tried = [];
+	const answer = (ok) => async (url) => { tried.push(url); if (!ok(url)) throw Error('refused'); return { status: 200, headers: { 'content-type': 'text/html' }, text: page }; };
+	assert.equal((await h.fetchLinkPreview(post('http://example.com/a'), answer(() => true))).imageUrl, 'https://example.com/i.jpg');
+	assert.deepEqual(tried, ['https://example.com/a']);
+	tried.length = 0;
+	assert.equal((await h.fetchLinkPreview(post('http://example.com/a'), answer((url) => url.startsWith('http:')))).url, 'http://example.com/a');
+	assert.deepEqual(tried, ['https://example.com/a', 'http://example.com/a']);
 	// A page that never answers gives no cover.
 	const preview = await h.fetchLinkPreview(post('https://example.com/slow'), () => new Promise(() => {}), 10);
 	assert.equal(preview, undefined);

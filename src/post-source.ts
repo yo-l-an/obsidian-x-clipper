@@ -1,6 +1,7 @@
 import { record } from "./constants";
 import { avatarUrl } from "./media";
 import { articleCoverUrl, articleMedia, articleTitle, articleToMarkdown, inlineMediaUrls } from "./article";
+import { webUrl } from "./link-cover";
 import type { LinkPreview, Poll, PostData, PostReference, SourceMedia } from "./types";
 
 const POST_HOSTS = new Set(["x.com", "www.x.com", "mobile.x.com", "m.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com", "m.twitter.com"]);
@@ -96,9 +97,10 @@ function mediaItem(value: unknown, kind?: SourceMedia["kind"]): SourceMedia {
 		...(thumbnail ? { thumbnailUrl: thumbnail } : {}),
 	};
 }
+// The shared link can be plain http (X keeps the link as posted).
 function linkPreview(value: unknown): LinkPreview | undefined {
 	const card = record(value);
-	const url = httpsUrl(card.url);
+	const url = typeof card.url === "string" ? webUrl(card.url, undefined, ["https:", "http:"]) : undefined;
 	if (!url) return undefined;
 	return defined({ url, title: text(card.title), domain: text(card.domain), imageUrl: twimgUrl(record(card.image).url) }) as LinkPreview;
 }

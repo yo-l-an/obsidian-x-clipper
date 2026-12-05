@@ -79,11 +79,16 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
 export async function fetchLinkPreview(post: PostData, request: PageRequest, timeout = PAGE_TIMEOUT_MS): Promise<LinkPreview | undefined> {
 	const page = sharedLink(post);
 	if (!page) return undefined;
-	try {
-		const response = await withTimeout(request(page), timeout);
-		const type = header(response.headers, "content-type").toLowerCase();
-		if (response.status >= 400 || (type && !/html|xml/.test(type)) || typeof response.text !== "string") return undefined;
-		const imageUrl = pageImage(response.text, page);
-		return imageUrl ? { ...(post.linkPreview?.url === page ? post.linkPreview : { url: page }), imageUrl } : undefined;
-	} catch { return undefined; }
+	// An http link is read over https first: phones can refuse plain http.
+	const secure = page.startsWith("http:") ? `https:${page.slice(5)}` : undefined;
+	for (const url of secure ? [secure, page] : [page]) {
+		try {
+			const response = await withTimeout(request(url), timeout);
+			const type = header(response.headers, "content-type").toLowerCase();
+			if (response.status >= 400 || (type && !/html|xml/.test(type)) || typeof response.text !== "string") continue;
+			const imageUrl = pageImage(response.text, url);
+			return imageUrl ? { ...(post.linkPreview?.url === page ? post.linkPreview : { url: page }), imageUrl } : undefined;
+		} catch { /* Try the next address. */ }
+	}
+	return undefined;
 }
