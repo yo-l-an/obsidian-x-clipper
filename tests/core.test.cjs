@@ -37,6 +37,10 @@ test('transient requests retry once per provider', async () => {
 	await assert.rejects(h.fetchPostData({ screenName: 'a', statusId: '123' }, async url => { if (url.includes('fxtwitter')) return { status: 404, json: {} }; throw Error('net::ERR_NAME_NOT_RESOLVED'); }, async () => {}), /Post API returned 404/);
 	await assert.rejects(h.fetchPostData({ screenName: 'a', statusId: '123' }, async url => { if (url.includes('fxtwitter')) throw Error('Failed to fetch'); return { status: 404, json: {} }; }, async () => {}), /Post API returned 404/);
 	assert.equal(h.isNetworkError(Error('Post API returned 500')), false);
+	// Rate limited: a longer wait before the second try.
+	const waited = [];
+	await assert.rejects(h.fetchPostData({ screenName: 'a', statusId: '123' }, async () => ({ status: 429, json: {} }), async ms => { waited.push(ms); }), /Post API returned 429/);
+	assert.deepEqual(waited, [15000, 15000]);
 });
 
 test('settings keep unknown keys, false and intentional empty templates; invalid values use defaults', () => {

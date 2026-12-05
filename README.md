@@ -177,7 +177,7 @@ Second post of the thread, translated too.
 - **Matching notes** (open, last): "12 notes / 140", then the list, updated as you type, each with its author and saved date. Quoted posts' notes come last, in a closed **Quoted posts' notes** group with their count. The list scrolls and shows the first 100 of each.
 - **Quoted posts' notes** are rewritten in place and stay in the `quoted` folder: an update never turns one into a full clip. That only happens when the same post is clipped, or when its clipped note is updated while both exist.
 - **Progress:** one note after the other, quoted posts' notes first (so the notes quoting them get their new covers), in a progress dialog with **Stop** (after the current note) and **Continue in background**.
-- **When posts fail:** the final notice groups them by reason (e.g. `Post API returned 404` for a deleted post) and has a **Retry** button that updates just those notes again, with the same media choices. With no connection, the reason says so instead of the phone's raw error. FxTwitter's error is reported, not that of vxTwitter (the fallback).
+- **When posts fail:** the final notice groups them by reason (e.g. `Post API returned 404` for a deleted post) and has a **Retry** button that updates just those notes again, with the same media choices. With no connection, the reason says so instead of the phone's raw error. FxTwitter's error is reported, not that of vxTwitter (the fallback). A rate-limited request (HTTP 429) waits 15 seconds before its second try, instead of 2.
 
   ```text
   ┌ Update saved posts ───────────────────────────┐

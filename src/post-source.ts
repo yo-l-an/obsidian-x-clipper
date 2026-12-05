@@ -255,6 +255,7 @@ export function normalizePostResponse(value: unknown, provider: "fx" | "vx", ref
 		...postMetadata(post, provider),
 	};
 }
+const RATE_LIMIT_WAIT = 15000;
 export type PostRequest = (url: string) => Promise<{ status: number; json: unknown }>;
 
 // A request that never reached the server (no connection, a host that cannot be
@@ -282,11 +283,13 @@ export async function fetchPostData(reference: PostReference, request: PostReque
 		const url = `https://${host}/${reference.screenName || "i"}/status/${reference.statusId}${provider === "fx" && translate ? `/${translate}` : ""}`;
 		for (let attempt = 0; attempt < 2; attempt++) {
 			let transient = true;
+			let limited = false;
 			try {
 				const response = await request(url);
 				const code = record(response.json).code;
 				const status = typeof code === "number" && code >= 400 ? code : response.status;
 				transient = status === 408 || status === 429 || status >= 500;
+				limited = status === 429;
 				if (status >= 400) throw new Error(`Post API returned ${status}`);
 				transient = false;
 				const post = normalizePostResponse(response.json, provider, reference);
@@ -296,7 +299,8 @@ export async function fetchPostData(reference: PostReference, request: PostReque
 			} catch (error) {
 				errors[provider] = error;
 				if (!transient || attempt === 1) break;
-				await delay(2000);
+				// Rate limited: give the service time before trying again.
+				await delay(limited ? RATE_LIMIT_WAIT : 2000);
 			}
 		}
 	}
