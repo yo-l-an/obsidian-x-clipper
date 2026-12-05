@@ -312,3 +312,19 @@ test('the clip dialog keeps its options in a closed section whose summary lists 
 	assert.equal(plain.contentEl.querySelectorAll('.x-clipper-section-summary')[0].text, 'Clip whole thread');
 	assert.equal(h.widgets.some(w => w.setting === 'Translation first'), false);
 });
+
+test('the clip and share dialogs share one tag field: same placeholder, Enter submits', async () => {
+	const h = harness();
+	const enter = () => { const field = h.widgets.find(w => w.setting === 'Tags'); assert.equal(field.placeholder, '#tag #here'); field.inputEl.events.keydown({ key: 'Enter', preventDefault() {} }); return field; };
+	h.widgets.length = 0;
+	const sent = [];
+	new h.ClipPostModal(h.app, request => { sent.push(request); }, false, [], false, 'https://x.com/alice/status/42');
+	const clipTags = enter();
+	assert.equal(sent.length, 1, 'Enter in Tags clips');
+	h.widgets.length = 0;
+	let shared = 'pending';
+	const share = new h.ShareTagsModal(h.app, [], tags => { shared = tags; });
+	const field = enter(); share.close();
+	assert.equal(shared, '');
+	assert.notEqual(field, clipTags);
+});

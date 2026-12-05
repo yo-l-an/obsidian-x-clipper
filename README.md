@@ -151,9 +151,9 @@ Greetings from the future.
 - **Several links at once,** one per line. All posts are fetched first, then one t.co question and one "already saved" question cover the whole batch, and one notice sums up the result.
 - **Tags** start empty each time. Under the field: the tags you typed last, then the tags of the 5 latest notes in the posts folder (newest first, by `date_saved`, else by file creation), then your most used tags. Read from the notes, the suggestions come back after a settings reset.
 - **Failed links** open the dialog again to retry, with the tags you chose.
-- **Tag suggestions:** while you type in **Tags** (here and in the share dialog), the vault's existing tags are suggested, most used first. Picking one completes the word being typed.
+- **Same tag field as the share dialog** (placeholder `#tag #here`, suggestions, recent tags, Enter). **Tag suggestions:** while you type in **Tags**, the vault's existing tags are suggested, most used first. Picking one completes the word being typed.
 - **Already saved posts:** you choose **Update** or **Skip**. Update rewrites the note, overwrites its media in place and renames it. It keeps the note's tags and the links to it.
-- **Shortcuts and autofill:** Ctrl/Cmd+Enter clips. The link field grows with its content. Password managers are asked to ignore the fields.
+- **Shortcuts and autofill:** Ctrl/Cmd+Enter in the links, or Enter in **Tags** (as in the share dialog), clips. The link field grows with its content. Password managers are asked to ignore the fields.
 
 ### Update saved posts
 

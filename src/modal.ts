@@ -58,9 +58,10 @@ function noAutofill(el: HTMLInputElement | HTMLTextAreaElement): void {
 		["data-1p-ignore", "true"], ["data-lpignore", "true"], ["data-bwignore", "true"], ["data-form-type", "other"]]) el.setAttribute(name, value);
 }
 
-// A "Tags" field that suggests the vault's tags while typing, with the recent
-// tags under it as buttons that add or remove themselves. `value` reads the field.
-function addTagField(app: App, container: HTMLElement, initial: string, recent: string[]): { value: () => string; input: TextComponent; suggesting: () => boolean } {
+// The "Tags" field of the clip and share dialogs: it suggests the vault's tags
+// while typing, with the recent tags under it as buttons that add or remove
+// themselves. Enter (when no suggestion is open) calls `submit`. `value` reads the field.
+function addTagField(app: App, container: HTMLElement, initial: string, recent: string[], submit: () => void): { value: () => string } {
 	let tags = initial;
 	let field: TextComponent | undefined;
 	let suggest: TagSuggest | undefined;
@@ -76,8 +77,11 @@ function addTagField(app: App, container: HTMLElement, initial: string, recent: 
 	new Setting(container).setName("Tags").addText((input) => {
 		field = input;
 		noAutofill(input.inputEl);
-		input.setValue(tags).setPlaceholder("#tools #art/rigging").onChange((value) => { tags = value; sync(); });
+		input.setValue(tags).setPlaceholder("#tag #here").onChange((value) => { tags = value; sync(); });
 		suggest = new TagSuggest(app, input.inputEl, (value) => { tags = value; sync(); });
+		input.inputEl.addEventListener("keydown", (event: KeyboardEvent) => {
+			if (event.key === "Enter" && !suggest?.isShowing) { event.preventDefault(); submit(); }
+		});
 	});
 	if (recent.length) {
 		const suggestions = container.createDiv({ cls: "x-clipper-tag-suggest" });
@@ -96,7 +100,7 @@ function addTagField(app: App, container: HTMLElement, initial: string, recent: 
 		}
 	}
 	sync();
-	return { value: () => tags, input: field as TextComponent, suggesting: () => Boolean(suggest?.isShowing) };
+	return { value: () => tags };
 }
 
 // Keeps a dialog above the on-screen keyboard: when the keyboard covers its
@@ -141,14 +145,13 @@ export class ShareTagsModal extends Modal {
 		super(app);
 		this.setTitle("Add tags");
 		this.modalEl.classList.add("x-clipper-share-tags");
-		const tags = addTagField(app, this.contentEl, "", recent);
+		const tags = addTagField(app, this.contentEl, "", recent, () => confirm());
 		const confirm = (): void => {
 			try { parseManualTags(tags.value()); }
 			catch (error) { new Notice(errorMessage(error)); return; }
 			this.result = tags.value();
 			this.close();
 		};
-		tags.input.inputEl.addEventListener("keydown", (event: KeyboardEvent) => { if (event.key === "Enter" && !tags.suggesting()) { event.preventDefault(); confirm(); } });
 		new Setting(this.contentEl)
 			.addButton((button) => button.setButtonText("Cancel").setTooltip("Do not save the post").onClick(() => this.close()))
 			.addButton((button) => button.setButtonText("Confirm").setCta().onClick(confirm));
@@ -196,7 +199,7 @@ export class ClipPostModal extends Modal {
 				else new Notice("Clipboard is empty");
 			} catch { new Notice("Failed to read clipboard"); }
 		});
-		const tags = addTagField(app, this.contentEl, initialTags, recentTags);
+		const tags = addTagField(app, this.contentEl, initialTags, recentTags, () => submitButton?.buttonEl.click());
 		// The other choices, in a closed section whose summary lists those that are on.
 		this.modalEl.classList.add("x-clipper-sections");
 		const options = collapsibleSection(this.contentEl, "Options", false, "x-clipper-clip-options");

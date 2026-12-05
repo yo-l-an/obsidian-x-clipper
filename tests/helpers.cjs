@@ -38,7 +38,7 @@ function harness() {
 	class Text {
 		constructor() { this.inputEl = new Element(); this.kind = 'text'; widgets.push(this); }
 		setValue(value) { this.value = value; return this; }
-		setPlaceholder() { return this; }
+		setPlaceholder(value) { this.placeholder = value; return this; }
 		onChange(callback) { this.change = callback; return this; }
 		setDisabled(value) { this.disabled = value; return this; }
 		async input(value) { this.value = value; await this.change?.(value); }
