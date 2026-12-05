@@ -495,26 +495,35 @@ function usesVariable(tokens: Token[], name: string): boolean {
 // thumbnail when it is kept as a card). A "still" is an image outside the post's
 // media; `name` is its file name after `post_<id>_` when it is downloaded.
 export type CoverSource = { from: "media"; item: SourceMedia | MediaResult } | { from: "still"; url: string; name: string } | { from: "quote"; value: string };
-export function coverSource(data: Pick<NoteData, "post" | "media" | "quoteCover" | "thread">): CoverSource | undefined {
+type CoverData = Pick<NoteData, "post" | "media" | "quoteCover" | "thread">;
+const videoThumbnail = (item: SourceMedia | undefined): CoverSource | undefined => item?.thumbnailUrl ? { from: "still", url: item.thumbnailUrl, name: `video_${item.index}_thumb` } : undefined;
+// The cover from the post's own images or video, if it has any.
+function ownCover(data: CoverData): CoverSource | undefined {
 	const media = [...data.media, ...(data.thread ?? []).flatMap((part) => part.media)];
-	const thumbnail = (item: SourceMedia | undefined): CoverSource | undefined => item?.thumbnailUrl ? { from: "still", url: item.thumbnailUrl, name: `video_${item.index}_thumb` } : undefined;
 	const own = media.filter((item) => item.kind === "image" && !item.quoted);
 	const image = own.find((item) => item.cover) ?? own[0];
 	if (image) return { from: "media", item: image };
-	const video = thumbnail(media.find((item) => item.kind === "video" && !item.quoted && item.thumbnailUrl));
-	if (video) return video;
-	if (data.post.linkPreview?.imageUrl) return { from: "still", url: data.post.linkPreview.imageUrl, name: "preview" };
+	return videoThumbnail(media.find((item) => item.kind === "video" && !item.quoted && item.thumbnailUrl));
+}
+// Whether the cover would be a link preview's image, if the post's link has one.
+export function coverWantsLinkPreview(data: CoverData, settings: Pick<XClipperSettings, "linkCovers">): boolean {
+	return settings.linkCovers && !ownCover(data);
+}
+export function coverSource(data: CoverData, settings: Pick<XClipperSettings, "linkCovers">): CoverSource | undefined {
+	const own = ownCover(data);
+	if (own) return own;
+	if (settings.linkCovers && data.post.linkPreview?.imageUrl) return { from: "still", url: data.post.linkPreview.imageUrl, name: "preview" };
 	if (data.quoteCover) return { from: "quote", value: data.quoteCover };
 	const quoted = data.media.find((item) => item.kind === "image" && item.quoted) ?? data.post.media.find((item) => item.kind === "image");
 	if (quoted) return { from: "media", item: quoted };
-	return thumbnail([...data.media, ...data.post.media].find((item) => item.kind === "video" && item.thumbnailUrl));
+	return videoThumbnail([...data.media, ...data.post.media].find((item) => item.kind === "video" && item.thumbnailUrl));
 }
 
 // The [cover] value: a link to the downloaded file, else its URL. Like [media],
 // with "omit" an image that was not downloaded leaves no URL behind (a still is
 // kept when images are downloaded, since its download only failed).
 export function noteCover(data: Pick<NoteData, "post" | "media" | "quoteCover" | "thread" | "coverPath">, settings: XClipperSettings): string | null {
-	const source = coverSource(data);
+	const source = coverSource(data, settings);
 	if (!source) return null;
 	if (source.from === "quote") return source.value;
 	if (source.from === "still") return data.coverPath ? `[[${data.coverPath}]]` : settings.downloadImages || settings.skippedMediaMode !== "omit" ? source.url : null;

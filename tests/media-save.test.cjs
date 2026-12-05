@@ -506,3 +506,58 @@ test('a link preview\'s image is the cover when the post has no image or video',
 	assert.equal(h.normalizePostResponse({ tweet: { id: '80', text: 'x', card: { ...card, image: { url: 'https://evil.example/i.jpg' } } } }, 'fx', ref).linkPreview.imageUrl, undefined);
 	assert.equal(h.normalizePostResponse({ tweet: { id: '80', text: 'x' } }, 'fx', ref).linkPreview, undefined);
 });
+
+test('without an image from X, the link preview is read from the linked page', async () => {
+	const page = '<html><head><meta property="og:title" content="An article"><meta content="/img/cover.png?a=1&amp;b=2" property="og:image"></head></html>';
+	const requested = [];
+	const setup = (h, { text = 'Read this https://example.com/article.', html = page, type = 'text/html; charset=utf-8' } = {}) => h.setRequest(async ({ url }) => {
+		requested.push(url);
+		if (url.includes('api.fxtwitter')) return { status: 200, json: { tweet: { id: '81', text, author: { name: 'Alice', screen_name: 'alice' } } } };
+		if (url.startsWith('https://example.com/article')) return { status: 200, headers: { 'Content-Type': type }, text: html };
+		return response('image/png');
+	});
+	const clip = async (configure = () => {}, options) => {
+		const h = harness(), plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; configure(plugin.settings); setup(h, options);
+		requested.length = 0;
+		await plugin.clipPost('https://x.com/alice/status/81', false, '');
+		return { h, cover: h.frontmatter(notes(h)[0].content).cover };
+	};
+	let { h, cover } = await clip();
+	assert.equal(cover, '[[X Posts/attachments/post_81_preview.png]]');
+	assert(requested.includes('https://example.com/img/cover.png?a=1&b=2'), requested.join());
+	assert(h.files.has('X Posts/attachments/post_81_preview.png'));
+	// Images not downloaded: the image's URL.
+	({ cover } = await clip((s) => { s.downloadImages = false; }));
+	assert.equal(cover, 'https://example.com/img/cover.png?a=1&b=2');
+	// Turned off, or nothing would show it: the page is not read.
+	({ cover } = await clip((s) => { s.linkCovers = false; }));
+	assert.equal(cover, undefined); assert(!requested.some((url) => url.includes('example.com')));
+	({ cover } = await clip((s) => { s.downloadImages = false; s.skippedMediaMode = 'omit'; }));
+	assert.equal(cover, undefined); assert(!requested.some((url) => url.includes('example.com')));
+	// A page without a preview image, or that is not a page, gives no cover.
+	({ cover } = await clip(undefined, { html: '<html><head><title>Plain</title></head></html>' }));
+	assert.equal(cover, undefined);
+	({ cover } = await clip(undefined, { type: 'application/pdf' }));
+	assert.equal(cover, undefined);
+	// X's own links have no preview to read.
+	({ cover } = await clip(undefined, { text: 'See https://x.com/bob/status/1234567890123456789' }));
+	assert.equal(cover, undefined); assert.equal(requested.filter((url) => !url.includes('api.')).length, 0);
+});
+
+test('link preview pages: tags, links and hosts', async () => {
+	const h = harness();
+	const base = 'https://example.com/a/page';
+	assert.equal(h.pageImage(`<meta name='twitter:image' content='https://cdn.example.com/t.jpg'><meta property=og:image content=//cdn.example.com/o.jpg>`, base), 'https://cdn.example.com/o.jpg');
+	assert.equal(h.pageImage('<meta property="og:image" content="http://example.com/x.jpg"><meta name="twitter:image" content="pic.jpg">', base), 'https://example.com/a/pic.jpg', 'an http image is skipped for the next tag');
+	assert.equal(h.pageImage('<meta property="og:image" content="https://localhost/x.jpg">', base), undefined);
+	assert.equal(h.pageImage('<p>no tags</p>', base), undefined);
+	for (const bad of ['https://192.168.1.10/x', 'https://printer.local/x', 'https://intranet/x', 'https://user:pw@example.com/x', 'https://example.com:8443/x', 'ftp://example.com/x']) assert.equal(h.webUrl(bad), undefined, bad);
+	const post = (text, linkPreview) => ({ ...h.normalizePostResponse({ tweet: { id: '1', text } }, 'fx', { screenName: 'alice', statusId: '1' }), ...(linkPreview ? { linkPreview } : {}) });
+	assert.equal(h.sharedLink(post('Look (https://example.com/one), and https://example.org/two')), 'https://example.com/one');
+	assert.equal(h.sharedLink(post('https://t.co/abc https://twitter.com/bob http://example.net/x!')), 'http://example.net/x');
+	assert.equal(h.sharedLink(post('https://example.com/text', { url: 'https://example.org/card' })), 'https://example.org/card');
+	assert.equal(h.sharedLink(post('No link')), undefined);
+	// A page that never answers gives no cover.
+	const preview = await h.fetchLinkPreview(post('https://example.com/slow'), () => new Promise(() => {}), 10);
+	assert.equal(preview, undefined);
+});

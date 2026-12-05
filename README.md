@@ -46,7 +46,8 @@ reply_to: https://x.com/bob/status/41
 cover: "[[X Posts/attachments/post_42_image_1.jpg]]"
 ```
 
-- **Cover:** the `cover` property is the article cover, else the first image, else a video's thumbnail, else the link preview's image (the card X shows for a shared link), else the quoted post's cover. Use it as the image of a Bases card view.
+- **Cover:** the `cover` property is the article cover, else the first image, else a video's thumbnail, else the preview image of the link the post shares, else the quoted post's cover. Use it as the image of a Bases card view.
+- **Link preview cover:** the preview image comes from X's link card, or, when X gives none, from the linked page's Open Graph tags (`og:image`, else `twitter:image`). The page is read only when the cover would use it. Turn off **Link previews as covers** to never read linked pages.
 - **Dates:** saved and posted dates use a [Moment.js format](https://momentjs.com/docs/#/displaying/format/) of your choice, default `YYYY-MM-DD HH:mm`.
 - **Note title:** the default note title is the post text, shortened to 80 characters, with line breaks turned into spaces.
 - **Folder:** the default folder is `X Posts`.
@@ -226,6 +227,7 @@ After the folder and after-save options, settings are grouped under **Media**, *
 | Ask for tags when sharing | On | A post from an `obsidian://x-clipper` link first asks for tags in a small dialog. Off: it is saved right away. |
 | Download images | On | Saves images under `{Posts folder}/attachments/`. |
 | Download videos | On | Independently controls videos. |
+| Link previews as covers | On | A post that shares a link and has no image or video gets the link's preview image as its `cover`. When X's card has no image, the linked page is read for it. Off: no link preview cover, and linked pages are never contacted. |
 | Media when downloading is disabled | Keep URL links | Choose links, omit, or remote images / video links. |
 | Tags from hashtags | Off | Add the post's hashtags to the note's `tags`. When off, hashtags stay in the text only; tags typed when clipping are always added. |
 | Save quoted posts as notes | On | Save a quoted post as its own note in `{Posts folder}/quoted/` and embed it. When off, the quote is a card inside the note. |
@@ -252,7 +254,7 @@ The default note contains only the post, laid out like on X: **article cover and
 | thread_count | Number of posts, for a thread |
 | quoted_post_url | Link to the quoted post |
 | reply_to | Link to the replied-to post |
-| cover | Cover image: the X Article cover, else the post's first image, else its first video's thumbnail, else its link preview's image, else the quoted post's cover (its image or video thumbnail). A link to the downloaded file, or the image URL when images are not downloaded (none with **Omit**). A video thumbnail or link preview image is downloaded (as `…_thumb.jpg` or `…_preview.jpg`, not shown in the note) only when it is the cover and images are downloaded. Link previews come from FxTwitter (not the vxTwitter fallback). Use it as the image property of a Bases card view. |
+| cover | Cover image: the X Article cover, else the post's first image, else its first video's thumbnail, else the preview image of the link it shares (with **Link previews as covers**), else the quoted post's cover (its image or video thumbnail). A link to the downloaded file, or the image URL when images are not downloaded (none with **Omit**). A video thumbnail or link preview image is downloaded (as `…_thumb.jpg` or `…_preview.jpg`, not shown in the note) only when it is the cover and images are downloaded. The preview image is X's link card image, else the linked page's `og:image` or `twitter:image` (an HTTPS image on a public host; the page has 15 seconds to answer). Use it as the image property of a Bases card view. |
 
 Properties without a value are left out. X Clipper assigns the Date & time type to `date_posted` and `date_saved` (Obsidian keeps one type per property name for the whole vault, so a name first used with text values would otherwise stay Text). Engagement counts, language, community note and the other post data are still available as variables in the template editor. The title, Author, Posted, Saved and Original lines are still available as variables, and their labels can be changed, if you want them back in a custom template.
 

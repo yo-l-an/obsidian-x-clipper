@@ -6,13 +6,14 @@ import { XClipperSettingTab } from "./settings-tab";
 import { ClipPostModal, ExistingPostModal, ShareTagsModal, ShortLinkModal } from "./modal";
 import type { ClipRequest, ShortLinkChoice } from "./modal";
 import { expandShortLinks, findShortLinks } from "./short-links";
+import { fetchLinkPreview } from "./link-cover";
 import { parsePostUrl, postUrlError, fetchPostData, fetchThreadIds } from "./post-source";
 import type { PostRequest } from "./post-source";
 import { attachmentsFolder, downloadMedia, downloadStill } from "./media";
 import type { DownloadOptions, ObserveVideo } from "./media";
 import { ClipProgressModal, ClipProgressPanel, downloadNotices } from "./progress";
 import type { ClipProgress } from "./progress";
-import { compileTemplates, coverSource, dateProperties, renderFileName, renderNote, previewData, noteCover } from "./note-template";
+import { compileTemplates, coverSource, coverWantsLinkPreview, dateProperties, renderFileName, renderNote, previewData, noteCover } from "./note-template";
 import type { CompiledTemplates } from "./note-template";
 import { errorMessage } from "./types";
 import type { NoteData, PostData, PostReference, ThreadPost } from "./types";
@@ -394,11 +395,21 @@ export default class XClipperPlugin extends Plugin {
 		return undefined;
 	}
 
-	// Downloads the image outside the post's media that the note's cover uses (a
-	// video thumbnail or a link preview), with the images. On failure, the cover
-	// uses its URL.
+	// Prepares the note's cover when it is an image outside the post's media (a
+	// video thumbnail or a link preview): finds the link preview's image on the
+	// linked page when X gave none, then downloads the image with the images. On
+	// failure, the cover uses its URL.
+	private async prepareCover(data: NoteData, settings: XClipperSettings, ensure: (path: string) => Promise<void>, options: DownloadOptions, createdFiles: TFile[]): Promise<void> {
+		// Only looked up when the cover would show it (as a file or a URL).
+		const shown = settings.downloadImages || settings.skippedMediaMode !== "omit";
+		if (shown && !data.post.linkPreview?.imageUrl && coverWantsLinkPreview(data, settings)) {
+			const linkPreview = await fetchLinkPreview(data.post, (url) => requestUrl({ url, method: "GET", throw: false, headers: { Accept: "text/html,application/xhtml+xml" } }));
+			if (linkPreview) data.post = { ...data.post, linkPreview };
+		}
+		data.coverPath = await this.downloadCoverStill(data, settings, ensure, options, createdFiles);
+	}
 	private async downloadCoverStill(data: NoteData, settings: XClipperSettings, ensure: (path: string) => Promise<void>, options: DownloadOptions, createdFiles: TFile[]): Promise<string | undefined> {
-		const source = coverSource(data);
+		const source = coverSource(data, settings);
 		if (!settings.downloadImages || source?.from !== "still") return undefined;
 		const folder = attachmentsFolder(settings);
 		try { return (await downloadStill(source.url, `${folder}/post_${data.post.id}_${source.name}`, this.app.vault, () => ensure(folder), options, createdFiles)).path; }
@@ -414,7 +425,7 @@ export default class XClipperPlugin extends Plugin {
 		try {
 			const savedAt = new Date();
 			const data: NoteData = { post, media: batch.items, manualTags: [], autoTags: postTags(post.text, settings), savedAt };
-			data.coverPath = await this.downloadCoverStill(data, quotedSettings, (path) => this.ensureFolderExists(path, folders), {}, batch.createdFiles);
+			await this.prepareCover(data, quotedSettings, (path) => this.ensureFolderExists(path, folders), {}, batch.createdFiles);
 			const content = renderNote(data, quotedSettings, compiled);
 			const file = await this.savePostAsNote(renderFileName(post, savedAt, quotedSettings, compiled), quotedSettings.postsFolder, content);
 			return { file, createdFiles: [file, ...batch.createdFiles], cover: noteCover(data, settings) ?? undefined };
@@ -657,7 +668,7 @@ export default class XClipperPlugin extends Plugin {
 			const autoTags = normalizeTags([post, ...clip.thread.map((part) => part.post)].flatMap((item) => postTags(item.text, settings)));
 			const savedAt = new Date();
 			const data: NoteData = { post, media: batch.items, manualTags: normalizeTags([...keptTags, ...manualTags]), autoTags, savedAt, quoteNote: quoteNote?.path, quoteCover, ...(thread.length ? { thread } : {}) };
-			data.coverPath = await this.downloadCoverStill(data, settings, ensure, { replaceable }, createdFiles);
+			await this.prepareCover(data, settings, ensure, { replaceable }, createdFiles);
 			const content = renderNote(data, settings, compiled);
 			let file: TFile;
 			if (target) { await this.app.vault.modify(target, content); file = target; await this.renameNote(target, renderFileName(post, savedAt, settings, compiled)); }

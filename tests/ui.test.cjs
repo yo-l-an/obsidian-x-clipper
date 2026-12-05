@@ -208,7 +208,7 @@ test('the settings page opens an editor instead of embedding narrow textareas', 
 	await h.widgets.find(w => w.label === 'Open template editor').click(); assert.equal(calls, 1);
 	assert.deepEqual([...h.headings], ['Media', 'Tags', 'Quotes and links', 'Templates']);
 	const order = h.widgets.map(w => w.setting).filter(Boolean);
-	assert.deepEqual(order.slice(0, 7), ['Posts folder', 'Copy note link to clipboard', 'Open saved note after saving', 'Clip whole threads', 'Ask for tags when sharing', 'Download images', 'Download videos']);
+	assert.deepEqual(order.slice(0, 8), ['Posts folder', 'Copy note link to clipboard', 'Open saved note after saving', 'Clip whole threads', 'Ask for tags when sharing', 'Download images', 'Download videos', 'Link previews as covers']);
 });
 
 test('live preview uses one shared orientation sample and supports source mode without saving', async () => {

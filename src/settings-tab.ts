@@ -46,6 +46,10 @@ export class XClipperSettingTab extends PluginSettingTab {
 
 		new Setting(containerEl).setName("Media").setHeading();
 		toggles([["downloadImages", "Download images"], ["downloadVideos", "Download videos"]]);
+		new Setting(containerEl).setName("Link previews as covers").setDesc("When a post shares a link and has no image or video, its cover is the link's preview image. If X gives none, the linked page is read to find it.").addToggle((toggle) => toggle.setValue(this.plugin.settings.linkCovers).onChange(async (value) => {
+			this.plugin.settings.linkCovers = value;
+			await this.persist();
+		}));
 		new Setting(containerEl).setName("Media when downloading is disabled").setDesc("Links avoid automatic media requests. Remote mode embeds images; videos remain links. Remote URLs may stop working. Synced settings can affect other devices.").addDropdown((dropdown) => dropdown
 			.addOption("links", "Keep URL links").addOption("omit", "Omit media").addOption("remote", "Remote images / video links")
 			.setValue(this.plugin.settings.skippedMediaMode).onChange(async (value) => {

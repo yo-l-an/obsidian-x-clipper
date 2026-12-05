@@ -92,6 +92,8 @@ export interface XClipperSettings {
 	lastManualTags: string[];
 	downloadImages: boolean;
 	downloadVideos: boolean;
+	// A post sharing a link, with no image or video, gets the link's preview image as its cover.
+	linkCovers: boolean;
 	skippedMediaMode: SkippedMediaMode;
 	templateMode: "default" | "custom";
 	noteTemplate: string;
@@ -105,7 +107,7 @@ export interface XClipperSettings {
 export const DEFAULT_DATE_FORMAT = "YYYY-MM-DD HH:mm";
 export const DEFAULT_SETTINGS: XClipperSettings = {
 	settingsVersion: 1, postsFolder: "X Posts", copyPathToClipboard: true, openAfterSave: false, clipThreads: true, askTagsOnShare: true,
-	recentTagHistory: [], lastManualTags: [], downloadImages: true, downloadVideos: true,
+	recentTagHistory: [], lastManualTags: [], downloadImages: true, downloadVideos: true, linkCovers: true,
 	skippedMediaMode: "links", templateMode: "default", noteTemplate: DEFAULT_NOTE_TEMPLATE,
 	frontmatterTemplate: DEFAULT_FRONTMATTER_TEMPLATE, dateFormat: DEFAULT_DATE_FORMAT,
 	labels: { ...DEFAULT_LABELS }, expandShortLinks: "ask", saveQuotedPosts: true, tagsFromHashtags: false,
@@ -163,7 +165,7 @@ export function normalizeSettings(value: unknown): XClipperSettings {
 		...raw, settingsVersion: 1, postsFolder: folder,
 		copyPathToClipboard: bool("copyPathToClipboard", true), openAfterSave: bool("openAfterSave", false), clipThreads: bool("clipThreads", true), askTagsOnShare: bool("askTagsOnShare", true), recentTagHistory: history,
 		lastManualTags: normalizeTags(strings(raw.lastManualTags)).filter(isValidTag),
-		downloadImages: bool("downloadImages", true), downloadVideos: bool("downloadVideos", true),
+		downloadImages: bool("downloadImages", true), downloadVideos: bool("downloadVideos", true), linkCovers: bool("linkCovers", true),
 		skippedMediaMode: ["omit", "links", "remote"].includes(String(raw.skippedMediaMode)) ? raw.skippedMediaMode as SkippedMediaMode : "links",
 		templateMode: raw.templateMode === "custom" ? "custom" : "default",
 		noteTemplate: typeof raw.noteTemplate === "string" ? raw.noteTemplate : DEFAULT_NOTE_TEMPLATE,

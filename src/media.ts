@@ -2,6 +2,7 @@ import { requestUrl, TFile, normalizePath } from "obsidian";
 import type { Vault } from "obsidian";
 import type { XClipperSettings } from "./constants";
 import { errorMessage } from "./types";
+import { webUrl } from "./link-cover";
 import type { MediaResult, PostData, SourceMedia } from "./types";
 
 export function mediaUrl(value: string): string {
@@ -110,9 +111,11 @@ export function attachmentsFolder(settings: XClipperSettings): string {
 }
 
 // Saves one image that is not part of the post's media (a video thumbnail or a
-// link preview, for the note's cover) as `<base>.<ext>`.
+// link preview, for the note's cover) as `<base>.<ext>`. A link preview's image
+// can be on any public web host.
 export async function downloadStill(url: string, base: string, vault: Vault, ensureFolder: () => Promise<void>, options: DownloadOptions = {}, createdFiles: TFile[] = []): Promise<TFile> {
-	const source = mediaUrl(url);
+	const source = webUrl(url);
+	if (!source) throw new Error("Image URL must use HTTPS on a public host");
 	const { ext, buffer } = await fetchMedia(options.request ?? defaultRequest, source, { kind: "image", sourceUrl: source, index: 0 });
 	await ensureFolder();
 	return saveFile(vault, base, ext, buffer, options.replaceable, createdFiles);
