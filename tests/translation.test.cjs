@@ -91,3 +91,22 @@ test('translations: settings, the clip dialog toggle and the clip flow', async (
 	plugin.openClipPostModal();
 	assert.equal(h.widgets.find(w => w.setting === 'Translation first').value, false);
 });
+
+test('translations: one tab menu at the top of the note, above the author, for every post of a thread', () => {
+	const h = harness();
+	const settings = h.normalizeSettings({});
+	const savedAt = new Date(Date.UTC(2026, 0, 2));
+	const es = (id, text, translated) => post({ id, text, translation: { text: translated, sourceLang: 'es' } });
+	const data = { post: es('42', 'Hola', 'Hello'), media: [], manualTags: [], autoTags: [], savedAt, thread: [{ post: es('43', 'Adiós', 'Bye'), media: [] }] };
+	const body = h.renderNote(data, settings).split('\n---\n\n')[1];
+	assert.match(body, /^> \[!x-clipper-translation\]\n> - Translated from Spanish\n> - Original\n\n> \[!x-clipper-author\]/);
+	assert.equal((body.match(/x-clipper-translation/g) || []).length, 1, 'one menu for the thread');
+	assert.equal((body.match(/\[!x-clipper-tabs\]/g) || []).length, 2);
+	assert.match(h.renderNote(data, { ...settings, translationFirst: false }), /> \[!x-clipper-translation\]\n> - Original\n> - Translated from Spanish/);
+	// Only a later post translated: the menu still comes first.
+	const later = h.renderNote({ ...data, post: post({ id: '42', text: 'Hi' }) }, settings);
+	assert.match(later.split('\n---\n\n')[1], /^> \[!x-clipper-translation\]/);
+	// No tabs in the note (no translation, or a template without [post_text]): no menu.
+	assert.doesNotMatch(h.renderNote({ ...data, post: post({ text: 'Hi' }), thread: [] }, settings), /x-clipper-translation/);
+	assert.doesNotMatch(h.renderNote(data, { ...settings, templateMode: 'custom', noteTemplate: '[translated_text]' }), /x-clipper-translation/);
+});

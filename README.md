@@ -114,19 +114,21 @@ Third post
 ### Translations
 
 - **X's translation** of a post in another language, with setting **Translate posts** (on by default). It is X's own translation (Grok), fetched through FxTwitter. A post already in the translation language, or without one, is saved as before.
-- **Two tabs** in the note: the translation ("Translated from Spanish") and the original. The tab titles can be edited in the template editor.
+- **One tab menu** at the top of the note, above the author: the translation ("Translated from Spanish") and the original. It switches every post of the note at once (a whole thread). The tab titles can be edited in the template editor.
 - **The note is named after the version shown first** (the translation or the original, as chosen when clipping).
 - **Translation language:** Obsidian's language by default, or one chosen in the settings.
 - **Which tab first:** **Translation first** in the clip dialog (shown when translations are on), with its default in the settings.
 - **Threads and quoted posts' notes** are translated too. **Update saved posts** adds translations to saved posts.
-- **Templates:** `[post_text]` shows the tabs; `[translated_text]` is the translation alone and `[translation_lang]` its language. In YAML, `[post_text]` stays the original.
-- **Without the plugin** (another app, a published vault), both versions show one after the other, each under its title.
+- **Templates:** `[post_text]` shows both versions, and the menu is added at the top of the note when there are some; `[translated_text]` is the translation alone and `[translation_lang]` its language. In YAML, `[post_text]` stays the original.
+- **Without the plugin** (another app, a published vault), the menu is a list of the two titles, and both versions show one after the other, each under its title.
 
 ```text
-(avatar)  Alice  @alice
  Translated from Spanish   Original
  ━━━━━━━━━━━━━━━━━━━━━━━
+(avatar)  Alice  @alice
 Greetings from the future.
+                ·
+Second post of the thread, translated too.
 ```
 
 ### Clip dialog

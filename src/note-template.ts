@@ -558,15 +558,28 @@ export function languageName(code: string | undefined): string {
 // The post text with X's translation, when there is one: two tabs in an
 // x-clipper-tabs callout, the preferred one first (translationFirst). The
 // plugin shows them as tabs; elsewhere they show one after the other.
+// The titles of a translated post's two versions, in the order they show.
+function tabTitles(post: PostData, settings: XClipperSettings, labels: typeof DEFAULT_LABELS): [string, string] {
+	const source = languageName(post.translation?.sourceLang);
+	const translated = source ? fillFormat(labels.translatedTab || DEFAULT_LABELS.translatedTab, new Map([["source_language", source]])) : "Translation";
+	const original = labels.originalTab || DEFAULT_LABELS.originalTab;
+	const clean = (title: string): string => escapeMarkdown(title.replace(/\s+/g, " ").trim());
+	return settings.translationFirst === false ? [clean(original), clean(translated)] : [clean(translated), clean(original)];
+}
+
 function withTranslation(post: PostData, text: string, settings: XClipperSettings, labels: typeof DEFAULT_LABELS): string {
 	if (!post.translation || !text.trim()) return text;
-	const tab = (title: string, content: string): string => [`> > [!x-clipper-tab] ${escapeMarkdown(title.replace(/\s+/g, " ").trim())}`, ...content.split("\n").map((line) => `> > ${line}`.trimEnd())].join("\n");
-	const source = languageName(post.translation.sourceLang);
-	const translatedTitle = source ? fillFormat(labels.translatedTab || DEFAULT_LABELS.translatedTab, new Map([["source_language", source]])) : "Translation";
-	const translated = tab(translatedTitle, formatPostText(post.translation.text));
-	const original = tab(labels.originalTab || DEFAULT_LABELS.originalTab, text);
-	const [first, second] = settings.translationFirst === false ? [original, translated] : [translated, original];
-	return ["> [!x-clipper-tabs]", first, ">", second].join("\n");
+	const tab = (title: string, content: string): string => [`> > [!x-clipper-tab] ${title}`, ...content.split("\n").map((line) => `> > ${line}`.trimEnd())].join("\n");
+	const titles = tabTitles(post, settings, labels);
+	const versions = settings.translationFirst === false ? [text, formatPostText(post.translation.text)] : [formatPostText(post.translation.text), text];
+	return ["> [!x-clipper-tabs]", tab(titles[0], versions[0]), ">", tab(titles[1], versions[1])].join("\n");
+}
+
+// The note's one tab menu, at its top: it switches every translated post of the
+// note (see tabs.ts). Without the plugin, it lists the two versions' titles.
+function translationMenu(posts: PostData[], settings: XClipperSettings, labels: typeof DEFAULT_LABELS): string {
+	const translated = posts.find((post) => post.translation);
+	return translated ? ["> [!x-clipper-translation]", ...tabTitles(translated, settings, labels).map((title) => `> - ${title}`)].join("\n") : "";
 }
 
 export const THREAD_SEPARATOR = '<div class="x-clipper-thread-separator">·</div>';
@@ -666,7 +679,10 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 		if (Array.isArray(value)) throw new Error(`Use a display variable instead of the list [${token.name}] in Markdown.`);
 		return value === null || value === undefined ? "" : String(value);
 	}).join("");
-	const content = render(compiled.body).replace(/^\n+|\n+$/g, "");
+	const rendered = render(compiled.body).replace(/^\n+|\n+$/g, "");
+	// With translated posts shown in tabs, their tab menu comes first.
+	const menu = rendered.includes("> [!x-clipper-tabs]") ? translationMenu([post, ...(data.thread ?? []).map((part) => part.post)], settings, labels) : "";
+	const content = menu ? `${menu}\n\n${rendered}` : rendered;
 	return `${rows.length ? `---\n${stringifyYaml(frontmatter).trimEnd()}\n---\n\n` : ""}${content}\n`;
 }
 
