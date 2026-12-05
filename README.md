@@ -117,14 +117,14 @@ Third post
 
 - **X's translation** of a post in another language, with setting **Translate posts** (on by default). It is X's own translation (Grok), fetched through FxTwitter. A post already in the translation language, or without one, is saved as before.
 - **One tab menu** at the top of the note, above the author: the translation ("Translated from Spanish") and the original. It switches every post of the note at once (a whole thread). The tab titles can be edited in the template editor.
-- **No extra space:** the two versions are plain note text, not a quote block. Each follows a title line, and an end marker (an HTML comment) closes them. In reading view and live preview, the plugin hides the titles, the marker and the version not shown, so the text sits where plain post text would. Source mode shows everything.
+- **No extra space:** the two languages are plain note text, not a quote block. Each follows a title line, and an end marker (an HTML comment) closes them. In reading view and live preview, the plugin hides the titles, the marker and the language not shown, so the text sits where plain post text would. Source mode shows everything.
 - **Properties:** `translated_from` and `translated_to`, under `date_saved` (language codes, e.g. `es` and `en`).
-- **The note is named after the version shown first** (the translation or the original, as chosen when clipping).
+- **The note is named after the language shown first** (the translation or the original, as chosen when clipping).
 - **Translation language:** Obsidian's language by default, or one chosen in the settings.
 - **Which tab first:** **Translation first** in the clip dialog (shown when translations are on), with its default in the settings.
 - **Threads and quoted posts' notes** are translated too. **Update saved posts** adds translations to saved posts.
-- **Templates:** `[post_text]` shows both versions, and the menu is added at the top of the note when there are some; `[translated_text]` is the translation alone, `[translation_lang]` its language and `[translation_source_lang]` the original's. In YAML, `[post_text]` stays the original.
-- **Without the plugin** (another app, a published vault), the menu is a list of the two titles, and both versions show one after the other, each under its title.
+- **Templates:** `[post_text]` shows both languages, and the menu is added at the top of the note when there are some; `[translated_text]` is the translation alone, `[translation_lang]` its language and `[translation_source_lang]` the original's. In YAML, `[post_text]` stays the original.
+- **Without the plugin** (another app, a published vault), the menu is a list of the two titles, and both languages show one after the other, each under its title.
 
 ```text
  Translated from Spanish   Original
@@ -294,7 +294,7 @@ After the folder and after-save options, settings are grouped under **Media**, *
 | Link previews as covers | On | A post that shares a link and has no image or video gets the link's preview image as its `cover`. When X's card has no image, the linked page is read for it. Off: no link preview cover, and linked pages are never contacted. |
 | Media when downloading is disabled | Keep URL links | Choose links, omit, or remote images / video links. |
 | Tags from hashtags | Off | Add the post's hashtags to the note's `tags`. When off, hashtags stay in the text only; tags typed when clipping are always added. |
-| Translate posts | On | Save X's translation of a post in another language, in a tab next to the original; the note is named after the version shown first. |
+| Translate posts | On | Save X's translation of a post in another language, in a tab next to the original; the note is named after the language shown first. |
 | Translation language | Obsidian's language | The language posts are translated into. |
 | Translation first | On | Default for the clip dialog's **Translation first** toggle: the translation's tab comes first, else the original's. |
 | Save quoted posts as notes | On | Save a quoted post as its own note in `{Posts folder}/quoted/` and embed it. When off, the quote is a card inside the note. |

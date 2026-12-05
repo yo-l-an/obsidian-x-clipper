@@ -852,8 +852,8 @@ video[data-x-clipper-sized="true"] {
 /* Translated posts: each post's text and X's translation as plain note text,
    each after its title and followed by an end marker, and the note's one tab
    menu at its top (x-clipper-translation, see tabs.ts). In reading view, the
-   sections of the version not shown and the markers are hidden; live preview
-   hides their lines. Without the plugin, both versions show after their titles. */
+   sections of the language not shown and the markers are hidden; live preview
+   hides their lines. Without the plugin, both languages show after their titles. */
 .callout[data-callout="x-clipper-translation"] {
   --callout-padding: 0;
   --callout-color: var(--background-modifier-border-rgb, 128, 128, 128);
@@ -867,14 +867,14 @@ video[data-x-clipper-sized="true"] {
 }
 .callout[data-callout="x-clipper-translation"] > .callout-title,
 .callout[data-callout="x-clipper-translation"].x-clipper-tabs-ready > .callout-content,
-.x-clipper-version-marker,
-.x-clipper-version-hidden {
+.x-clipper-language-marker,
+.x-clipper-language-hidden {
   display: none;
 }
 .callout[data-callout="x-clipper-translation"] > .callout-content {
   padding: 0;
 }
-span.x-clipper-version-title {
+span.x-clipper-language {
   font-size: var(--font-ui-small);
   color: var(--text-muted);
 }
