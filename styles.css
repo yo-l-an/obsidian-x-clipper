@@ -890,6 +890,16 @@ video[data-x-clipper-sized="true"] {
 .x-clipper-tabs-ready .callout[data-callout="x-clipper-tab"] {
   margin: 0;
 }
+/* Sit as close to the author block as plain post text does. */
+.callout[data-callout="x-clipper-tabs"] {
+  margin: 0 0 1em;
+}
+.callout[data-callout="x-clipper-tab"] > .callout-content > :first-child {
+  margin-top: 0;
+}
+.callout[data-callout="x-clipper-tab"] > .callout-content > :last-child {
+  margin-bottom: 0;
+}
 .x-clipper-tab-bar {
   display: flex;
   gap: var(--size-4-3);
