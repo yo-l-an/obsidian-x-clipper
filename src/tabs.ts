@@ -1,14 +1,16 @@
 import type { Plugin } from "obsidian";
 
-// A translated post's text is an x-clipper-tabs callout holding one
-// x-clipper-tab callout per version (see withTranslation), and the note starts
-// with an x-clipper-translation callout listing the versions' titles. Here, in
-// reading view and live preview, that list becomes the note's one tab menu: it
+// A translated post's text is one flat x-clipper-tabs callout holding both
+// versions, each after a paragraph with its title (see withTranslation), and the
+// note starts with an x-clipper-translation callout listing the versions'
+// titles. Here, in reading view and live preview, each version is wrapped in an
+// x-clipper-version element and that list becomes the note's one tab menu: it
 // shows the same version of every post of the note. Without the plugin, both
 // versions show one after the other.
 const MENU = '.callout[data-callout="x-clipper-translation"]';
 const VERSIONS = '.callout[data-callout="x-clipper-tabs"]';
-const VERSION = '.callout[data-callout="x-clipper-tab"]';
+const TITLE = "x-clipper-version-title";
+const VERSION = "x-clipper-version";
 const SOURCE = "data-x-clipper-source";
 
 // The version shown in each note (by path); the first by default.
@@ -22,8 +24,23 @@ function contentOf(callout: HTMLElement): HTMLElement | undefined {
 	return Array.from(callout.children).find((child): child is HTMLElement => child.classList.contains("callout-content"));
 }
 
+// Wraps each title paragraph and what follows it, up to the next title, in a
+// version element.
+function wrapVersions(content: HTMLElement): void {
+	let version: HTMLElement | undefined;
+	for (const child of Array.from(content.children)) {
+		if (child.tagName === "P" && child.querySelector(`:scope > .${TITLE}`)) {
+			version = content.ownerDocument.createElement("div");
+			version.className = VERSION;
+			content.insertBefore(version, child);
+			child.classList.add(TITLE);
+		}
+		version?.appendChild(child);
+	}
+}
+
 function showVersion(box: HTMLElement, index: number): void {
-	const versions = Array.from(contentOf(box)?.children ?? []).filter((child) => child.matches(VERSION));
+	const versions = Array.from(contentOf(box)?.children ?? []).filter((child) => child.classList.contains(VERSION));
 	const shown = Math.min(index, versions.length - 1);
 	versions.forEach((version, position) => version.classList.toggle("is-active", position === shown));
 }
@@ -49,6 +66,8 @@ export function renderTabs(root: HTMLElement, source: string): void {
 	const index = chosen.get(source) ?? 0;
 	for (const box of within(root, VERSIONS)) {
 		if (box.classList.contains("x-clipper-tabs-ready")) continue;
+		const content = contentOf(box);
+		if (content) wrapVersions(content);
 		box.classList.add("x-clipper-tabs-ready");
 		box.setAttribute(SOURCE, source);
 		showVersion(box, index);

@@ -29,15 +29,15 @@ test('translations: the note shows both versions in tabs, the preferred one firs
 	const settings = h.normalizeSettings({});
 	const data = { post: post({ text: 'Saludos desde el futuro\nSegunda línea', translation: { text: 'Greetings from the future\nSecond line', sourceLang: 'es', targetLang: 'en' } }), media: [], manualTags: [], autoTags: [], savedAt: new Date(Date.UTC(2026, 0, 2)) };
 	const body = h.renderNote(data, settings).split('\n---\n\n')[1];
-	assert.match(body, /> \[!x-clipper-tabs\]\n> > \[!x-clipper-tab\] Translated from Spanish\n> > Greetings from the future\n> > Second line\n>\n> > \[!x-clipper-tab\] Original\n> > Saludos desde el futuro\n> > Segunda línea/);
+	assert.match(body, /> \[!x-clipper-tabs\]\n> <span class="x-clipper-version-title">Translated from Spanish<\/span>\n>\n> Greetings from the future\n> Second line\n>\n> <span class="x-clipper-version-title">Original<\/span>\n>\n> Saludos desde el futuro\n> Segunda línea/);
 	const originalFirst = h.renderNote(data, { ...settings, translationFirst: false });
-	assert.match(originalFirst, /> \[!x-clipper-tabs\]\n> > \[!x-clipper-tab\] Original\n> > Saludos[^]*\n>\n> > \[!x-clipper-tab\] Translated from Spanish/);
+	assert.match(originalFirst, /> \[!x-clipper-tabs\]\n> <span class="x-clipper-version-title">Original<\/span>\n>\n> Saludos[^]*\n>\n> <span class="x-clipper-version-title">Translated from Spanish<\/span>\n>\n/);
 	assert.equal(h.renderFileName(data.post, data.savedAt, settings), 'Greetings from the future Second line.md');
 	assert.equal(h.renderFileName(data.post, data.savedAt, { ...settings, translationFirst: false }), 'Saludos desde el futuro Segunda línea.md', 'named after the version shown first');
 	// Edited tab titles; a translation without its language.
 	const labels = { ...settings.labels, translatedTab: 'Traduit ([source_language])', originalTab: 'VO' };
-	assert.match(h.renderNote(data, { ...settings, labels }), /\[!x-clipper-tab\] Traduit \(Spanish\)[^]*\[!x-clipper-tab\] VO/);
-	assert.match(h.renderNote({ ...data, post: { ...data.post, translation: { text: 'Hello' } } }, settings), /\[!x-clipper-tab\] Translation\n> > Hello/);
+	assert.match(h.renderNote(data, { ...settings, labels }), /title\">Traduit \(Spanish\)<[^]*title\">VO</);
+	assert.match(h.renderNote({ ...data, post: { ...data.post, translation: { text: 'Hello' } } }, settings), /title\">Translation<\/span>\n>\n> Hello/);
 	// Variables: [translated_text] alone, [translation_lang]; the YAML keeps the original text.
 	const custom = { ...settings, templateMode: 'custom', noteTemplate: '[translated_text] ([translation_lang])', frontmatterTemplate: 'text: "[post_text]"\ntranslated: "[translated_text]"' };
 	const note = h.renderNote(data, custom);
@@ -80,11 +80,11 @@ test('translations: settings, the clip dialog toggle and the clip flow', async (
 	assert.equal(urls.at(-1), 'https://api.fxtwitter.com/alice/status/42/en', "Obsidian's language");
 	const file = h.vault.getMarkdownFiles()[0];
 	assert.match(file.name, /^@bob Saludos desde el futuro/, 'original first: named after the original');
-	assert.match(file.content, /> > \[!x-clipper-tab\] Original[^]*> > \[!x-clipper-tab\] Translated from Spanish/);
+	assert.match(file.content, /title\">Original<[^]*title\">Translated from Spanish</);
 	plugin.settings.translationLanguage = 'fr';
 	await plugin.clipPost('https://x.com/alice/status/42', false, '');
 	assert.equal(urls.at(-1), 'https://api.fxtwitter.com/alice/status/42/fr');
-	assert.match(h.vault.getMarkdownFiles()[0].content, /> > \[!x-clipper-tab\] Translated from Spanish[^]*> > \[!x-clipper-tab\] Original/, 'the setting by default');
+	assert.match(h.vault.getMarkdownFiles()[0].content, /title\">Translated from Spanish<[^]*title\">Original</, 'the setting by default');
 	assert.match(h.vault.getMarkdownFiles()[0].name, /^Greetings from the future/, 'renamed after the translation');
 	// The dialog opens with its toggle when translations are on.
 	h.widgets.length = 0; plugin.settings.translationFirst = false;

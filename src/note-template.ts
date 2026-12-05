@@ -555,9 +555,6 @@ export function languageName(code: string | undefined): string {
 	try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code) || code; } catch { return code; }
 }
 
-// The post text with X's translation, when there is one: two tabs in an
-// x-clipper-tabs callout, the preferred one first (translationFirst). The
-// plugin shows them as tabs; elsewhere they show one after the other.
 // The titles of a translated post's two versions, in the order they show.
 function tabTitles(post: PostData, settings: XClipperSettings, labels: typeof DEFAULT_LABELS): [string, string] {
 	const source = languageName(post.translation?.sourceLang);
@@ -567,12 +564,16 @@ function tabTitles(post: PostData, settings: XClipperSettings, labels: typeof DE
 	return settings.translationFirst === false ? [clean(original), clean(translated)] : [clean(translated), clean(original)];
 }
 
+// The post text with X's translation, when there is one: both versions in one
+// flat x-clipper-tabs callout, the preferred one first (translationFirst), each
+// after a paragraph holding its title. The plugin shows one version at a time
+// (see tabs.ts); elsewhere they show one after the other.
 function withTranslation(post: PostData, text: string, settings: XClipperSettings, labels: typeof DEFAULT_LABELS): string {
 	if (!post.translation || !text.trim()) return text;
-	const tab = (title: string, content: string): string => [`> > [!x-clipper-tab] ${title}`, ...content.split("\n").map((line) => `> > ${line}`.trimEnd())].join("\n");
+	const version = (title: string, content: string): string => [`> <span class="x-clipper-version-title">${title}</span>`, ">", ...content.split("\n").map((line) => `> ${line}`.trimEnd())].join("\n");
 	const titles = tabTitles(post, settings, labels);
 	const versions = settings.translationFirst === false ? [text, formatPostText(post.translation.text)] : [formatPostText(post.translation.text), text];
-	return ["> [!x-clipper-tabs]", tab(titles[0], versions[0]), ">", tab(titles[1], versions[1])].join("\n");
+	return ["> [!x-clipper-tabs]", version(titles[0], versions[0]), ">", version(titles[1], versions[1])].join("\n");
 }
 
 // The note's one tab menu, at its top: it switches every translated post of the

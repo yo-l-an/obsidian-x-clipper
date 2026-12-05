@@ -115,6 +115,7 @@ Third post
 
 - **X's translation** of a post in another language, with setting **Translate posts** (on by default). It is X's own translation (Grok), fetched through FxTwitter. A post already in the translation language, or without one, is saved as before.
 - **One tab menu** at the top of the note, above the author: the translation ("Translated from Spanish") and the original. It switches every post of the note at once (a whole thread). The tab titles can be edited in the template editor.
+- **No extra space:** each post's two versions sit in one flat callout (no nested callouts), so the text stays as close to the author block as plain post text, in live preview too.
 - **The note is named after the version shown first** (the translation or the original, as chosen when clipping).
 - **Translation language:** Obsidian's language by default, or one chosen in the settings.
 - **Which tab first:** **Translation first** in the clip dialog (shown when translations are on), with its default in the settings.
