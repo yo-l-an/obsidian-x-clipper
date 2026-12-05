@@ -50,7 +50,8 @@ function savedAuthors(notes: ReadonlyArray<{ facts: NoteFacts }>): string[] {
 // download the settings enable). Fields show only when they apply. Resolves with
 // the matching notes and the media choice, or null when canceled.
 export interface UpdateChoice<T> { notes: T[]; media: UpdateMedia }
-export class UpdateSavedPostsModal<T extends { facts: NoteFacts }> extends Modal {
+// `label` is how a note is listed (its title).
+export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }> extends Modal {
 	private chosen: UpdateChoice<T> | null = null;
 	// `downloads`: which kinds of media the settings download (others get no toggle).
 	constructor(app: App, folder: string, notes: T[], downloads: UpdateMedia, private readonly resolve: (choice: UpdateChoice<T> | null) => void) {
@@ -73,6 +74,8 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts }> extends Modal
 			return { body: details.createDiv(), note: summary.createSpan({ cls: "x-clipper-update-summary" }) };
 		};
 		const posts = section("Posts", true);
+		const preview = section("Matching notes", true);
+		const previewList = preview.body.createEl("ul", { cls: "x-clipper-update-list" });
 		const downloadsSection = downloads.images || downloads.videos || downloads.covers ? section("Media", false) : undefined;
 		const footer = this.contentEl.createDiv({ cls: "x-clipper-update-footer" });
 		const count = footer.createEl("p", { cls: "setting-item-description" });
@@ -101,9 +104,27 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts }> extends Modal
 			const again = (["images", "videos", "covers"] as const).filter((kind) => downloads[kind]);
 			const kept = again.filter((kind) => !media[kind]);
 			downloadsSection?.note.setText(!kept.length ? `Downloads ${again.join(", ")} again` : kept.length === again.length ? `Keeps the existing ${kept.join(", ")}` : `Keeps the existing ${kept.join(", ")}; downloads the rest again`);
-			const total = matching().length;
+			const matched = matching();
+			const total = matched.length;
+			preview.note.setText(total ? plural(total, "note") : "None");
+			renderPreview(matched);
 			count.setText(`${total} of ${plural(notes.length, "saved post")} in ${where} ${total === 1 ? "matches" : "match"}. Tags and links to the notes are kept; your edits to them are lost.`);
 			submit?.setButtonText(total ? `Update ${plural(total, "note")}` : "No notes match").setDisabled(!total);
+		};
+
+		// The first notes that match, each with its author, saved date and folder.
+		const PREVIEW_LIMIT = 100;
+		const dateText = (time: number | undefined): string => time === undefined ? "" : new Date(time).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+		const renderPreview = (matched: T[]): void => {
+			previewList.empty();
+			if (!matched.length) { previewList.createEl("li", { cls: "x-clipper-update-empty", text: "No saved post matches these filters." }); return; }
+			for (const note of matched.slice(0, PREVIEW_LIMIT)) {
+				const item = previewList.createEl("li");
+				item.createSpan({ cls: "x-clipper-update-name", text: note.label });
+				const details = [note.facts.author ? `@${note.facts.author.replace(/^[@\uff20]/, "")}` : "", note.facts.saved !== undefined ? `saved ${dateText(note.facts.saved)}` : "", note.facts.quoted ? "quoted" : ""].filter(Boolean);
+				if (details.length) item.createSpan({ cls: "x-clipper-update-details", text: details.join(" · ") });
+			}
+			if (matched.length > PREVIEW_LIMIT) previewList.createEl("li", { cls: "x-clipper-update-empty", text: `and ${matched.length - PREVIEW_LIMIT} more` });
 		};
 
 		const body = posts.body;

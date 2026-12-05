@@ -145,6 +145,7 @@ Third post
   - **Author:** posts by any of these @handles (`author_handle`, else the handle in `post_url`), with the saved posts' authors suggested.
   - **Property:** notes with a property; a value field appears to match notes whose property contains it (e.g. `author_handle` containing `alice`).
   - **Quoted posts' notes:** include the notes in the `quoted` folder or not (shown when there are some).
+- **Matching notes** (open): the notes the filters match, updated as you type, each with its author, saved date and "quoted" for quoted posts' notes. The list scrolls and shows the first 100.
 - **Media** (closed): **Download images again**, **Download videos again** and **Download covers again** (video thumbnails and link previews), each on by default and shown only when the settings download them. Off, a note keeps the files it already has (media it never had stays a link, per the media settings), and linked pages are not read for covers.
 - **Progress:** one note after the other, quoted posts' notes first (so the notes quoting them get their new covers), in a progress dialog with **Stop** (after the current note) and **Continue in background**.
 
@@ -160,6 +161,9 @@ Third post
   │   Author     [@alice          ]               │
   │   Property   [author_handle] [contains…]      │
   │   Quoted posts' notes                  [on]   │
+  │ ▾ Matching notes   12 notes                   │
+  │   Some post title    @alice · saved Jan 2     │
+  │   Another post       @alice · saved Jan 9     │
   │ ▸ Media   Keeps the existing videos; …        │
   │ 12 of 140 saved posts in "X Posts" match.     │
   │                  [Cancel] [Update 12 notes]   │

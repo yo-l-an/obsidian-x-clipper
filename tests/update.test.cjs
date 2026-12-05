@@ -145,7 +145,7 @@ test('update filters: date range, tags, property, quoted notes', () => {
 test('the update dialog: caution, Posts filters and Media toggles, shown only when they apply', async () => {
 	const h = harness();
 	const facts = (quoted, tags, saved) => ({ quoted, tags, saved, author: quoted ? 'carol' : tags[0] === 'art' ? 'alice' : 'Bob', properties: { author_handle: quoted ? 'carol' : 'alice' } });
-	const notes = [{ name: 'q', facts: facts(true, [], Date.UTC(2026, 0, 1)) }, { name: 'a', facts: facts(false, ['art'], Date.UTC(2026, 0, 2)) }, { name: 'b', facts: facts(false, ['tools'], Date.UTC(2026, 0, 3)) }];
+	const notes = [{ name: 'q', label: 'Quoted original', facts: facts(true, [], Date.UTC(2026, 0, 1)) }, { name: 'a', label: 'Art post', facts: facts(false, ['art'], Date.UTC(2026, 0, 2)) }, { name: 'b', label: 'Tools post', facts: facts(false, ['tools'], Date.UTC(2026, 0, 3)) }];
 	const all = el => [el, ...el.children.flatMap(all)];
 	const texts = modal => all(modal.contentEl).map(el => el.text).filter(Boolean);
 	let result = 'pending';
@@ -157,9 +157,14 @@ test('the update dialog: caution, Posts filters and Media toggles, shown only wh
 	// Caution, then the Posts section (open) and the Media section (closed), each with a summary.
 	assert(texts(modal).includes('Caution')); assert(texts(modal).some(text => /many requests/.test(text)));
 	const sections = modal.contentEl.querySelectorAll('.x-clipper-update-section');
-	assert.equal(sections.length, 2); assert.equal(sections[0].open, true); assert.equal(sections[1].open, false);
+	assert.equal(sections.length, 3); assert.equal(sections[0].open, true); assert.equal(sections[1].open, true); assert.equal(sections[2].open, false);
 	const summaries = () => modal.contentEl.querySelectorAll('.x-clipper-update-summary').map(el => el.text);
-	assert.deepEqual(summaries(), ['All 3 saved posts', 'Downloads images, videos, covers again']);
+	assert.deepEqual(summaries(), ['All 3 saved posts', '3 notes', 'Downloads images, videos, covers again']);
+	// The matching notes are listed with their author, saved date and folder.
+	const listed = () => modal.contentEl.querySelectorAll('.x-clipper-update-name').map(el => el.text);
+	const details = () => modal.contentEl.querySelectorAll('.x-clipper-update-details').map(el => el.text);
+	assert.deepEqual(listed(), ['Quoted original', 'Art post', 'Tools post']);
+	assert.match(details()[0], /^@carol · saved .*2026 · quoted$/); assert.match(details()[2], /^@Bob · saved /);
 	assert.equal(submit.label, 'Update 3 notes');
 	assert(texts(modal).includes('3 of 3 saved posts in “X Posts” match. Tags and links to the notes are kept; your edits to them are lost.'));
 	// The date range shows once a date is chosen.
@@ -167,8 +172,10 @@ test('the update dialog: caution, Posts filters and Media toggles, shown only wh
 	await field('Until')[0].input('2026-01-02T12:00'); assert.equal(submit.label, 'Update 3 notes', 'a hidden range does not filter');
 	await field('Date')[0].input('saved'); assert.equal(shown('From'), true); assert.equal(field('From')[0].inputEl.type, 'datetime-local');
 	assert.equal(submit.label, 'Update 2 notes'); assert.equal(summaries()[0], 'Filtered by saved date');
-	await field('Tags')[0].input('#art'); assert.equal(submit.label, 'Update 1 note');
+	await field('Tags')[0].input('#art'); assert.equal(submit.label, 'Update 1 note'); assert.deepEqual(listed(), ['Art post']); assert.equal(summaries()[1], '1 note');
 	await field('Tags')[0].input('#nothing'); assert.equal(submit.label, 'No notes match'); assert.equal(submit.disabled, true);
+	assert.deepEqual(listed(), []); assert.equal(summaries()[1], 'None');
+	assert.equal(modal.contentEl.querySelectorAll('.x-clipper-update-empty')[0].text, 'No saved post matches these filters.');
 	await submit.click(); assert.equal(result, 'pending', 'nothing to update keeps the dialog open');
 	await field('Tags')[0].input('');
 	// Author: any of the handles; the saved posts' authors are suggested.
@@ -190,7 +197,7 @@ test('the update dialog: caution, Posts filters and Media toggles, shown only wh
 	await field('Quoted posts\' notes')[0].input(true); await field('Property')[0].input('');
 	// Media: off keeps the existing files.
 	await field('Download videos again')[0].input(false);
-	assert.equal(summaries()[1], 'Keeps the existing videos; downloads the rest again');
+	assert.equal(summaries()[2], 'Keeps the existing videos; downloads the rest again');
 	await submit.click();
 	assert.deepEqual(result.notes.map(note => note.name), ['q', 'a']);
 	assert.deepEqual(plain(result.media), { images: true, videos: false, covers: true });
@@ -198,7 +205,12 @@ test('the update dialog: caution, Posts filters and Media toggles, shown only wh
 	open({ images: true, videos: false, covers: true });
 	assert(field('Download images again').length && !field('Download videos again').length);
 	const bare = open({ images: false, videos: false, covers: false });
-	assert.equal(bare.contentEl.querySelectorAll('.x-clipper-update-section').length, 1);
+	assert.equal(bare.contentEl.querySelectorAll('.x-clipper-update-section').length, 2);
+	// Long lists show the first 100.
+	const many = Array.from({ length: 130 }, (_, i) => ({ label: `Post ${i}`, facts: facts(false, [], undefined) }));
+	const big = new h.UpdateSavedPostsModal(h.app, '', many, { images: false, videos: false, covers: false }, () => {});
+	assert.equal(big.contentEl.querySelectorAll('.x-clipper-update-name').length, 100);
+	assert.equal(big.contentEl.querySelectorAll('.x-clipper-update-empty')[0].text, 'and 30 more');
 	// Cancel resolves with null.
 	h.widgets.find(w => w.label === 'Cancel').click(); bare.close();
 	assert.equal(result, null);

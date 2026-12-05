@@ -37,7 +37,7 @@ type BatchState = { expanded: number; shortLinks: number; expand?: boolean; upda
 type ShortLinkSlot = { clip: number; post: PostData; set: (post: PostData) => void };
 type Templates = { settings: XClipperSettings; compiled: CompiledTemplates };
 // The note of a saved post, found by "Update saved posts", with what its filters look at.
-type SavedNote = { file: TFile; url: string; thread: boolean; facts: NoteFacts };
+type SavedNote = { file: TFile; label: string; url: string; thread: boolean; facts: NoteFacts };
 // A fetched post waiting to be saved, with its quoted post (fetched or already saved).
 // `existing` is the post's note when it was clipped before and is to be updated.
 // For a thread, `post` is its first post and `thread` the rest, in order, each
@@ -591,7 +591,7 @@ export default class XClipperPlugin extends Plugin {
 			const thread = Number(frontmatter.thread_count) > 1 || (await this.app.vault.cachedRead(file)).includes(THREAD_SEPARATOR);
 			const handle = typeof frontmatter.author_handle === "string" && frontmatter.author_handle.trim() ? frontmatter.author_handle.trim() : parsePostUrl(url)?.screenName || undefined;
 			const facts: NoteFacts = { quoted, saved: propertyTime(frontmatter.date_saved) ?? file.stat?.ctime, posted: propertyTime(frontmatter.date_posted), tags: this.noteTags(file), author: handle, properties: frontmatter };
-			notes.push({ file, url, thread, facts });
+			notes.push({ file, label: file.basename, url, thread, facts });
 		}
 		return notes.sort((a, b) => a.file.path.localeCompare(b.file.path));
 	}
