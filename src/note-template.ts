@@ -418,10 +418,16 @@ function metadataValues(post: PostData, settings: XClipperSettings): Array<[stri
 	];
 }
 
+// The text a translated post shows first: X's translation, unless the original
+// is preferred (translationFirst off).
+function preferredText(post: PostData, settings: Pick<XClipperSettings, "translationFirst">): string {
+	return post.translation && settings.translationFirst !== false ? post.translation.text : post.text;
+}
+
 function formatValues(post: PostData, savedAt: Date, settings: XClipperSettings): Map<string, unknown> {
 	return new Map<string, unknown>([
 		["author_name", post.authorName], ["author_screen_name", post.authorScreenName], ["post_id", post.id], ["post_url", post.url],
-		["article_title", post.articleTitle || ""], ["post_text", (post.translation?.text ?? post.text).replace(INLINE_MEDIA_MARKER, "")],
+		["article_title", post.articleTitle || ""], ["post_text", preferredText(post, settings).replace(INLINE_MEDIA_MARKER, "")],
 		["date_saved", propertyDate(savedAt)], ["saved_display", formatSavedDate(savedAt, settings.dateFormat)],
 		...metadataValues(post, settings),
 	]);
@@ -460,8 +466,8 @@ export function renderFileName(post: PostData, savedAt: Date, settings: XClipper
 	// Line breaks and other control characters become spaces; then runs of spaces collapse to one.
 	const clean = (value: string): string => value.replace(/[\u0000-\u001f]+/g, " ").replace(/[/\\:*?"<>|#\[\]^]/g, "").replace(/\s+/g, " ").trim();
 	const values = formatValues(post, savedAt, settings);
-	// With a translation, the note is named after it.
-	const text = post.articleTitle || (post.textIsMarkdown ? post.text.replace(/\\(.)/g, "$1") : post.translation?.text ?? post.text).replace(/https?:\/\/\S+/g, " ");
+	// A translated post is named after the version shown first.
+	const text = post.articleTitle || (post.textIsMarkdown ? post.text.replace(/\\(.)/g, "$1") : preferredText(post, settings)).replace(/https?:\/\/\S+/g, " ");
 	const title = clean(renderTitle(post, savedAt, settings));
 	values.set("author_name", clean(post.authorName) || "Unknown");
 	values.set("post_text", clean(text) || title);

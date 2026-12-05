@@ -115,7 +115,7 @@ Third post
 
 - **X's translation** of a post in another language, with setting **Translate posts** (off by default). It is X's own translation (Grok), fetched through FxTwitter. A post already in the translation language, or without one, is saved as before.
 - **Two tabs** in the note: the translation ("Translated from Spanish") and the original. The tab titles can be edited in the template editor.
-- **The note is named after the translation.**
+- **The note is named after the version shown first** (the translation or the original, as chosen when clipping).
 - **Translation language:** Obsidian's language by default, or one chosen in the settings.
 - **Which tab first:** **Translation first** in the clip dialog (shown when translations are on), with its default in the settings.
 - **Threads and quoted posts' notes** are translated too. **Update saved posts** adds translations to saved posts.
@@ -287,7 +287,7 @@ After the folder and after-save options, settings are grouped under **Media**, *
 | Link previews as covers | On | A post that shares a link and has no image or video gets the link's preview image as its `cover`. When X's card has no image, the linked page is read for it. Off: no link preview cover, and linked pages are never contacted. |
 | Media when downloading is disabled | Keep URL links | Choose links, omit, or remote images / video links. |
 | Tags from hashtags | Off | Add the post's hashtags to the note's `tags`. When off, hashtags stay in the text only; tags typed when clipping are always added. |
-| Translate posts | Off | Save X's translation of a post in another language, in a tab next to the original; the note is named after the translation. |
+| Translate posts | Off | Save X's translation of a post in another language, in a tab next to the original; the note is named after the version shown first. |
 | Translation language | Obsidian's language | The language posts are translated into (shown when translations are on). |
 | Translation first | On | Default for the clip dialog's **Translation first** toggle: the translation's tab comes first, else the original's. |
 | Save quoted posts as notes | On | Save a quoted post as its own note in `{Posts folder}/quoted/` and embed it. When off, the quote is a card inside the note. |

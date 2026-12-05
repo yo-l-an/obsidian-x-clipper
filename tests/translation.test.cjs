@@ -33,6 +33,7 @@ test('translations: the note shows both versions in tabs, the preferred one firs
 	const originalFirst = h.renderNote(data, { ...settings, translationFirst: false });
 	assert.match(originalFirst, /> \[!x-clipper-tabs\]\n> > \[!x-clipper-tab\] Original\n> > Saludos[^]*\n>\n> > \[!x-clipper-tab\] Translated from Spanish/);
 	assert.equal(h.renderFileName(data.post, data.savedAt, settings), 'Greetings from the future Second line.md');
+	assert.equal(h.renderFileName(data.post, data.savedAt, { ...settings, translationFirst: false }), 'Saludos desde el futuro Segunda línea.md', 'named after the version shown first');
 	// Edited tab titles; a translation without its language.
 	const labels = { ...settings.labels, translatedTab: 'Traduit ([source_language])', originalTab: 'VO' };
 	assert.match(h.renderNote(data, { ...settings, labels }), /\[!x-clipper-tab\] Traduit \(Spanish\)[^]*\[!x-clipper-tab\] VO/);
@@ -78,11 +79,13 @@ test('translations: settings, the clip dialog toggle and the clip flow', async (
 	await plugin.clipPosts(['https://x.com/alice/status/42'], false, '', undefined, false, false);
 	assert.equal(urls.at(-1), 'https://api.fxtwitter.com/alice/status/42/en', "Obsidian's language");
 	const file = h.vault.getMarkdownFiles()[0];
+	assert.match(file.name, /^@bob Saludos desde el futuro/, 'original first: named after the original');
 	assert.match(file.content, /> > \[!x-clipper-tab\] Original[^]*> > \[!x-clipper-tab\] Translated from Spanish/);
 	plugin.settings.translationLanguage = 'fr';
 	await plugin.clipPost('https://x.com/alice/status/42', false, '');
 	assert.equal(urls.at(-1), 'https://api.fxtwitter.com/alice/status/42/fr');
 	assert.match(h.vault.getMarkdownFiles()[0].content, /> > \[!x-clipper-tab\] Translated from Spanish[^]*> > \[!x-clipper-tab\] Original/, 'the setting by default');
+	assert.match(h.vault.getMarkdownFiles()[0].name, /^Greetings from the future/, 'renamed after the translation');
 	// The dialog opens with its toggle when translations are on.
 	h.widgets.length = 0; plugin.settings.translationFirst = false;
 	plugin.openClipPostModal();

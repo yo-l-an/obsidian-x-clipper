@@ -67,7 +67,7 @@ export class XClipperSettingTab extends PluginSettingTab {
 		}));
 
 		new Setting(containerEl).setName("Translations").setHeading();
-		new Setting(containerEl).setName("Translate posts").setDesc("For a post in another language, also save X's translation: the note shows both in tabs, and is named after the translation.").addToggle((toggle) => toggle.setValue(this.plugin.settings.translatePosts).onChange(async (value) => {
+		new Setting(containerEl).setName("Translate posts").setDesc("For a post in another language, also save X's translation: the note shows both in tabs, and is named after the version shown first.").addToggle((toggle) => toggle.setValue(this.plugin.settings.translatePosts).onChange(async (value) => {
 			this.plugin.settings.translatePosts = value;
 			await this.persist();
 			this.display();
