@@ -733,7 +733,7 @@ video[data-x-clipper-sized="true"] {
 }
 /* An open section ends with some space before the next one. */
 .x-clipper-update .x-clipper-update-section[open] {
-  padding-bottom: var(--size-4-6);
+  padding-bottom: var(--size-4-3);
 }
 .x-clipper-update .x-clipper-update-body .setting-item {
   border-top: none;
