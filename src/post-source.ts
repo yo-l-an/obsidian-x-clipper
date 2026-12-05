@@ -2,7 +2,7 @@ import { record } from "./constants";
 import { avatarUrl } from "./media";
 import { articleCoverUrl, articleMedia, articleTitle, articleToMarkdown, inlineMediaUrls } from "./article";
 import { webUrl } from "./link-cover";
-import type { LinkPreview, Poll, PostData, PostReference, SourceMedia, Translation } from "./types";
+import { errorMessage, type LinkPreview, type Poll, type PostData, type PostReference, type SourceMedia, type Translation } from "./types";
 
 const POST_HOSTS = new Set(["x.com", "www.x.com", "mobile.x.com", "m.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com", "m.twitter.com"]);
 export function parsePostUrl(input: string): PostReference | null {
@@ -256,9 +256,26 @@ export function normalizePostResponse(value: unknown, provider: "fx" | "vx", ref
 	};
 }
 export type PostRequest = (url: string) => Promise<{ status: number; json: unknown }>;
+
+// A request that never reached the server (no connection, a host that cannot be
+// looked up, a timeout), as Obsidian's request reports it on desktop and mobile.
+const NETWORK_ERROR = /UnknownHost|resolve host|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|ERR_NETWORK|ERR_CONNECTION|ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|SocketTimeout|ConnectException|timed out|Failed to fetch|Network ?Error|network connection was lost|offline/i;
+export function isNetworkError(error: unknown): boolean {
+	return NETWORK_ERROR.test(errorMessage(error));
+}
+export const NO_CONNECTION = "No connection: X's post services could not be reached";
+
+// What to say when both services failed: no connection when neither could be
+// reached, else FxTwitter's error (the main service), else vxTwitter's.
+function fetchFailure(errors: { fx?: unknown; vx?: unknown }): Error {
+	const all = [errors.fx, errors.vx].filter((error) => error !== undefined);
+	if (all.length && all.every(isNetworkError)) return new Error(NO_CONNECTION);
+	const main = errors.fx !== undefined && !isNetworkError(errors.fx) ? errors.fx : errors.vx ?? errors.fx;
+	return main instanceof Error ? main : new Error(main === undefined ? "All API requests failed" : errorMessage(main));
+}
 // `language`: also ask FxTwitter for X's translation into it (see translationLanguage).
 export async function fetchPostData(reference: PostReference, request: PostRequest, delay: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), language?: string): Promise<PostData> {
-	let lastError: unknown = new Error("All API requests failed");
+	const errors: { fx?: unknown; vx?: unknown } = {};
 	const translate = language ? translationLanguage(language) : undefined;
 	for (const provider of ["fx", "vx"] as const) {
 		const host = provider === "fx" ? "api.fxtwitter.com" : "api.vxtwitter.com";
@@ -277,13 +294,13 @@ export async function fetchPostData(reference: PostReference, request: PostReque
 				if (!translate) delete post.translation;
 				return post;
 			} catch (error) {
-				lastError = error;
+				errors[provider] = error;
 				if (!transient || attempt === 1) break;
 				await delay(2000);
 			}
 		}
 	}
-	throw lastError;
+	throw fetchFailure(errors);
 }
 
 // FxTwitter's thread endpoint lists the author's own thread around a post, oldest

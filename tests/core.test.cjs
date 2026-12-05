@@ -31,8 +31,12 @@ test('invalid Fx success falls back to vx; persistent errors do not retry', asyn
 
 test('transient requests retry once per provider', async () => {
 	const h = harness(); let calls = 0, waits = 0;
-	await assert.rejects(h.fetchPostData({ screenName: 'a', statusId: '123' }, async () => { calls++; throw Error('offline'); }, async () => { waits++; }), /offline/);
+	await assert.rejects(h.fetchPostData({ screenName: 'a', statusId: '123' }, async () => { calls++; throw Error('Request Failed. UnknownHostException Unable to resolve host "api.example.com"'); }, async () => { waits++; }), /^Error: No connection: X's post services could not be reached$/);
 	assert.equal(calls, 4); assert.equal(waits, 2);
+	// FxTwitter's own error is the one reported, not the fallback's network error.
+	await assert.rejects(h.fetchPostData({ screenName: 'a', statusId: '123' }, async url => { if (url.includes('fxtwitter')) return { status: 404, json: {} }; throw Error('net::ERR_NAME_NOT_RESOLVED'); }, async () => {}), /Post API returned 404/);
+	await assert.rejects(h.fetchPostData({ screenName: 'a', statusId: '123' }, async url => { if (url.includes('fxtwitter')) throw Error('Failed to fetch'); return { status: 404, json: {} }; }, async () => {}), /Post API returned 404/);
+	assert.equal(h.isNetworkError(Error('Post API returned 500')), false);
 });
 
 test('settings keep unknown keys, false and intentional empty templates; invalid values use defaults', () => {

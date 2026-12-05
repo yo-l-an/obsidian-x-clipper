@@ -12,7 +12,7 @@ const bundle = esbuild.buildSync({
 }).outputFiles[0].text;
 
 function harness() {
-	const notices = [], widgets = [], renderCalls = [], headings = [];
+	const notices = [], noticeObjects = [], widgets = [], renderCalls = [], headings = [];
 	class Element {
 		constructor() {
 			this.children = []; this.classes = new Set(); this.events = {}; this.attributes = {};
@@ -129,7 +129,7 @@ function harness() {
 		Menu: class { constructor() { this.items = []; menus.push(this); } addItem(callback) { const item = { setTitle(title) { this.title = title; return this; }, setIcon(icon) { this.icon = icon; return this; }, onClick(fn) { this.click = fn; return this; } }; callback(item); this.items.push(item); return this; } showAtMouseEvent() { this.shown = true; } },
 		setIcon: (el, icon) => { el.icon = icon; },
 		getAllTags: cache => { const tags = cache.frontmatter?.tags; return tags ? [].concat(tags).map(tag => `#${tag}`) : null; },
-		Notice: class { constructor(message) { notices.push(message); this.messageEl = new Element(); } hide() { this.hidden = true; } }, addIcon() {}, normalizePath: path => path.replace(/\\/g, '/').replace(/\/+/g, '/'),
+		Notice: class { constructor(message) { notices.push(message); noticeObjects.push(this); this.messageEl = new Element(); } hide() { this.hidden = true; } }, addIcon() {}, normalizePath: path => path.replace(/\\/g, '/').replace(/\/+/g, '/'),
 		parseYaml: value => yaml.load(value), stringifyYaml: value => yaml.dump(value, { lineWidth: -1 }), requestUrl: options => request(options), moment,
 	};
 	const module = { exports: {} };
@@ -139,7 +139,7 @@ function harness() {
 	module.exports.Plugin.prototype.askToUpdateExisting = async function () { return false; };
 	// Translations (on by default) change the post API URLs; tests that need them turn them on.
 	class Plugin extends module.exports.Plugin { constructor(...args) { super(...args); this.settings.translatePosts = false; } async loadSettings() { await super.loadSettings(); if (!('translatePosts' in (this.savedData || {}))) this.settings.translatePosts = false; } }
-	return { ...module.exports, Plugin, askToUpdateExisting, menus, app, vault, files, operations, notices, widgets, headings, clipboard, TFile, TFolder, Element, mock, renderCalls, insert, frontmatter, setRequest: fn => { request = fn; } };
+	return { ...module.exports, Plugin, askToUpdateExisting, menus, app, vault, files, operations, notices, noticeObjects, widgets, headings, clipboard, TFile, TFolder, Element, mock, renderCalls, insert, frontmatter, setRequest: fn => { request = fn; } };
 }
 function plain(value) { return JSON.parse(JSON.stringify(value)); }
 function post(overrides = {}) { return { id: '123456789', url: 'https://x.com/alice/status/123456789', authorName: 'Alice', authorScreenName: 'alice', authorUrl: 'https://x.com/alice', text: 'A post about #tools', media: [], ...overrides }; }

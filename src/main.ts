@@ -11,7 +11,7 @@ import type { ClipRequest, ShortLinkChoice } from "./modal";
 import { expandShortLinks, findShortLinks } from "./short-links";
 import { fetchLinkPreview } from "./link-cover";
 import { registerTabs } from "./tabs";
-import { parsePostUrl, postUrlError, fetchPostData, fetchThreadIds } from "./post-source";
+import { parsePostUrl, postUrlError, fetchPostData, fetchThreadIds, isNetworkError, NO_CONNECTION } from "./post-source";
 import type { PostRequest } from "./post-source";
 import { attachmentsFolder, downloadMedia, downloadStill, existingFile } from "./media";
 import type { DownloadOptions, ObserveVideo } from "./media";
@@ -615,15 +615,20 @@ export default class XClipperPlugin extends Plugin {
 		const saved = [...await this.savedNotes(quotedFolder(folder), true), ...await this.savedNotes(folder, false)];
 		if (!saved.length) { new Notice(`No saved posts found in ${folder ? `“${folder}”` : "the vault root"}.`); return; }
 		const choice = await this.askToUpdateSavedPosts(saved);
-		const notes = choice?.notes ?? [];
+		if (choice?.notes.length) await this.runSavedPostsUpdate(choice.notes, choice.media);
+	}
+
+	// Updates `notes`, then says how it went. Failures are grouped by reason, and
+	// a Retry button updates the notes that failed again.
+	private async runSavedPostsUpdate(notes: SavedNote[], media: UpdateMedia | undefined): Promise<void> {
 		if (this.updatingSavedPosts || !notes.length) return;
 		this.updatingSavedPosts = true;
 		let stopped = false;
 		const panel = new ClipProgressPanel(() => { stopped = true; });
 		const progress = new ClipProgressModal(this.app, panel, notes.length, `Updating ${notes.length} saved ${notes.length === 1 ? "post" : "posts"}`);
 		progress.open();
-		const run: BatchState = { expanded: 0, shortLinks: 0, updating: true, media: choice?.media };
-		const failed: { name: string; error: string }[] = [];
+		const run: BatchState = { expanded: 0, shortLinks: 0, updating: true, media };
+		const failed: { note: SavedNote; error: string }[] = [];
 		let done = 0;
 		try {
 			const templates = this.clipSettings();
@@ -636,7 +641,7 @@ export default class XClipperPlugin extends Plugin {
 					if (this.app.vault.getAbstractFileByPath(note.file.path) !== note.file) throw new Error("The note was deleted");
 					if (note.facts.quoted) await this.updateQuotedNote(note, templates, run, panel.report);
 					else await this.updateClippedNote(note, templates, run, panel.report);
-				} catch (error) { failed.push({ name: note.file.basename, error: errorMessage(error) }); }
+				} catch (error) { failed.push({ note, error: isNetworkError(error) ? NO_CONNECTION : errorMessage(error) }); }
 			}
 		} finally {
 			this.updatingSavedPosts = false;
@@ -645,12 +650,23 @@ export default class XClipperPlugin extends Plugin {
 		const parts = [`Updated ${done - failed.length} of ${notes.length} saved ${notes.length === 1 ? "post" : "posts"}.`];
 		if (stopped && done < notes.length) parts.push(`Stopped: ${notes.length - done} not updated.`);
 		if (run.shortLinks) parts.push(`Expanded ${run.expanded} of ${run.shortLinks} t.co ${run.shortLinks === 1 ? "link" : "links"}.`);
-		if (failed.length) {
-			const shown = failed.slice(0, 10).map((item) => `“${item.name}” (${item.error})`);
-			if (failed.length > 10) shown.push(`and ${failed.length - 10} more`);
-			parts.push(`${failed.length} left unchanged: ${shown.join("; ")}`);
+		if (failed.length) parts.push(`${failed.length} left unchanged:`);
+		const notice = new Notice(parts.join(" "), failed.length ? 0 : undefined);
+		if (!failed.length) return;
+		const reasons = new Map<string, string[]>();
+		for (const { note, error } of failed) reasons.set(error, [...reasons.get(error) ?? [], note.file.basename]);
+		const list = notice.messageEl.createEl("ul", { cls: "x-clipper-update-failures" });
+		for (const [reason, names] of reasons) {
+			const shown = names.slice(0, 5).map((name) => `“${name}”`);
+			if (names.length > 5) shown.push(`${names.length - 5} more`);
+			list.createEl("li", { text: `${reason}: ${shown.join(", ")}` });
 		}
-		new Notice(parts.join(" "), failed.length ? 0 : undefined);
+		const retry = notice.messageEl.createEl("button", { cls: "mod-cta x-clipper-update-retry", text: `Retry ${failed.length} ${failed.length === 1 ? "note" : "notes"}` });
+		retry.addEventListener("click", (event) => {
+			event.stopPropagation();
+			notice.hide();
+			void this.runSavedPostsUpdate(failed.map((item) => item.note), media);
+		});
 	}
 
 	private async updateClippedNote(note: SavedNote, templates: Templates, run: BatchState, report: ClipProgress): Promise<void> {

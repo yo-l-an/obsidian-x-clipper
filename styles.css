@@ -903,3 +903,12 @@ span.x-clipper-language {
   border-bottom-color: var(--interactive-accent);
   color: var(--text-normal);
 }
+
+/* Update saved posts: the final notice's failures, by reason, and its Retry button. */
+.x-clipper-update-failures {
+  margin: var(--size-4-1) 0;
+  padding-inline-start: var(--size-4-4);
+}
+.x-clipper-update-retry {
+  margin-top: var(--size-4-1);
+}

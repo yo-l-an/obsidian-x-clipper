@@ -66,7 +66,16 @@ test('Update saved posts: confirmation, missing posts, nothing to update', async
 	const bob = notes(h).find(f => f.content.includes('Also this')), old = bob.content;
 	await plugin.updateSavedPosts();
 	assert.equal(bob.content, old);
-	assert.match(h.notices.at(-1), /^Updated 2 of 3 saved posts\. 1 left unchanged: “Also this[^”]*” \(.*404/);
+	assert.equal(h.notices.at(-1), 'Updated 2 of 3 saved posts. 1 left unchanged:');
+	const summary = h.noticeObjects.at(-1), all = el => [el, ...el.children.flatMap(all)];
+	const reasons = all(summary.messageEl).filter(el => el.tag === 'li').map(el => el.text);
+	assert.equal(reasons.length, 1); assert.match(reasons[0], /404: “Also this[^”]*”$/);
+	// Retry: the failed note again, without the dialog; once it is back, it is updated.
+	const retry = all(summary.messageEl).find(el => el.tag === 'button');
+	assert.equal(retry.text, 'Retry 1 note');
+	state.gone = []; retry.events.click({ stopPropagation() {} });
+	for (let i = 0; i < 50 && !h.notices.at(-1).startsWith('Updated 1 of 1'); i++) await tick();
+	assert.equal(h.notices.at(-1), 'Updated 1 of 1 saved post.'); assert.notEqual(bob.content, old); assert(summary.hidden);
 	// No saved posts.
 	h = harness(); plugin = new h.Plugin();
 	await plugin.updateSavedPosts();
