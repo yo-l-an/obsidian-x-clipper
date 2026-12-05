@@ -1,4 +1,4 @@
-import { Plugin, Notice, TFile, TFolder, Platform, addIcon, requestUrl, parseYaml } from "obsidian";
+import { Plugin, Notice, TFile, TFolder, Platform, addIcon, requestUrl, parseYaml, moment } from "obsidian";
 import type { WorkspaceLeaf } from "obsidian";
 import { X_ICON_ID, X_ICON_SVG, normalizeSettings, normalizeFolder, normalizeTags, parseManualTags, postTags, record, isValidTag, quotedFolder } from "./constants";
 import type { XClipperSettings } from "./constants";
@@ -10,6 +10,7 @@ import type { UpdateChoice } from "./update-modal";
 import type { ClipRequest, ShortLinkChoice } from "./modal";
 import { expandShortLinks, findShortLinks } from "./short-links";
 import { fetchLinkPreview } from "./link-cover";
+import { registerTabs } from "./tabs";
 import { parsePostUrl, postUrlError, fetchPostData, fetchThreadIds } from "./post-source";
 import type { PostRequest } from "./post-source";
 import { attachmentsFolder, downloadMedia, downloadStill, existingFile } from "./media";
@@ -64,6 +65,7 @@ export default class XClipperPlugin extends Plugin {
 	async onload(): Promise<void> {
 		await this.loadSettings();
 		registerMediaSizing(this);
+		registerTabs(this);
 		this.registerView(TEMPLATE_EDITOR_VIEW, (leaf) => new TemplateEditorView(leaf, this));
 		addIcon(X_ICON_ID, X_ICON_SVG);
 		this.addRibbonIcon(X_ICON_ID, "Clip post", () => this.openClipPostModal());
@@ -161,7 +163,9 @@ export default class XClipperPlugin extends Plugin {
 	// `prefill` fills the dialog with the links that failed and the choices made for them.
 	openClipPostModal(prefill?: ClipRequest): void {
 		const submit = (request: ClipRequest): void => { void this.clipFromDialog(request); };
-		new ClipPostModal(this.app, submit, prefill?.shouldOpen ?? this.settings.openAfterSave, this.recentTags(), prefill?.thread ?? this.settings.clipThreads, prefill?.urls.join("\n") ?? "", prefill?.tags ?? "").open();
+		// The translation toggle shows only with translations on.
+		const translationFirst = this.settings.translatePosts ? prefill?.translationFirst ?? this.settings.translationFirst : undefined;
+		new ClipPostModal(this.app, submit, prefill?.shouldOpen ?? this.settings.openAfterSave, this.recentTags(), prefill?.thread ?? this.settings.clipThreads, prefill?.urls.join("\n") ?? "", prefill?.tags ?? "", translationFirst).open();
 	}
 
 	// Runs a clip from the dialog behind a progress dialog (a notice once that is
@@ -171,7 +175,7 @@ export default class XClipperPlugin extends Plugin {
 		const progress = new ClipProgressModal(this.app, panel, request.urls.length);
 		progress.open();
 		let failed: string[];
-		try { failed = await this.clipPosts(request.urls, request.shouldOpen, request.tags, panel.report, request.thread); }
+		try { failed = await this.clipPosts(request.urls, request.shouldOpen, request.tags, panel.report, request.thread, request.translationFirst); }
 		catch (error) { new Notice(`Could not save post: ${errorMessage(error)}`); failed = request.urls; }
 		finally { progress.end(); }
 		if (failed.length) this.openClipPostModal({ ...request, urls: failed });
@@ -339,7 +343,7 @@ export default class XClipperPlugin extends Plugin {
 		}
 		if (clipped || quoted) return { existing: clipped ?? quoted };
 		try {
-			return { post: await fetchPostData(reference, (apiUrl) => requestUrl({ url: apiUrl, method: "GET", throw: false })) };
+			return { post: await this.fetchPost(reference, (apiUrl) => requestUrl({ url: apiUrl, method: "GET", throw: false })) };
 		} catch (error) {
 			new Notice(`Could not fetch the quoted post; it is kept inside the note. ${errorMessage(error)}`);
 			return undefined;
@@ -499,8 +503,10 @@ export default class XClipperPlugin extends Plugin {
 	// Clips several links: every post is fetched first, then one t.co prompt covers
 	// them all, then the notes are saved. A single link behaves like clipPost; with
 	// several, routine notices are replaced by one summary and the failed links are returned.
-	async clipPosts(urls: string[], shouldOpen: boolean, tags: string, progress?: ClipProgress, thread = false): Promise<string[]> {
-		if (urls.length === 1) { await this.clipPost(urls[0], shouldOpen, tags, thread, progress); return []; }
+	// `translationFirst`: the clip dialog's choice; the setting otherwise.
+	async clipPosts(urls: string[], shouldOpen: boolean, tags: string, progress?: ClipProgress, thread = false, translationFirst?: boolean): Promise<string[]> {
+		if (urls.length === 1) { await this.clipPost(urls[0], shouldOpen, tags, thread, progress, translationFirst); return []; }
+		const templates = translationFirst === undefined ? undefined : this.clipSettings({ translationFirst });
 		const report = progress ?? downloadNotices();
 		parseManualTags(tags);
 		new Notice(`Clipping ${urls.length} posts...`);
@@ -514,7 +520,7 @@ export default class XClipperPlugin extends Plugin {
 		try {
 			for (const [index, url] of urls.entries()) {
 				report({ type: "fetch", index: index + 1, count: urls.length });
-				try { clips.push(await this.prepareClip(url, tags, run, thread)); }
+				try { clips.push(await this.prepareClip(url, tags, run, thread, templates)); }
 				catch (error) {
 					// Another link of the batch already brought in this post's thread.
 					if (error instanceof InProgressError && clips.some((clip) => clip.post.id === error.postId)) { duplicates++; continue; }
@@ -552,10 +558,10 @@ export default class XClipperPlugin extends Plugin {
 		return failed.map((item) => item.url).sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
 	}
 
-	async clipPost(url: string, shouldOpen: boolean, tags: string, thread = false, progress?: ClipProgress): Promise<void> {
+	async clipPost(url: string, shouldOpen: boolean, tags: string, thread = false, progress?: ClipProgress, translationFirst?: boolean): Promise<void> {
 		const report = progress ?? downloadNotices();
 		report({ type: "fetch", index: 1, count: 1 });
-		const result = await this.prepareClip(url, tags, undefined, thread);
+		const result = await this.prepareClip(url, tags, undefined, thread, translationFirst === undefined ? undefined : this.clipSettings({ translationFirst }));
 		try {
 			if (result.existing && !await this.askToUpdateExisting([result.existing])) {
 				new Notice("This post is already saved. The existing note was kept unchanged.");
@@ -665,7 +671,7 @@ export default class XClipperPlugin extends Plugin {
 		if (this.inProgress.has(reference.statusId)) throw new InProgressError(reference.statusId);
 		this.inProgress.add(reference.statusId);
 		try {
-			let post = await fetchPostData(reference, (apiUrl) => requestUrl({ url: apiUrl, method: "GET", throw: false }));
+			let post = await this.fetchPost(reference, (apiUrl) => requestUrl({ url: apiUrl, method: "GET", throw: false }));
 			await this.expandShortLinksIn([{ clip: 0, post, set: (next) => { post = next; } }], run);
 			await this.saveQuotedNote(post, templates.settings, templates.compiled, [], this.observeVideos(report), note.file, run.media);
 		} finally {
@@ -686,7 +692,7 @@ export default class XClipperPlugin extends Plugin {
 		const posts: PostData[] = [];
 		for (const [index, id] of ids.entries()) {
 			if (id === requested.id) { posts.push(requested); continue; }
-			try { posts.push(await fetchPostData({ screenName: requested.authorScreenName, statusId: id }, request)); }
+			try { posts.push(await this.fetchPost({ screenName: requested.authorScreenName, statusId: id }, request)); }
 			catch (error) { throw new Error(`Could not fetch post ${index + 1} of ${ids.length} of the thread. ${errorMessage(error)}`); }
 		}
 		return posts;
@@ -694,8 +700,16 @@ export default class XClipperPlugin extends Plugin {
 
 	// The settings and templates of a clip. An invalid saved template falls back to
 	// the default one.
-	private clipSettings(): Templates {
-		const settings: XClipperSettings = { ...this.settings, postsFolder: normalizeFolder(this.settings.postsFolder) };
+	// A post, with X's translation when translations are on: into the chosen
+	// language, else Obsidian's.
+	private fetchPost(reference: PostReference, request: PostRequest): Promise<PostData> {
+		const language = this.settings.translatePosts ? this.settings.translationLanguage || moment.locale() : undefined;
+		return fetchPostData(reference, request, undefined, language);
+	}
+
+	// `choices`: what the clip dialog chose for these clips (e.g. which tab first).
+	private clipSettings(choices: Partial<XClipperSettings> = {}): Templates {
+		const settings: XClipperSettings = { ...this.settings, ...choices, postsFolder: normalizeFolder(this.settings.postsFolder) };
 		try {
 			const compiled = compileTemplates(settings);
 			renderNote(previewData(settings), settings, compiled);
@@ -721,7 +735,7 @@ export default class XClipperPlugin extends Plugin {
 			const { settings, compiled } = templates ?? this.clipSettings();
 			if (!run) new Notice("Fetching post data...");
 			const request = (apiUrl: string) => requestUrl({ url: apiUrl, method: "GET", throw: false });
-			const requested = await fetchPostData(reference, request);
+			const requested = await this.fetchPost(reference, request);
 			const posts = wantThread ? await this.fetchThread(requested, reference, request) : [requested];
 			const post = posts[0];
 			const later = posts.slice(1);

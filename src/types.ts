@@ -56,7 +56,10 @@ export interface PostData {
 	authorDescription?: string;
 	authorFollowers?: number;
 	poll?: Poll;
+	/** X's translation of the text (FxTwitter, when a translation language is asked). */
+	translation?: Translation;
 }
+export interface Translation { text: string; /** Language of the original, e.g. "es". */ sourceLang?: string; targetLang?: string; }
 export interface MediaResult extends SourceMedia {
 	status: "downloaded" | "skipped" | "failed";
 	localPath?: string;

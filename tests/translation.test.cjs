@@ -1,0 +1,90 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { harness, plain, post } = require('./helpers.cjs');
+
+const reference = { screenName: 'alice', statusId: '42' };
+const fx = (extra = {}) => ({ status: 200, json: { tweet: { id: '42', text: '@bob Saludos desde el futuro', lang: 'es', author: { name: 'Alice', screen_name: 'alice' }, ...extra } } });
+const translation = { text: 'Greetings from the future', source_lang: 'es', source_lang_en: 'Spanish', target_lang: 'en', provider: 'grok' };
+
+test('translations: asked from FxTwitter in the chosen language, kept unless missing or the same text', async () => {
+	const h = harness();
+	const urls = [];
+	const request = response => async url => { urls.push(url); return response; };
+	const translated = await h.fetchPostData(reference, request(fx({ translation })), undefined, 'en');
+	assert.equal(urls[0], 'https://api.fxtwitter.com/alice/status/42/en');
+	assert.deepEqual(plain(translated.translation), { text: 'Greetings from the future', sourceLang: 'es', targetLang: 'en' });
+	await h.fetchPostData(reference, request(fx()), undefined);
+	assert.equal(urls[1], 'https://api.fxtwitter.com/alice/status/42', 'no language: no translation asked');
+	assert.equal((await h.fetchPostData(reference, request(fx({ translation: { ...translation, text: ' @bob  saludos desde el FUTURO ' } })), undefined, 'en')).translation, undefined, 'the same text is no translation');
+	assert.equal((await h.fetchPostData(reference, request(fx({ translation: { text: '  ' } })), undefined, 'en')).translation, undefined);
+	assert.equal((await h.fetchPostData(reference, request(fx({ translation: null })), undefined, 'en')).translation, undefined);
+	// Languages as FxTwitter takes them: Obsidian's "fr", "en-gb" or "zh-tw".
+	assert.deepEqual(['fr', 'en-gb', 'zh-TW', 'pt_BR', 'x', ''].map(h.translationLanguage), ['fr', 'en-gb', 'zh-tw', 'pt-br', undefined, undefined]);
+	await h.fetchPostData(reference, request(fx()), undefined, 'zh_TW');
+	assert.equal(urls.at(-1), 'https://api.fxtwitter.com/alice/status/42/zh-tw');
+});
+
+test('translations: the note shows both versions in tabs, the preferred one first, and is named after the translation', () => {
+	const h = harness();
+	const settings = h.normalizeSettings({});
+	const data = { post: post({ text: 'Saludos desde el futuro\nSegunda línea', translation: { text: 'Greetings from the future\nSecond line', sourceLang: 'es', targetLang: 'en' } }), media: [], manualTags: [], autoTags: [], savedAt: new Date(Date.UTC(2026, 0, 2)) };
+	const body = h.renderNote(data, settings).split('\n---\n\n')[1];
+	assert.match(body, /> \[!x-clipper-tabs\]\n> > \[!x-clipper-tab\] Translated from Spanish\n> > Greetings from the future\n> > Second line\n>\n> > \[!x-clipper-tab\] Original\n> > Saludos desde el futuro\n> > Segunda línea/);
+	const originalFirst = h.renderNote(data, { ...settings, translationFirst: false });
+	assert.match(originalFirst, /> \[!x-clipper-tabs\]\n> > \[!x-clipper-tab\] Original\n> > Saludos[^]*\n>\n> > \[!x-clipper-tab\] Translated from Spanish/);
+	assert.equal(h.renderFileName(data.post, data.savedAt, settings), 'Greetings from the future Second line.md');
+	// Edited tab titles; a translation without its language.
+	const labels = { ...settings.labels, translatedTab: 'Traduit ([source_language])', originalTab: 'VO' };
+	assert.match(h.renderNote(data, { ...settings, labels }), /\[!x-clipper-tab\] Traduit \(Spanish\)[^]*\[!x-clipper-tab\] VO/);
+	assert.match(h.renderNote({ ...data, post: { ...data.post, translation: { text: 'Hello' } } }, settings), /\[!x-clipper-tab\] Translation\n> > Hello/);
+	// Variables: [translated_text] alone, [translation_lang]; the YAML keeps the original text.
+	const custom = { ...settings, templateMode: 'custom', noteTemplate: '[translated_text] ([translation_lang])', frontmatterTemplate: 'text: "[post_text]"\ntranslated: "[translated_text]"' };
+	const note = h.renderNote(data, custom);
+	assert.match(note, /text: "Saludos desde el futuro\\nSegunda línea"|text: \|-?\n\s+Saludos/);
+	assert.match(note, /translated: /); assert.match(note, /Greetings from the future\nSecond line \(en\)\n$/);
+	// No translation: the text as before.
+	const plainNote = h.renderNote({ ...data, post: post({ text: 'Hello there' }) }, settings);
+	assert.doesNotMatch(plainNote, /x-clipper-tab/);
+	// Thread posts get their tabs too.
+	const thread = h.renderNote({ ...data, thread: [{ post: post({ id: '43', text: 'Adiós', translation: { text: 'Bye', sourceLang: 'es' } }), media: [] }] }, settings);
+	assert.equal((thread.match(/\[!x-clipper-tabs\]/g) || []).length, 2);
+});
+
+test('translations: settings, the clip dialog toggle and the clip flow', async () => {
+	const h = harness();
+	assert.deepEqual(plain(['translatePosts', 'translationLanguage', 'translationFirst'].map(key => h.normalizeSettings({})[key])), [false, '', true]);
+	assert.deepEqual(plain(['translatePosts', 'translationLanguage', 'translationFirst'].map(key => h.normalizeSettings({ translatePosts: true, translationLanguage: ' fr ', translationFirst: false })[key])), [true, 'fr', false]);
+	// The dialog's toggle shows only with translations on, and is sent with the request.
+	h.widgets.length = 0;
+	const sent = [];
+	new h.ClipPostModal(h.app, request => { sent.push(request); }, false, [], false, 'https://x.com/alice/status/42', '', true);
+	const toggle = h.widgets.find(w => w.setting === 'Translation first');
+	assert(toggle); await toggle.input(false);
+	h.widgets.find(w => w.kind === 'button' && w.label === 'Clip post').click();
+	assert.equal(sent[0].translationFirst, false);
+	h.widgets.length = 0;
+	new h.ClipPostModal(h.app, request => { sent.push(request); }, false, [], false, 'https://x.com/alice/status/42');
+	assert.equal(h.widgets.find(w => w.setting === 'Translation first'), undefined);
+	h.widgets.find(w => w.kind === 'button' && w.label === 'Clip post').click();
+	assert.equal('translationFirst' in sent[1], false);
+	// Clipping: the post is asked in the chosen language (else Obsidian's), and the dialog's order wins.
+	const plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; plugin.askToUpdateExisting = async () => true;
+	const urls = [];
+	h.setRequest(async ({ url }) => { urls.push(url); return fx({ translation }); });
+	await plugin.clipPost('https://x.com/alice/status/42', false, '');
+	assert.equal(urls.at(-1), 'https://api.fxtwitter.com/alice/status/42', 'translations off');
+	assert.doesNotMatch(h.vault.getMarkdownFiles()[0].content, /x-clipper-tab/);
+	plugin.settings.translatePosts = true;
+	await plugin.clipPosts(['https://x.com/alice/status/42'], false, '', undefined, false, false);
+	assert.equal(urls.at(-1), 'https://api.fxtwitter.com/alice/status/42/en', "Obsidian's language");
+	const file = h.vault.getMarkdownFiles()[0];
+	assert.match(file.content, /> > \[!x-clipper-tab\] Original[^]*> > \[!x-clipper-tab\] Translated from Spanish/);
+	plugin.settings.translationLanguage = 'fr';
+	await plugin.clipPost('https://x.com/alice/status/42', false, '');
+	assert.equal(urls.at(-1), 'https://api.fxtwitter.com/alice/status/42/fr');
+	assert.match(h.vault.getMarkdownFiles()[0].content, /> > \[!x-clipper-tab\] Translated from Spanish[^]*> > \[!x-clipper-tab\] Original/, 'the setting by default');
+	// The dialog opens with its toggle when translations are on.
+	h.widgets.length = 0; plugin.settings.translationFirst = false;
+	plugin.openClipPostModal();
+	assert.equal(h.widgets.find(w => w.setting === 'Translation first').value, false);
+});

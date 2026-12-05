@@ -111,6 +111,24 @@ Third post
 └────────────────────────────────┘
 ```
 
+### Translations
+
+- **X's translation** of a post in another language, with setting **Translate posts** (off by default). It is X's own translation (Grok), fetched through FxTwitter. A post already in the translation language, or without one, is saved as before.
+- **Two tabs** in the note: the translation ("Translated from Spanish") and the original. The tab titles can be edited in the template editor.
+- **The note is named after the translation.**
+- **Translation language:** Obsidian's language by default, or one chosen in the settings.
+- **Which tab first:** **Translation first** in the clip dialog (shown when translations are on), with its default in the settings.
+- **Threads and quoted posts' notes** are translated too. **Update saved posts** adds translations to saved posts.
+- **Templates:** `[post_text]` shows the tabs; `[translated_text]` is the translation alone and `[translation_lang]` its language. In YAML, `[post_text]` stays the original.
+- **Without the plugin** (another app, a published vault), both versions show one after the other, each under its title.
+
+```text
+(avatar)  Alice  @alice
+ Translated from Spanish   Original
+ ━━━━━━━━━━━━━━━━━━━━━━━
+Greetings from the future.
+```
+
 ### Clip dialog
 
 ```text
@@ -123,6 +141,7 @@ Third post
 │ Tags            [                    ] │
 │ #recent  #tags                         │
 │ Clip whole thread                 [on] │
+│ Translation first                 [on] │
 │ Open after saving                [off] │
 │            [ Close ]  [ Clip 2 posts ] │
 └────────────────────────────────────────┘
@@ -254,7 +273,7 @@ Install X Clipper from Community plugins, or copy main.js, manifest.json and sty
 
 ## Settings
 
-After the folder and after-save options, settings are grouped under **Media**, **Tags**, **Quotes and links** and **Templates**, in the order below.
+After the folder and after-save options, settings are grouped under **Media**, **Tags**, **Translations**, **Quotes and links** and **Templates**, in the order below.
 
 | Setting | Default | Behavior |
 |---|---|---|
@@ -268,6 +287,9 @@ After the folder and after-save options, settings are grouped under **Media**, *
 | Link previews as covers | On | A post that shares a link and has no image or video gets the link's preview image as its `cover`. When X's card has no image, the linked page is read for it. Off: no link preview cover, and linked pages are never contacted. |
 | Media when downloading is disabled | Keep URL links | Choose links, omit, or remote images / video links. |
 | Tags from hashtags | Off | Add the post's hashtags to the note's `tags`. When off, hashtags stay in the text only; tags typed when clipping are always added. |
+| Translate posts | Off | Save X's translation of a post in another language, in a tab next to the original; the note is named after the translation. |
+| Translation language | Obsidian's language | The language posts are translated into (shown when translations are on). |
+| Translation first | On | Default for the clip dialog's **Translation first** toggle: the translation's tab comes first, else the original's. |
 | Save quoted posts as notes | On | Save a quoted post as its own note in `{Posts folder}/quoted/` and embed it. When off, the quote is a card inside the note. |
 | Saved date format | YYYY-MM-DD HH:mm | [Moment.js format](https://momentjs.com/docs/#/displaying/format/) for `[saved_display]` and the Saved line, e.g. `MMMM D, YYYY h:mm A`. Month and weekday names follow Obsidian's display language. |
 | Expand remaining t.co links | Ask each time | Links are already saved as full URLs. When a few stay shortened as t.co links (for example at the end of long posts fetched from the backup source), ask each time, always look up their full URLs, or keep them. |

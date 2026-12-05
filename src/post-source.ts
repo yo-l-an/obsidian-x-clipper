@@ -2,7 +2,7 @@ import { record } from "./constants";
 import { avatarUrl } from "./media";
 import { articleCoverUrl, articleMedia, articleTitle, articleToMarkdown, inlineMediaUrls } from "./article";
 import { webUrl } from "./link-cover";
-import type { LinkPreview, Poll, PostData, PostReference, SourceMedia } from "./types";
+import type { LinkPreview, Poll, PostData, PostReference, SourceMedia, Translation } from "./types";
 
 const POST_HOSTS = new Set(["x.com", "www.x.com", "mobile.x.com", "m.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com", "m.twitter.com"]);
 export function parsePostUrl(input: string): PostReference | null {
@@ -192,6 +192,27 @@ function postMetadata(post: Record<string, unknown>, provider: "fx" | "vx"): Par
 	});
 }
 
+// X's translation of a post (FxTwitter asks Grok, like X does), unless it is
+// missing or the same as the original.
+function translation(value: unknown, original: string): Translation | undefined {
+	const raw = record(value);
+	const text = typeof raw.text === "string" ? raw.text.trim() : "";
+	const plain = (value: string): string => value.replace(/\s+/g, " ").trim().toLowerCase();
+	if (!text || plain(text) === plain(original)) return undefined;
+	const lang = (code: unknown): string | undefined => typeof code === "string" && /^[a-z]{2,3}(?:-[a-z0-9]{2,8})*$/i.test(code) ? code.toLowerCase() : undefined;
+	const sourceLang = lang(raw.source_lang);
+	const targetLang = lang(raw.target_lang);
+	return { text, ...(sourceLang ? { sourceLang } : {}), ...(targetLang ? { targetLang } : {}) };
+}
+
+// A translation language as FxTwitter takes it: "fr", or a regional one like "zh-tw".
+export function translationLanguage(value: string): string | undefined {
+	const code = value.trim().toLowerCase().replace(/_/g, "-");
+	if (/^[a-z]{2}-[a-z]{2}$/.test(code)) return code;
+	const short = code.match(/^([a-z]{2})(?:-|$)/)?.[1];
+	return short;
+}
+
 export function normalizePostResponse(value: unknown, provider: "fx" | "vx", reference: PostReference): PostData {
 	const root = record(value);
 	if (typeof root.code === "number" && root.code >= 400) throw new Error(`API error ${root.code}`);
@@ -221,6 +242,7 @@ export function normalizePostResponse(value: unknown, provider: "fx" | "vx", ref
 	const handle = typeof rawHandle === "string" && /^[A-Za-z0-9_]{1,50}$/.test(rawHandle) ? rawHandle : reference.screenName;
 	const rawName = provider === "fx" ? author.name : post.user_name;
 	const authorId = userId(provider === "fx" ? author.id : post.user_id);
+	const translated = provider === "fx" && !articleText ? translation(post.translation, typeof post.text === "string" ? post.text : "") : undefined;
 	return {
 		id: reference.statusId, url: `https://x.com/${handle || "i"}/status/${reference.statusId}`,
 		authorName: typeof rawName === "string" && rawName.trim() ? rawName : handle || "Unknown",
@@ -229,15 +251,18 @@ export function normalizePostResponse(value: unknown, provider: "fx" | "vx", ref
 		media: items.map((item, index) => ({ ...item, index: index + 1 })),
 		...(articleText ? { textIsMarkdown: true } : {}),
 		...(article && articleTitle(article) ? { articleTitle: articleTitle(article) } : {}),
+		...(translated ? { translation: translated } : {}),
 		...postMetadata(post, provider),
 	};
 }
 export type PostRequest = (url: string) => Promise<{ status: number; json: unknown }>;
-export async function fetchPostData(reference: PostReference, request: PostRequest, delay: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms))): Promise<PostData> {
+// `language`: also ask FxTwitter for X's translation into it (see translationLanguage).
+export async function fetchPostData(reference: PostReference, request: PostRequest, delay: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), language?: string): Promise<PostData> {
 	let lastError: unknown = new Error("All API requests failed");
+	const translate = language ? translationLanguage(language) : undefined;
 	for (const provider of ["fx", "vx"] as const) {
 		const host = provider === "fx" ? "api.fxtwitter.com" : "api.vxtwitter.com";
-		const url = `https://${host}/${reference.screenName || "i"}/status/${reference.statusId}`;
+		const url = `https://${host}/${reference.screenName || "i"}/status/${reference.statusId}${provider === "fx" && translate ? `/${translate}` : ""}`;
 		for (let attempt = 0; attempt < 2; attempt++) {
 			let transient = true;
 			try {
@@ -247,7 +272,10 @@ export async function fetchPostData(reference: PostReference, request: PostReque
 				transient = status === 408 || status === 429 || status >= 500;
 				if (status >= 400) throw new Error(`Post API returned ${status}`);
 				transient = false;
-				return normalizePostResponse(response.json, provider, reference);
+				const post = normalizePostResponse(response.json, provider, reference);
+				// A translation only when one was asked for.
+				if (!translate) delete post.translation;
+				return post;
 			} catch (error) {
 				lastError = error;
 				if (!transient || attempt === 1) break;

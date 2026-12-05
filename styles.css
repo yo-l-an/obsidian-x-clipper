@@ -848,3 +848,66 @@ video[data-x-clipper-sized="true"] {
   color: var(--text-muted);
   font-size: var(--font-ui-small);
 }
+
+/* Translated posts: the text and X's translation, as tabs (see tabs.ts). Before
+   the tabs are built, or without the plugin, both show with their titles. */
+.callout[data-callout="x-clipper-tabs"],
+.callout[data-callout="x-clipper-tab"] {
+  --callout-padding: 0;
+  --callout-color: var(--background-modifier-border-rgb, 128, 128, 128);
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  mix-blend-mode: normal;
+}
+.callout[data-callout="x-clipper-tab"] {
+  margin: 0 0 1em;
+}
+.callout[data-callout="x-clipper-tabs"] > .callout-title {
+  display: none;
+}
+.callout[data-callout="x-clipper-tabs"] > .callout-content,
+.callout[data-callout="x-clipper-tab"] > .callout-content {
+  padding: 0;
+}
+.callout[data-callout="x-clipper-tab"] > .callout-title {
+  padding: 0 0 var(--size-4-1);
+  font-size: var(--font-ui-small);
+  font-weight: normal;
+  color: var(--text-muted);
+}
+.callout[data-callout="x-clipper-tab"] > .callout-title > .callout-icon,
+.x-clipper-tabs-ready .callout[data-callout="x-clipper-tab"] > .callout-title,
+.x-clipper-tabs-ready .callout[data-callout="x-clipper-tab"]:not(.is-active) {
+  display: none;
+}
+.x-clipper-tabs-ready .callout[data-callout="x-clipper-tab"] {
+  margin: 0;
+}
+.x-clipper-tab-bar {
+  display: flex;
+  gap: var(--size-4-3);
+  margin-bottom: var(--size-4-2);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+.x-clipper-tab-bar > .x-clipper-tab {
+  height: auto;
+  margin-bottom: -1px;
+  padding: var(--size-4-1) 0;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  cursor: pointer;
+}
+.x-clipper-tab-bar > .x-clipper-tab:hover {
+  color: var(--text-normal);
+}
+.x-clipper-tab-bar > .x-clipper-tab.is-active {
+  border-bottom-color: var(--interactive-accent);
+  color: var(--text-normal);
+}

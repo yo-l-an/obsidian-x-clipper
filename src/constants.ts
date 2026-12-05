@@ -57,6 +57,8 @@ export interface NoteLabels {
 	stats: string;
 	poll: string;
 	pollVotes: string;
+	translatedTab: string;
+	originalTab: string;
 }
 export const DEFAULT_LABELS: NoteLabels = {
 	title: "Post by [author_name]", articleTitle: "[article_title]", fileName: "[post_text:80]", articleFileName: "[article_title]",
@@ -65,9 +67,10 @@ export const DEFAULT_LABELS: NoteLabels = {
 	posted: "Posted", replyingTo: "Replying to", quoteLink: "View post", communityNote: "Community note",
 	stats: "[likes] likes · [reposts] reposts · [replies] replies · [views] views",
 	poll: "Poll", pollVotes: "votes",
+	translatedTab: "Translated from [source_language]", originalTab: "Original",
 };
 // Labels that must never be empty, because they name the note or a link.
-const REQUIRED_LABELS: ReadonlyArray<keyof NoteLabels> = ["title", "articleTitle", "fileName", "articleFileName", "originalLink", "image", "video", "communityNote"];
+const REQUIRED_LABELS: ReadonlyArray<keyof NoteLabels> = ["title", "articleTitle", "fileName", "articleFileName", "originalLink", "image", "video", "communityNote", "translatedTab", "originalTab"];
 export function normalizeLabels(value: unknown): NoteLabels {
 	const raw = record(value);
 	const labels = { ...DEFAULT_LABELS };
@@ -103,6 +106,12 @@ export interface XClipperSettings {
 	expandShortLinks: "ask" | "always" | "never";
 	saveQuotedPosts: boolean;
 	tagsFromHashtags: boolean;
+	// X's translation of posts in another language, in a tab next to the original.
+	translatePosts: boolean;
+	// Language code ("fr", "zh-tw"); empty: Obsidian's language.
+	translationLanguage: string;
+	// Default of the clip dialog's toggle: the translation's tab comes first.
+	translationFirst: boolean;
 }
 export const DEFAULT_DATE_FORMAT = "YYYY-MM-DD HH:mm";
 export const DEFAULT_SETTINGS: XClipperSettings = {
@@ -111,6 +120,7 @@ export const DEFAULT_SETTINGS: XClipperSettings = {
 	skippedMediaMode: "links", templateMode: "default", noteTemplate: DEFAULT_NOTE_TEMPLATE,
 	frontmatterTemplate: DEFAULT_FRONTMATTER_TEMPLATE, dateFormat: DEFAULT_DATE_FORMAT,
 	labels: { ...DEFAULT_LABELS }, expandShortLinks: "ask", saveQuotedPosts: true, tagsFromHashtags: false,
+	translatePosts: false, translationLanguage: "", translationFirst: true,
 };
 export function record(value: unknown): Record<string, unknown> {
 	return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -173,6 +183,7 @@ export function normalizeSettings(value: unknown): XClipperSettings {
 		dateFormat: typeof raw.dateFormat === "string" && raw.dateFormat.trim() ? raw.dateFormat : DEFAULT_DATE_FORMAT,
 		labels: normalizeLabels(raw.labels),
 		expandShortLinks: raw.expandShortLinks === "always" || raw.expandShortLinks === "never" ? raw.expandShortLinks : "ask",
+		translatePosts: bool("translatePosts", false), translationLanguage: typeof raw.translationLanguage === "string" ? raw.translationLanguage.trim() : "", translationFirst: bool("translationFirst", true),
 		saveQuotedPosts: bool("saveQuotedPosts", true),
 		tagsFromHashtags: bool("tagsFromHashtags", false),
 	};

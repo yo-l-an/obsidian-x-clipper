@@ -14,7 +14,7 @@ export const DATA_VARIABLES = [
 	"image_count", "video_count", "downloaded_media_count", "date_saved", "saved_display", "post_type",
 	"date_posted", "posted_display", "likes", "reposts", "replies", "quotes", "bookmarks", "views", "lang",
 	"reply_to", "reply_to_url", "quote_url", "quote_author_name", "quote_author_screen_name", "quote_author_avatar_url", "quote_text", "quote_note", "community_note", "cover", "thread_count",
-	"author_avatar_url", "author_description", "author_followers", "author_id",
+	"author_avatar_url", "author_description", "author_followers", "author_id", "translated_text", "translation_lang",
 ] as const;
 export const DISPLAY_VARIABLES = ["tags_inline", "media", "images", "videos", "image_links", "video_links", "author_line", "original_line", "saved_line", "properties",
 	"posted_line", "reply_line", "quote_block", "community_note_block", "stats_line", "poll_block", "author_avatar", "author_header", "article_cover", "thread"] as const;
@@ -26,6 +26,7 @@ export const VARIABLE_GROUPS: ReadonlyArray<{ name: string; variables: ReadonlyA
 	{ name: "Post", variables: [
 		["title", "Note title (Title / Article title format)"], ["post_text", "Post text, or the full X Article as Markdown"],
 		["article_title", "X Article headline; empty for regular posts"], ["post_type", "\"article\" for X Articles, otherwise \"post\""], ["post_url", "Link to the post"], ["post_id", "Post ID"], ["lang", "Language code, e.g. en"],
+		["translated_text", "X's translation of the post (Translations setting); empty when there is none. With a translation, [post_text] shows both in tabs"], ["translation_lang", "Language of the translation, e.g. fr"],
 	] },
 	{ name: "Author", variables: [
 		["author_name", "Display name"], ["author_screen_name", "Handle without @"], ["author_url", "Profile link"],
@@ -413,13 +414,14 @@ function metadataValues(post: PostData, settings: XClipperSettings): Array<[stri
 		["quote_author_screen_name", optional(post.quoteAuthorScreenName)], ["quote_author_avatar_url", optional(post.quoteAuthorAvatarUrl)], ["quote_text", optional(post.quoteText)],
 		["community_note", optional(post.communityNote)], ["author_avatar_url", optional(post.authorAvatarUrl)], ["author_id", optional(post.authorId)],
 		["author_description", optional(post.authorDescription)], ["author_followers", optional(post.authorFollowers)],
+		["translated_text", optional(post.translation?.text)], ["translation_lang", optional(post.translation?.targetLang)],
 	];
 }
 
 function formatValues(post: PostData, savedAt: Date, settings: XClipperSettings): Map<string, unknown> {
 	return new Map<string, unknown>([
 		["author_name", post.authorName], ["author_screen_name", post.authorScreenName], ["post_id", post.id], ["post_url", post.url],
-		["article_title", post.articleTitle || ""], ["post_text", post.text.replace(INLINE_MEDIA_MARKER, "")],
+		["article_title", post.articleTitle || ""], ["post_text", (post.translation?.text ?? post.text).replace(INLINE_MEDIA_MARKER, "")],
 		["date_saved", propertyDate(savedAt)], ["saved_display", formatSavedDate(savedAt, settings.dateFormat)],
 		...metadataValues(post, settings),
 	]);
@@ -458,7 +460,8 @@ export function renderFileName(post: PostData, savedAt: Date, settings: XClipper
 	// Line breaks and other control characters become spaces; then runs of spaces collapse to one.
 	const clean = (value: string): string => value.replace(/[\u0000-\u001f]+/g, " ").replace(/[/\\:*?"<>|#\[\]^]/g, "").replace(/\s+/g, " ").trim();
 	const values = formatValues(post, savedAt, settings);
-	const text = post.articleTitle || (post.textIsMarkdown ? post.text.replace(/\\(.)/g, "$1") : post.text).replace(/https?:\/\/\S+/g, " ");
+	// With a translation, the note is named after it.
+	const text = post.articleTitle || (post.textIsMarkdown ? post.text.replace(/\\(.)/g, "$1") : post.translation?.text ?? post.text).replace(/https?:\/\/\S+/g, " ");
 	const title = clean(renderTitle(post, savedAt, settings));
 	values.set("author_name", clean(post.authorName) || "Unknown");
 	values.set("post_text", clean(text) || title);
@@ -540,6 +543,26 @@ function communityNoteBlock(post: PostData, labels: typeof DEFAULT_LABELS): stri
 // A later post of the thread: a centered dot, then the post as in the default
 // template, without the author header (it is the same author). Its quote is its
 // quoted post's note, embedded, or else a card.
+// A language's English name ("Spanish"), else its code.
+export function languageName(code: string | undefined): string {
+	if (!code) return "";
+	try { return new Intl.DisplayNames(["en"], { type: "language" }).of(code) || code; } catch { return code; }
+}
+
+// The post text with X's translation, when there is one: two tabs in an
+// x-clipper-tabs callout, the preferred one first (translationFirst). The
+// plugin shows them as tabs; elsewhere they show one after the other.
+function withTranslation(post: PostData, text: string, settings: XClipperSettings, labels: typeof DEFAULT_LABELS): string {
+	if (!post.translation || !text.trim()) return text;
+	const tab = (title: string, content: string): string => [`> > [!x-clipper-tab] ${escapeMarkdown(title.replace(/\s+/g, " ").trim())}`, ...content.split("\n").map((line) => `> > ${line}`.trimEnd())].join("\n");
+	const source = languageName(post.translation.sourceLang);
+	const translatedTitle = source ? fillFormat(labels.translatedTab || DEFAULT_LABELS.translatedTab, new Map([["source_language", source]])) : "Translation";
+	const translated = tab(translatedTitle, formatPostText(post.translation.text));
+	const original = tab(labels.originalTab || DEFAULT_LABELS.originalTab, text);
+	const [first, second] = settings.translationFirst === false ? [original, translated] : [translated, original];
+	return ["> [!x-clipper-tabs]", first, ">", second].join("\n");
+}
+
 export const THREAD_SEPARATOR = '<div class="x-clipper-thread-separator">·</div>';
 function renderThreadPost(part: ThreadPost, settings: XClipperSettings, labels: typeof DEFAULT_LABELS): string {
 	const { post, media } = part;
@@ -551,7 +574,7 @@ function renderThreadPost(part: ThreadPost, settings: XClipperSettings, labels: 
 	const quotedMedia = media.filter((item) => item.quoted).map((item) => renderMedia(item, settings)).filter(Boolean);
 	return [
 		THREAD_SEPARATOR,
-		text,
+		withTranslation(post, text, settings, labels),
 		...media.filter((item) => !item.quoted && !item.inline).map((item) => renderMedia(item, settings)),
 		post.poll ? renderPoll(post.poll, labels) : "",
 		part.quoteNote ? `![[${part.quoteNote.replace(/\.md$/, "")}]]` : post.quoteUrl || post.quoteText ? renderQuote(post, quotedMedia, labels) : "",
@@ -594,7 +617,9 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 		const item = data.media.find((media) => media.inline && media.sourceUrl === url);
 		return item ? renderMedia(item, settings) : "";
 	};
-	body.set("post_text", post.textIsMarkdown ? post.text.replace(INLINE_MEDIA_MARKER, (_match, url: string) => inlineMedia(url)).replace(/\n{3,}/g, "\n\n").trim() : formatPostText(post.text));
+	const labels = settings.labels || DEFAULT_LABELS;
+	body.set("post_text", withTranslation(post, post.textIsMarkdown ? post.text.replace(INLINE_MEDIA_MARKER, (_match, url: string) => inlineMedia(url)).replace(/\n{3,}/g, "\n\n").trim() : formatPostText(post.text), settings, labels));
+	body.set("translated_text", post.translation ? formatPostText(post.translation.text) : "");
 	body.set("tags_inline", tags.map((tag) => `#${tag}`).join(" "));
 	// With [article_cover] in the template, the cover is shown there instead of in [media].
 	const coverApart = usesVariable(compiled.body, "article_cover");
@@ -606,7 +631,6 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 		body.set(kind === "image" ? "images" : "videos", items.map((item) => renderMedia(item, settings)).filter(Boolean).join("\n\n"));
 		body.set(`${kind}_links`, items.map((item) => mediaLink(item, settings)).filter(Boolean).join("\n\n"));
 	}
-	const labels = settings.labels || DEFAULT_LABELS;
 	body.set("author_line", post.authorName ? labeled(labels.author, post.authorUrl ? link(post.authorName.replace(/[\r\n]+/g, " "), post.authorUrl) : escapeMarkdown(post.authorName)) : "");
 	body.set("original_line", labeled(labels.original, link(labels.originalLink, post.url)));
 	body.set("saved_line", labeled(labels.saved, escapeMarkdown(saved)));

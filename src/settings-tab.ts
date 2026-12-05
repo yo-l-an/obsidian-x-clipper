@@ -1,9 +1,12 @@
-import { App, Notice, PluginSettingTab, Setting } from "obsidian";
+import { App, Notice, PluginSettingTab, Setting, moment } from "obsidian";
 import type XClipperPlugin from "./main";
 import { DEFAULT_DATE_FORMAT, normalizeFolder } from "./constants";
-import { formatSavedDate } from "./note-template";
+import { formatSavedDate, languageName } from "./note-template";
 import type { SkippedMediaMode } from "./constants";
 import { errorMessage } from "./types";
+
+// The languages offered for translations (codes FxTwitter takes).
+const TRANSLATION_LANGUAGES = ["en", "fr", "es", "de", "it", "pt", "nl", "sv", "pl", "uk", "ru", "tr", "ar", "hi", "id", "ja", "ko", "zh-cn", "zh-tw"];
 
 export class XClipperSettingTab extends PluginSettingTab {
 	constructor(app: App, public plugin: XClipperPlugin) { super(app, plugin); }
@@ -62,6 +65,29 @@ export class XClipperSettingTab extends PluginSettingTab {
 			this.plugin.settings.tagsFromHashtags = value;
 			await this.persist();
 		}));
+
+		new Setting(containerEl).setName("Translations").setHeading();
+		new Setting(containerEl).setName("Translate posts").setDesc("For a post in another language, also save X's translation: the note shows both in tabs, and is named after the translation.").addToggle((toggle) => toggle.setValue(this.plugin.settings.translatePosts).onChange(async (value) => {
+			this.plugin.settings.translatePosts = value;
+			await this.persist();
+			this.display();
+		}));
+		if (this.plugin.settings.translatePosts) {
+			const current = this.plugin.settings.translationLanguage;
+			new Setting(containerEl).setName("Translation language").addDropdown((dropdown) => {
+				dropdown.addOption("", `Obsidian's language (${languageName(moment.locale()) || moment.locale()})`);
+				const codes = TRANSLATION_LANGUAGES.includes(current) || !current ? TRANSLATION_LANGUAGES : [current, ...TRANSLATION_LANGUAGES];
+				for (const code of codes) dropdown.addOption(code, languageName(code) || code);
+				dropdown.setValue(current).onChange(async (value) => {
+					this.plugin.settings.translationLanguage = value;
+					await this.persist();
+				});
+			});
+			new Setting(containerEl).setName("Translation first").setDesc("Default for the clip dialog's toggle: the translation's tab comes first, else the original's.").addToggle((toggle) => toggle.setValue(this.plugin.settings.translationFirst).onChange(async (value) => {
+				this.plugin.settings.translationFirst = value;
+				await this.persist();
+			}));
+		}
 
 		new Setting(containerEl).setName("Quotes and links").setHeading();
 		new Setting(containerEl).setName("Save quoted posts as notes").setDesc("A quoted post gets its own note in the \"quoted\" subfolder (media in \"quoted/attachments\"), embedded in the clipped note. When off, the quote is kept inside the note.").addToggle((toggle) => toggle.setValue(this.plugin.settings.saveQuotedPosts).onChange(async (value) => {

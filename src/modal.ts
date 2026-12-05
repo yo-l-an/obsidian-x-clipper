@@ -161,13 +161,15 @@ export class ShareTagsModal extends Modal {
 }
 
 // What the clip dialog asks for. The dialog closes once it is sent.
-export interface ClipRequest { urls: string[]; tags: string; shouldOpen: boolean; thread: boolean }
+// `translationFirst`: which tab a translated post shows first (when translations are on).
+export interface ClipRequest { urls: string[]; tags: string; shouldOpen: boolean; thread: boolean; translationFirst?: boolean }
 export type ClipSubmit = (request: ClipRequest) => void;
 
 export class ClipPostModal extends Modal {
 	// The Tags field starts empty; the tags of the latest saved posts are offered under it.
 	// `initialUrls` and `initialTags` prefill the dialog when it reopens with failed links.
-	constructor(app: App, onSubmit: ClipSubmit, openAfterSave = false, recentTags: string[] = [], clipThreads = false, initialUrls = "", initialTags = "") {
+	// `translationFirst` (only with translations on) adds its toggle.
+	constructor(app: App, onSubmit: ClipSubmit, openAfterSave = false, recentTags: string[] = [], clipThreads = false, initialUrls = "", initialTags = "", translationFirst?: boolean) {
 		super(app);
 		this.setTitle("Clip post");
 		let url = initialUrls;
@@ -195,6 +197,10 @@ export class ClipPostModal extends Modal {
 		});
 		const tags = addTagField(app, this.contentEl, initialTags, recentTags);
 		new Setting(this.contentEl).setName("Clip whole thread").setDesc("Save the author's whole thread in one note, from any of its posts").addToggle((toggle) => toggle.setValue(thread).onChange((value) => { thread = value; }));
+		let translated = translationFirst;
+		if (translationFirst !== undefined) {
+			new Setting(this.contentEl).setName("Translation first").setDesc("For a post in another language: show X's translation first, the original in the other tab").addToggle((toggle) => toggle.setValue(translationFirst).onChange((value) => { translated = value; }));
+		}
 		new Setting(this.contentEl).setName("Open after saving").addToggle((toggle) => toggle.setValue(shouldOpen).onChange((value) => { shouldOpen = value; }));
 		new Setting(this.contentEl)
 			.addButton((button) => button.setButtonText("Close").onClick(() => this.close()))
@@ -203,7 +209,7 @@ export class ClipPostModal extends Modal {
 				try { urls = parsePostUrls(url); parseManualTags(tags.value()); }
 				catch (error) { new Notice(`Could not save post: ${errorMessage(error)}`); return; }
 				this.close();
-				onSubmit({ urls, tags: tags.value(), shouldOpen, thread });
+				onSubmit({ urls, tags: tags.value(), shouldOpen, thread, ...(translated === undefined ? {} : { translationFirst: translated }) });
 			}));
 		urlInput.inputEl.addEventListener("keydown", (event: KeyboardEvent) => {
 			if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); submitButton?.buttonEl.click(); }

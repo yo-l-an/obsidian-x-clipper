@@ -25,6 +25,8 @@ const LABEL_FIELDS: ReadonlyArray<[keyof NoteLabels, string, string]> = [
 	["communityNote", "Community note title", "Callout title of [community_note_block]."],
 	["poll", "Poll title", "First line of [poll_block]."],
 	["pollVotes", "Poll votes word", "Shown after the vote count in [poll_block], e.g. \"1,234 votes\"."],
+	["translatedTab", "Translation tab title", "Title of the translation's tab when a post is translated. [source_language] is the original's language, e.g. Spanish."],
+	["originalTab", "Original tab title", "Title of the original text's tab when a post is translated."],
 	["stats", "Stats format", "Value of [stats_line]. Segments separated by \" · \" are dropped when their number is unavailable. Variables: [likes], [reposts], [replies], [quotes], [bookmarks], [views]."],
 ];
 
