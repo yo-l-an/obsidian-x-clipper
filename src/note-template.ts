@@ -658,3 +658,18 @@ export function previewData(settings: XClipperSettings, variant = "media"): Note
 		manualTags: variant === "quotes" ? [] : ["bookmarks"], autoTags: variant === "quotes" ? [] : ["tools"], savedAt: new Date("2026-01-01T12:00:00.000Z"),
 	};
 }
+
+// Properties X Clipper reads back from saved notes. Without an essential one, a
+// feature stops working or falls back; the others refine a feature.
+export const PLUGIN_PROPERTIES: ReadonlyArray<{ name: string; essential: boolean; use: string }> = [
+	{ name: "post_url", essential: true, use: "finds a post's note, to update it instead of saving a copy (without it, only a note title ending in the post ID is found)" },
+	{ name: "tags", essential: true, use: "keeps your tags when a note is updated; recent tag suggestions; the tag filter of Update saved posts" },
+	{ name: "date_saved", essential: true, use: "orders the recent tag suggestions; the saved date filter of Update saved posts (else the file's creation time is used)" },
+	{ name: "date_posted", essential: false, use: "the posted date filter of Update saved posts" },
+	{ name: "thread_count", essential: false, use: "Update saved posts updates a thread as a whole (else it looks for the thread separator in the note)" },
+	{ name: "cover", essential: false, use: "a note quoting this post uses its cover (else its first image)" },
+];
+// The plugin's properties that a frontmatter template does not set.
+export function missingPluginProperties(frontmatterTemplate: string): typeof PLUGIN_PROPERTIES {
+	return PLUGIN_PROPERTIES.filter((property) => !new RegExp(`^[ \\t]*["']?${property.name}["']?[ \\t]*:`, "m").test(frontmatterTemplate));
+}

@@ -678,3 +678,15 @@ video[data-x-clipper-sized="true"] {
 .x-clipper-share-tags {
   transition: transform 150ms ease-out;
 }
+
+/* The properties X Clipper reads back, under the YAML template. */
+.x-clipper-template-properties p {
+  margin: 0.25em 0;
+}
+.x-clipper-template-missing {
+  margin: 0.25em 0;
+  padding-inline-start: 1.25em;
+}
+.x-clipper-template-missing .mod-warning {
+  color: var(--text-warning);
+}

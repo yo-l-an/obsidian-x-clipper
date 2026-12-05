@@ -166,6 +166,7 @@ Third post
 
 - **Syntax:** templates use `[variable]` and `[if variable]…[/if]`, and `[name:80]` shortens a value.
 - **Variables:** an **Available variables** list documents every variable, and selecting one inserts it.
+- **Properties X Clipper reads back:** under the YAML template, the editor recommends keeping `post_url`, `tags` and `date_saved` (essential: finding and updating notes, keeping tags, recent tags, update filters) and `date_posted`, `thread_count` and `cover` (refinements). Missing ones are listed with what they are used for, and saving without an essential one shows a notice.
 - **Labels:** the line labels ("Author", "Saved", …) can be edited, with a live preview.
 - **Display variables:** `[author_header]`, `[quote_block]`, `[thread]`, `[article_cover]` and `[cover]` give the X-style pieces of the default note.
 

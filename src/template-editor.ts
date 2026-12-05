@@ -3,7 +3,7 @@ import type { WorkspaceLeaf } from "obsidian";
 import type XClipperPlugin from "./main";
 import { DEFAULT_FRONTMATTER_TEMPLATE, DEFAULT_LABELS, DEFAULT_NOTE_TEMPLATE, normalizeLabels } from "./constants";
 import type { NoteLabels, XClipperSettings } from "./constants";
-import { compileTemplates, isYamlVariable, previewData, renderFileName, renderNote, VARIABLE_GROUPS } from "./note-template";
+import { compileTemplates, isYamlVariable, missingPluginProperties, PLUGIN_PROPERTIES, previewData, renderFileName, renderNote, VARIABLE_GROUPS } from "./note-template";
 import { errorMessage } from "./types";
 import type { NoteData } from "./types";
 
@@ -84,6 +84,7 @@ export class TemplateEditor extends Component {
 	private previewOwner?: Component;
 	private bodyInput!: TextAreaComponent;
 	private yamlInput!: TextAreaComponent;
+	private propertiesNote!: HTMLElement;
 	private saveButton!: ButtonComponent;
 	private resetButton!: ButtonComponent;
 	private feedback!: HTMLElement;
@@ -146,12 +147,14 @@ export class TemplateEditor extends Component {
 		});
 		new Setting(editor).setName("YAML frontmatter").setDesc('Without --- delimiters. Quote placeholders, e.g. tags: "[tags]". Empty removes frontmatter.').addTextArea((input) => {
 			this.yamlInput = input;
-			input.setValue(this.yaml).onChange((value) => { this.yaml = value; this.schedulePreview(); });
+			input.setValue(this.yaml).onChange((value) => { this.yaml = value; this.renderPropertiesNote(); this.schedulePreview(); });
 			input.inputEl.classList.add("x-clipper-template-editor", "x-clipper-template-yaml");
 			input.inputEl.setAttribute("aria-label", "YAML frontmatter template");
 			input.inputEl.addEventListener("focus", () => { this.insertTarget = "yaml"; });
 			input.inputEl.spellcheck = false;
 		});
+		this.propertiesNote = editor.createDiv({ cls: "x-clipper-template-properties setting-item-description" });
+		this.renderPropertiesNote();
 		this.renderVariablePicker(editor);
 		const texts = editor.createEl("details", { cls: "x-clipper-template-help x-clipper-template-labels" });
 		texts.open = true;
@@ -254,6 +257,21 @@ export class TemplateEditor extends Component {
 		this.timer = setTimeout(() => { this.timer = undefined; void this.refreshPreview(); }, 150);
 	}
 
+	// Recommends the properties X Clipper reads back, and names the missing ones.
+	private renderPropertiesNote(): void {
+		const names = (essential: boolean): string => PLUGIN_PROPERTIES.filter((property) => property.essential === essential).map((property) => property.name).join(", ");
+		this.propertiesNote.empty();
+		this.propertiesNote.createEl("p", { text: `Keep ${names(true)} for X Clipper to work well; ${names(false)} are recommended.` });
+		const missing = this.yaml.trim() ? missingPluginProperties(this.yaml) : PLUGIN_PROPERTIES;
+		if (!missing.length) return;
+		const list = this.propertiesNote.createEl("ul", { cls: "x-clipper-template-missing" });
+		for (const property of missing) {
+			const item = list.createEl("li", { cls: property.essential ? "mod-warning" : "" });
+			item.createEl("code", { text: property.name });
+			item.appendText(` is missing${property.essential ? "" : " (recommended)"}: ${property.use}.`);
+		}
+	}
+
 	async refreshPreview(): Promise<void> {
 		if (this.timer) { clearTimeout(this.timer); this.timer = undefined; }
 		const sequence = ++this.sequence;
@@ -326,6 +344,8 @@ export class TemplateEditor extends Component {
 			if (!this.closed) {
 				const unusedMedia = (settings.downloadImages || settings.downloadVideos) && !/(?:\{\{\s*(?:media|images|videos|image_paths|video_paths)(?:\s+[^{}]*)?\s*\}\}|\[\s*(?:media|images|videos|image_paths|video_paths)(?:\s+[^\]\r\n]*)?\s*\])/.test(settings.noteTemplate + "\n" + settings.frontmatterTemplate);
 				if (unusedMedia) new Notice("Template saved. Downloads are enabled but the template has no media/path variable. Disable downloads if attachments are unnecessary.");
+				const missing = missingPluginProperties(settings.templateMode === "default" ? DEFAULT_FRONTMATTER_TEMPLATE : settings.frontmatterTemplate).filter((property) => property.essential);
+				if (missing.length) new Notice(`Template saved without ${missing.map((property) => property.name).join(", ")}. X Clipper uses ${missing.length === 1 ? "this property" : "these properties"} to find, update and suggest tags for saved posts.`);
 				this.feedback.setText("Template saved.");
 				try { this.closeEditor(); }
 				catch (error) { new Notice(`Template saved, but the editor could not be closed: ${errorMessage(error)}`); }

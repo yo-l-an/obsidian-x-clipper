@@ -79,3 +79,21 @@ test('line breaks in the post become single spaces in the note title', () => {
 	const titled = h.normalizeSettings({ labels: { title: '[post_text:40]' } });
 	assert.equal(h.renderTitle(post({ text: 'One\n\nTwo   three' }), when, titled), 'One Two three');
 });
+
+test('the template editor recommends the properties X Clipper reads back', async () => {
+	const h = harness(), plugin = new h.Plugin(); await plugin.loadSettings();
+	assert.deepEqual(plain(h.missingPluginProperties(h.DEFAULT_FRONTMATTER_TEMPLATE)), []);
+	assert.deepEqual(plain(h.missingPluginProperties('title: "[title]"\n  "tags": "[tags]"\npost_url_copy: x').map(p => p.name)), ['post_url', 'date_saved', 'date_posted', 'thread_count', 'cover']);
+	const container = new h.Element(), editor = new h.TemplateEditor(h.app, plugin, container, () => {}); editor.load(); await editor.refreshPreview();
+	const note = () => container.querySelectorAll('.x-clipper-template-properties')[0];
+	const list = () => note().querySelectorAll('.x-clipper-template-missing')[0];
+	const items = () => (list()?.children ?? []).map(li => li.children.map(c => c.text).join('') + li.text);
+	assert.equal(note().children[0].text, 'Keep post_url, tags, date_saved for X Clipper to work well; date_posted, thread_count, cover are recommended.');
+	assert.deepEqual(items(), []);
+	await h.widgets.find(w => w.setting === 'YAML frontmatter').input('tags: "[tags]"\npost_url: "[post_url]"\ncover: "[cover]"');
+	assert.deepEqual(items().map(text => text.split(':')[0]), ['date_saved is missing', 'date_posted is missing (recommended)', 'thread_count is missing (recommended)']);
+	assert.equal(list().children[0].classes.has('mod-warning'), true); assert.equal(list().children[1].classes.has('mod-warning'), false);
+	// Saving warns about the essential ones.
+	await editor.refreshPreview(); await editor.save();
+	assert.match(h.notices.at(-1), /^Template saved without date_saved\. X Clipper uses this property/);
+});

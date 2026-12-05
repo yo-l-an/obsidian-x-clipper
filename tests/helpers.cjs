@@ -21,7 +21,7 @@ function harness() {
 		}
 		createDiv(options = {}) { return this.createEl('div', options); }
 		createEl(tag, options = {}) { const el = new Element(); el.parent = this; el.tag = tag; el.text = options.text || ''; for (const c of (options.cls || '').split(' ')) if (c) el.classes.add(c); this.children.push(el); return el; }
-		setText(text) { this.text = text; }
+		setText(text) { this.text = text; } appendText(text) { this.text = (this.text ?? '') + text; }
 		setAttribute(key, value) { this.attributes[key] = value; }
 		removeAttribute(key) { delete this.attributes[key]; }
 		toggle(show) { this.hidden = !show; }
