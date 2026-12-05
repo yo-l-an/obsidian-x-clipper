@@ -474,3 +474,35 @@ test('a long video download reports progress and can be canceled', async () => {
 	await h.downloadMedia(post({ id: '44', media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), { request: async () => ({ status: 200, headers: { 'Content-Type': 'video/mp4' }, arrayBuffer: new ArrayBuffer(4) }), observe });
 	assert.equal(observed, undefined);
 });
+
+test('a link preview\'s image is the cover when the post has no image or video', async () => {
+	const card = { url: 'https://example.com/article', title: 'An article', domain: 'example.com', image: { url: 'https://pbs.twimg.com/card_img/1/abc?format=jpg&name=800x419' } };
+	const setup = (h, extra = {}) => h.setRequest(async ({ url }) => {
+		if (url.includes('api.fxtwitter')) return { status: 200, json: { tweet: { id: '80', text: 'Read this', author: { name: 'Alice', screen_name: 'alice' }, card, ...extra } } };
+		return response(url.endsWith('.mp4') ? 'video/mp4' : 'image/jpeg');
+	});
+	let h = harness(), plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; setup(h);
+	await plugin.clipPost('https://x.com/alice/status/80', false, '');
+	const note = notes(h)[0].content;
+	assert.equal(h.frontmatter(note).cover, '[[X Posts/attachments/post_80_preview.jpg]]');
+	assert(h.files.has('X Posts/attachments/post_80_preview.jpg'));
+	assert(!note.slice(note.indexOf('\n---\n')).includes('_preview'), 'the preview is not shown in the note body');
+	// Images not downloaded: the image URL, or nothing with "omit".
+	h = harness(); plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; plugin.settings.downloadImages = false; setup(h);
+	await plugin.clipPost('https://x.com/alice/status/80', false, '');
+	assert.equal(h.frontmatter(notes(h)[0].content).cover, card.image.url);
+	h = harness(); plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; plugin.settings.downloadImages = false; plugin.settings.skippedMediaMode = 'omit'; setup(h);
+	await plugin.clipPost('https://x.com/alice/status/80', false, '');
+	assert.equal(h.frontmatter(notes(h)[0].content).cover, undefined);
+	// A video's thumbnail comes first; the preview is not downloaded then.
+	h = harness(); plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false;
+	setup(h, { media: { all: [{ type: 'video', url: 'https://video.twimg.com/v.mp4', thumbnail_url: 'https://pbs.twimg.com/amplify_video_thumb/1/img/t.jpg' }] } });
+	await plugin.clipPost('https://x.com/alice/status/80', false, '');
+	assert.equal(h.frontmatter(notes(h)[0].content).cover, '[[X Posts/attachments/post_80_video_1_thumb.jpg]]');
+	assert(![...h.files.keys()].some(p => p.includes('_preview')));
+	// The preview is parsed from FxTwitter's card; an image off X's servers is ignored.
+	const ref = { screenName: 'alice', statusId: '80' };
+	assert.deepEqual(plain(h.normalizePostResponse({ tweet: { id: '80', text: 'x', card } }, 'fx', ref).linkPreview), { url: card.url, title: 'An article', domain: 'example.com', imageUrl: card.image.url });
+	assert.equal(h.normalizePostResponse({ tweet: { id: '80', text: 'x', card: { ...card, image: { url: 'https://evil.example/i.jpg' } } } }, 'fx', ref).linkPreview.imageUrl, undefined);
+	assert.equal(h.normalizePostResponse({ tweet: { id: '80', text: 'x' } }, 'fx', ref).linkPreview, undefined);
+});

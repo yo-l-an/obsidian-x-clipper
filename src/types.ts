@@ -14,6 +14,7 @@ export interface SourceMedia {
 	/** Still image X shows for a video; used as the note's cover when it has no image. */
 	thumbnailUrl?: string;
 }
+export interface LinkPreview { url: string; title?: string; domain?: string; imageUrl?: string; }
 export interface PollChoice { label: string; votes?: number; percentage?: number; }
 export interface Poll { choices: PollChoice[]; totalVotes?: number; endsAt?: Date; }
 export interface PostData {
@@ -49,6 +50,8 @@ export interface PostData {
 	/** Headline when the quoted post is an X Article. */
 	quoteArticleTitle?: string;
 	communityNote?: string;
+	/** Link preview card X shows under the post (FxTwitter only). */
+	linkPreview?: LinkPreview;
 	authorAvatarUrl?: string;
 	authorDescription?: string;
 	authorFollowers?: number;
@@ -57,8 +60,6 @@ export interface PostData {
 export interface MediaResult extends SourceMedia {
 	status: "downloaded" | "skipped" | "failed";
 	localPath?: string;
-	/** Downloaded video thumbnail (only for a video that can be the note's cover). */
-	thumbnailPath?: string;
 	error?: string;
 }
 // A later post of a thread; `quoteNote` is the vault path of its quoted post's note.
@@ -70,6 +71,8 @@ export interface NoteData {
 	quoteNote?: string;
 	// The quoted note's cover, used by [cover] when this post has no image of its own.
 	quoteCover?: string;
+	// The downloaded still image (video thumbnail or link preview) that [cover] uses.
+	coverPath?: string;
 	// The rest of the author's thread, after `post` (its first post), in order.
 	thread?: ThreadPost[];
 	manualTags: string[];

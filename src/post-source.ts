@@ -1,7 +1,7 @@
 import { record } from "./constants";
 import { avatarUrl } from "./media";
 import { articleCoverUrl, articleMedia, articleTitle, articleToMarkdown, inlineMediaUrls } from "./article";
-import type { Poll, PostData, PostReference, SourceMedia } from "./types";
+import type { LinkPreview, Poll, PostData, PostReference, SourceMedia } from "./types";
 
 const POST_HOSTS = new Set(["x.com", "www.x.com", "mobile.x.com", "m.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com", "m.twitter.com"]);
 export function parsePostUrl(input: string): PostReference | null {
@@ -96,6 +96,12 @@ function mediaItem(value: unknown, kind?: SourceMedia["kind"]): SourceMedia {
 		...(thumbnail ? { thumbnailUrl: thumbnail } : {}),
 	};
 }
+function linkPreview(value: unknown): LinkPreview | undefined {
+	const card = record(value);
+	const url = httpsUrl(card.url);
+	if (!url) return undefined;
+	return defined({ url, title: text(card.title), domain: text(card.domain), imageUrl: twimgUrl(record(card.image).url) }) as LinkPreview;
+}
 function twimgUrl(value: unknown): string | undefined {
 	if (typeof value !== "string") return undefined;
 	try {
@@ -178,6 +184,7 @@ function postMetadata(post: Record<string, unknown>, provider: "fx" | "vx"): Par
 		quoteText: quote ? quoteArticle(quote).preview ?? text(stripShortLinks(quote.text)) : undefined,
 		quoteArticleTitle: quote ? quoteArticle(quote).title : undefined,
 		communityNote: typeof note === "string" ? text(note) : text(record(note).text),
+		linkPreview: linkPreview(post.card),
 		authorAvatarUrl: httpsUrl(typeof author.avatar_url === "string" ? avatarUrl(author.avatar_url) : undefined), authorDescription: text(author.description), authorFollowers: count(author.followers),
 		poll: poll(post.poll),
 	});

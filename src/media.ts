@@ -105,11 +105,24 @@ async function saveVideo(vault: Vault, url: string, post: PostData, item: Source
 	} finally { download?.end(); }
 	return file;
 }
+export function attachmentsFolder(settings: XClipperSettings): string {
+	return normalizePath(settings.postsFolder ? `${settings.postsFolder}/attachments` : "attachments");
+}
+
+// Saves one image that is not part of the post's media (a video thumbnail or a
+// link preview, for the note's cover) as `<base>.<ext>`.
+export async function downloadStill(url: string, base: string, vault: Vault, ensureFolder: () => Promise<void>, options: DownloadOptions = {}, createdFiles: TFile[] = []): Promise<TFile> {
+	const source = mediaUrl(url);
+	const { ext, buffer } = await fetchMedia(options.request ?? defaultRequest, source, { kind: "image", sourceUrl: source, index: 0 });
+	await ensureFolder();
+	return saveFile(vault, base, ext, buffer, options.replaceable, createdFiles);
+}
+
 export async function downloadMedia(post: PostData, settings: XClipperSettings, vault: Vault, ensureFolder: (path: string) => Promise<void>, options: DownloadOptions = {}): Promise<{ items: MediaResult[]; createdFiles: TFile[] }> {
 	const { request = defaultRequest, replaceable } = options;
 	const items: MediaResult[] = [];
 	const createdFiles: TFile[] = [];
-	const folder = normalizePath(settings.postsFolder ? `${settings.postsFolder}/attachments` : "attachments");
+	const folder = attachmentsFolder(settings);
 	for (const item of post.media) {
 		if (!(item.kind === "image" ? settings.downloadImages : settings.downloadVideos)) { items.push({ ...item, status: "skipped" }); continue; }
 		try {
@@ -124,24 +137,6 @@ export async function downloadMedia(post: PostData, settings: XClipperSettings, 
 			}
 			items.push({ ...item, status: "downloaded", localPath: saved.path });
 		} catch (error) { items.push({ ...item, status: "failed", error: errorMessage(error) }); }
-	}
-	// Without an image of its own, the post's cover is its first video's thumbnail,
-	// else (for a quote kept as a card) the quoted post's image or video thumbnail.
-	// The thumbnail is downloaded with the images; on failure the cover uses its URL.
-	const hasImage = (quoted: boolean): boolean => post.media.some((item) => item.kind === "image" && Boolean(item.quoted) === quoted);
-	const firstVideo = (quoted: boolean): MediaResult | undefined => items.find((item) => item.kind === "video" && Boolean(item.quoted) === quoted && item.thumbnailUrl);
-	const video = !settings.downloadImages || hasImage(false) ? undefined : firstVideo(false) ?? (hasImage(true) ? undefined : firstVideo(true));
-	if (video?.thumbnailUrl) {
-		try {
-			const url = mediaUrl(video.thumbnailUrl);
-			const response = await request(url);
-			if (response.status >= 400) throw new Error(`Media server returned ${response.status}`);
-			const type = Object.entries(response.headers).find(([name]) => name.toLowerCase() === "content-type")?.[1] || "";
-			const ext = extension({ kind: "image", sourceUrl: url, index: video.index }, type, url);
-			if (!response.arrayBuffer.byteLength) throw new Error("Media response is empty");
-			await ensureFolder(folder);
-			video.thumbnailPath = (await saveFile(vault, `${folder}/post_${post.id}_video_${video.index}_thumb`, ext, response.arrayBuffer, replaceable, createdFiles)).path;
-		} catch { /* The cover falls back to the thumbnail URL. */ }
 	}
 	return { items, createdFiles };
 }

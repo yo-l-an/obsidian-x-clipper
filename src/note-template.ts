@@ -48,7 +48,7 @@ export const VARIABLE_GROUPS: ReadonlyArray<{ name: string; variables: ReadonlyA
 		["tags", "All tags (list)"], ["manual_tags", "Tags you typed (list)"], ["auto_tags", "Hashtags found in the post (list)"], ["tags_inline", "All tags as #tag text"],
 	] },
 	{ name: "Media", variables: [
-		["media", "Images and videos, in post order"], ["article_cover", "X Article cover image (otherwise part of [media])"], ["cover", "Cover image for the note: the article cover, else the first image, else the first video's thumbnail, else the quoted post's"], ["images", "Images only"], ["videos", "Videos only"],
+		["media", "Images and videos, in post order"], ["article_cover", "X Article cover image (otherwise part of [media])"], ["cover", "Cover image for the note: the article cover, else the first image, else the first video's thumbnail, else the link preview's image, else the quoted post's"], ["images", "Images only"], ["videos", "Videos only"],
 		["image_links", "Image URL links"], ["video_links", "Video URL links"], ["image_urls", "Image URLs (list)"], ["video_urls", "Video URLs (list)"],
 		["image_paths", "Downloaded image paths (list)"], ["video_paths", "Downloaded video paths (list)"],
 		["image_count", "Number of images"], ["video_count", "Number of videos"], ["downloaded_media_count", "Files downloaded"],
@@ -489,28 +489,38 @@ function usesVariable(tokens: Token[], name: string): boolean {
 // The note's cover image as a property value: a link to the downloaded file, or
 // the image URL when it was not downloaded (none with "omit"). The article cover comes first, then
 // the post's first image, its first video's thumbnail, then the quoted post's.
-export function noteCover(data: Pick<NoteData, "post" | "media" | "quoteCover" | "thread">, settings: XClipperSettings): string | null {
-	// Like [media]: with "omit", images that were not downloaded leave no URL behind.
-	const value = (item: SourceMedia | MediaResult): string | null => {
-		if ("localPath" in item && item.status === "downloaded" && item.localPath) return `[[${item.localPath}]]`;
-		return settings.skippedMediaMode === "omit" && !("status" in item && item.status === "failed") ? null : item.sourceUrl;
-	};
-	// A video's thumbnail: downloaded, or its URL unless images are omitted.
-	const thumbnail = (item: SourceMedia | MediaResult): string | null => {
-		if ("thumbnailPath" in item && item.thumbnailPath) return `[[${item.thumbnailPath}]]`;
-		return item.thumbnailUrl && (settings.downloadImages || settings.skippedMediaMode !== "omit") ? item.thumbnailUrl : null;
-	};
+// What a note's cover comes from, in order of preference: the post's own images
+// (the X Article cover first, thread included), its video's thumbnail, its link
+// preview, then the quoted post's cover (its note's, or its image or video
+// thumbnail when it is kept as a card). A "still" is an image outside the post's
+// media; `name` is its file name after `post_<id>_` when it is downloaded.
+export type CoverSource = { from: "media"; item: SourceMedia | MediaResult } | { from: "still"; url: string; name: string } | { from: "quote"; value: string };
+export function coverSource(data: Pick<NoteData, "post" | "media" | "quoteCover" | "thread">): CoverSource | undefined {
 	const media = [...data.media, ...(data.thread ?? []).flatMap((part) => part.media)];
+	const thumbnail = (item: SourceMedia | undefined): CoverSource | undefined => item?.thumbnailUrl ? { from: "still", url: item.thumbnailUrl, name: `video_${item.index}_thumb` } : undefined;
 	const own = media.filter((item) => item.kind === "image" && !item.quoted);
-	const pick = own.find((item) => item.cover) ?? own[0];
-	if (pick) return value(pick);
-	const video = media.find((item) => item.kind === "video" && !item.quoted && item.thumbnailUrl);
-	if (video) return thumbnail(video);
-	if (data.quoteCover) return data.quoteCover;
+	const image = own.find((item) => item.cover) ?? own[0];
+	if (image) return { from: "media", item: image };
+	const video = thumbnail(media.find((item) => item.kind === "video" && !item.quoted && item.thumbnailUrl));
+	if (video) return video;
+	if (data.post.linkPreview?.imageUrl) return { from: "still", url: data.post.linkPreview.imageUrl, name: "preview" };
+	if (data.quoteCover) return { from: "quote", value: data.quoteCover };
 	const quoted = data.media.find((item) => item.kind === "image" && item.quoted) ?? data.post.media.find((item) => item.kind === "image");
-	if (quoted) return value(quoted);
-	const quotedVideo = [...data.media, ...data.post.media].find((item) => item.kind === "video" && item.thumbnailUrl);
-	return quotedVideo ? thumbnail(quotedVideo) : null;
+	if (quoted) return { from: "media", item: quoted };
+	return thumbnail([...data.media, ...data.post.media].find((item) => item.kind === "video" && item.thumbnailUrl));
+}
+
+// The [cover] value: a link to the downloaded file, else its URL. Like [media],
+// with "omit" an image that was not downloaded leaves no URL behind (a still is
+// kept when images are downloaded, since its download only failed).
+export function noteCover(data: Pick<NoteData, "post" | "media" | "quoteCover" | "thread" | "coverPath">, settings: XClipperSettings): string | null {
+	const source = coverSource(data);
+	if (!source) return null;
+	if (source.from === "quote") return source.value;
+	if (source.from === "still") return data.coverPath ? `[[${data.coverPath}]]` : settings.downloadImages || settings.skippedMediaMode !== "omit" ? source.url : null;
+	const item = source.item;
+	if ("localPath" in item && item.status === "downloaded" && item.localPath) return `[[${item.localPath}]]`;
+	return settings.skippedMediaMode === "omit" && !("status" in item && item.status === "failed") ? null : item.sourceUrl;
 }
 
 function communityNoteBlock(post: PostData, labels: typeof DEFAULT_LABELS): string {

@@ -46,7 +46,7 @@ reply_to: https://x.com/bob/status/41
 cover: "[[X Posts/attachments/post_42_image_1.jpg]]"
 ```
 
-- **Cover:** the `cover` property is the article cover, else the first image, else a video's thumbnail, else the quoted post's cover. Use it as the image of a Bases card view.
+- **Cover:** the `cover` property is the article cover, else the first image, else a video's thumbnail, else the link preview's image (the card X shows for a shared link), else the quoted post's cover. Use it as the image of a Bases card view.
 - **Dates:** saved and posted dates use a [Moment.js format](https://momentjs.com/docs/#/displaying/format/) of your choice, default `YYYY-MM-DD HH:mm`.
 - **Note title:** the default note title is the post text, shortened to 80 characters, with line breaks turned into spaces.
 - **Folder:** the default folder is `X Posts`.
@@ -252,7 +252,7 @@ The default note contains only the post, laid out like on X: **article cover and
 | thread_count | Number of posts, for a thread |
 | quoted_post_url | Link to the quoted post |
 | reply_to | Link to the replied-to post |
-| cover | Cover image: the X Article cover, else the post's first image, else its first video's thumbnail, else the quoted post's cover (its image or video thumbnail). A link to the downloaded file, or the image URL when images are not downloaded (none with **Omit**). A video's thumbnail, the post's or the quoted post's, is downloaded (as `…_thumb.jpg`, not shown in the note) only when it is the cover and images are downloaded. Use it as the image property of a Bases card view. |
+| cover | Cover image: the X Article cover, else the post's first image, else its first video's thumbnail, else its link preview's image, else the quoted post's cover (its image or video thumbnail). A link to the downloaded file, or the image URL when images are not downloaded (none with **Omit**). A video thumbnail or link preview image is downloaded (as `…_thumb.jpg` or `…_preview.jpg`, not shown in the note) only when it is the cover and images are downloaded. Link previews come from FxTwitter (not the vxTwitter fallback). Use it as the image property of a Bases card view. |
 
 Properties without a value are left out. X Clipper assigns the Date & time type to `date_posted` and `date_saved` (Obsidian keeps one type per property name for the whole vault, so a name first used with text values would otherwise stay Text). Engagement counts, language, community note and the other post data are still available as variables in the template editor. The title, Author, Posted, Saved and Original lines are still available as variables, and their labels can be changed, if you want them back in a custom template.
 
