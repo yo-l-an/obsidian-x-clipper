@@ -98,13 +98,48 @@ function addTagField(app: App, container: HTMLElement, initial: string, recent: 
 	return { value: () => tags, input: field as TextComponent, suggesting: () => Boolean(suggest?.isShowing) };
 }
 
+// Keeps a dialog above the on-screen keyboard: when the keyboard covers its
+// bottom (its buttons), the dialog moves up, but not past the top of the window.
+// The covered height comes from the visual viewport, or from the app's keyboard
+// events (Obsidian on phones) when the window itself does not shrink. Returns
+// a function that stops it.
+type AppKeyboardEvent = Event & { keyboardHeight?: number };
+export function liftAboveKeyboard(dialog: HTMLElement, win: Window): () => void {
+	const GAP = 8;
+	const fullHeight = win.innerHeight;
+	let reported = 0, lift = 0;
+	const update = (): void => {
+		const viewport = win.visualViewport;
+		const byViewport = viewport ? win.innerHeight - viewport.height - viewport.offsetTop : 0;
+		// The keyboard's height counts only for the part the shrunk window does not already leave out.
+		const byEvent = reported - Math.max(0, fullHeight - win.innerHeight);
+		const covered = Math.max(0, byViewport, byEvent);
+		const rect = dialog.getBoundingClientRect();
+		const top = rect.top + lift, bottom = rect.bottom + lift;
+		lift = covered ? Math.max(0, Math.min(bottom - (win.innerHeight - covered - GAP), top - GAP)) : 0;
+		dialog.style.transform = lift ? `translateY(-${lift}px)` : "";
+	};
+	const show = (event: AppKeyboardEvent): void => { reported = Number(event.keyboardHeight) || 0; update(); };
+	const hide = (): void => { reported = 0; update(); };
+	const listeners: Array<[EventTarget, string, (event: Event) => void]> = [
+		[win, "keyboardWillShow", show], [win, "keyboardDidShow", show], [win, "keyboardWillHide", hide], [win, "keyboardDidHide", hide], [win, "resize", update],
+		...(win.visualViewport ? [[win.visualViewport, "resize", update], [win.visualViewport, "scroll", update]] as Array<[EventTarget, string, () => void]> : []),
+	];
+	for (const [target, type, listener] of listeners) target.addEventListener(type, listener);
+	update();
+	return () => { for (const [target, type, listener] of listeners) target.removeEventListener(type, listener); dialog.style.transform = ""; };
+}
+
 // Asks for tags for a post shared from another app (an obsidian://x-clipper link).
-// Resolves with the typed tags, "" for Skip, or null for Cancel or a close (nothing is saved).
+// Resolves with the typed tags ("" for none), or null for Cancel or a close
+// (nothing is saved). On phones it stays above the on-screen keyboard.
 export class ShareTagsModal extends Modal {
 	private result: string | null = null;
+	private unlift?: () => void;
 	constructor(app: App, recent: string[], private readonly resolve: (tags: string | null) => void) {
 		super(app);
 		this.setTitle("Add tags");
+		this.modalEl.classList.add("x-clipper-share-tags");
 		const tags = addTagField(app, this.contentEl, "", recent);
 		const confirm = (): void => {
 			try { parseManualTags(tags.value()); }
@@ -115,10 +150,14 @@ export class ShareTagsModal extends Modal {
 		tags.input.inputEl.addEventListener("keydown", (event: KeyboardEvent) => { if (event.key === "Enter" && !tags.suggesting()) { event.preventDefault(); confirm(); } });
 		new Setting(this.contentEl)
 			.addButton((button) => button.setButtonText("Cancel").setTooltip("Do not save the post").onClick(() => this.close()))
-			.addButton((button) => button.setButtonText("Skip").setTooltip("Save without tags").onClick(() => { this.result = ""; this.close(); }))
 			.addButton((button) => button.setButtonText("Confirm").setCta().onClick(confirm));
 	}
-	onClose(): void { this.resolve(this.result); }
+	onOpen(): void {
+		// The dialog's own window (Obsidian sets `win` on every element).
+		const win = (this.modalEl as HTMLElement & { win?: Window }).win;
+		if (win) this.unlift = liftAboveKeyboard(this.modalEl, win);
+	}
+	onClose(): void { this.unlift?.(); this.resolve(this.result); }
 }
 
 // What the clip dialog asks for. The dialog closes once it is sent.

@@ -21,7 +21,7 @@ test('with asking for tags off, protocol clips save directly and report failures
 	await plugin.clipFromProtocol({ url: 'https://x.com/alice/status/8', tags: '#123' }); assert.match(h.notices.at(-1), /Could not save post: Invalid tag/);
 });
 
-test('a shared post asks for tags first, by default: Confirm, Skip or close', async () => {
+test('a shared post asks for tags first, by default: Confirm, Cancel or close', async () => {
 	const h = harness(), plugin = new h.Plugin(); await plugin.loadSettings();
 	assert.equal(plugin.settings.askTagsOnShare, true);
 	assert.equal(h.normalizeSettings({}).askTagsOnShare, true); assert.equal(h.normalizeSettings({ askTagsOnShare: false }).askTagsOnShare, false);
@@ -39,9 +39,10 @@ test('a shared post asks for tags first, by default: Confirm, Skip or close', as
 	await field().input('#bad tag!'); await button('Confirm').click(); assert(!dialog.closed); assert.equal(clips.length, 0);
 	await field().input('#art'); await button('Confirm').click(); await shared;
 	assert.deepEqual(plain(clips.at(-1)), { url: 'https://x.com/alice/status/7', tags: 'inbox #art', thread: false });
-	// Skip: saved without tags.
+	// No Skip: Confirm with the field empty saves without tags.
 	shared = plugin.clipFromProtocol({ url: 'https://x.com/alice/status/8' }); await tick();
-	await button('Skip').click(); await shared;
+	assert(!h.widgets.some(w => w.label === 'Skip')); assert(button('Cancel') && button('Confirm'));
+	await button('Confirm').click(); await shared;
 	assert.equal(clips.at(-1).tags, '');
 	// Cancel, or a close: nothing is saved.
 	shared = plugin.clipFromProtocol({ url: 'https://x.com/alice/status/9' }); await tick();
@@ -50,4 +51,31 @@ test('a shared post asks for tags first, by default: Confirm, Skip or close', as
 	shared = plugin.clipFromProtocol({ url: 'https://x.com/alice/status/10' }); await tick();
 	dialog.close(); await shared;
 	assert.equal(clips.length, 2);
+});
+
+test('the quick tags dialog moves above the on-screen keyboard, and back', () => {
+	const h = harness();
+	const listeners = {};
+	const target = (name) => ({ addEventListener: (type, fn) => { listeners[`${name}:${type}`] = fn; }, removeEventListener: (type) => { delete listeners[`${name}:${type}`]; } });
+	const viewport = { height: 800, offsetTop: 0, ...target('viewport') };
+	const win = { innerHeight: 800, visualViewport: viewport, ...target('window') };
+	// A dialog from 300 to 500 px, measured where it is now (moved by its transform).
+	const dialog = { style: { transform: '' }, getBoundingClientRect() { const lift = Number((this.style.transform.match(/-(\d+(?:\.\d+)?)px/) || [0, 0])[1]); return { top: 300 - lift, bottom: 500 - lift }; } };
+	const stop = h.liftAboveKeyboard(dialog, win);
+	assert.equal(dialog.style.transform, '');
+	// The visual viewport shrinks under a 400 px keyboard: the bottom moves to 800 - 400 - 8.
+	viewport.height = 400; listeners['viewport:resize']();
+	assert.equal(dialog.style.transform, 'translateY(-108px)');
+	viewport.height = 800; listeners['viewport:resize']();
+	assert.equal(dialog.style.transform, '');
+	// The app reports the keyboard while the window keeps its size; never past the top.
+	listeners['window:keyboardDidShow']({ keyboardHeight: 700 });
+	assert.equal(dialog.style.transform, 'translateY(-292px)');
+	listeners['window:keyboardDidHide']();
+	assert.equal(dialog.style.transform, '');
+	// A window that already shrank for the keyboard leaves nothing to move.
+	win.innerHeight = 400; viewport.height = 400; listeners['window:keyboardDidShow']({ keyboardHeight: 400 });
+	assert.equal(dialog.style.transform, '');
+	stop();
+	assert.equal(Object.keys(listeners).length, 0);
 });

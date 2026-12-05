@@ -149,13 +149,13 @@ Third post
   obsidian://x-clipper?url=https://x.com/alice/status/42&tags=tools&open=true&thread=true
   ```
 
-- A shared post first asks for tags in a small dialog: an empty **Tags** field with your recent tags under it, **Cancel** (save nothing, like closing it), **Skip** (save without tags) and **Confirm**. Setting **Ask for tags when sharing**, on by default; turn it off to save shared posts right away.
+- A shared post first asks for tags in a small dialog: an empty **Tags** field with your recent tags under it, **Cancel** (save nothing, like closing it) and **Confirm** (with the field empty, the post is saved without tags). On phones, the dialog moves up when the keyboard opens, so **Confirm** stays in view. Setting **Ask for tags when sharing**, on by default; turn it off to save shared posts right away.
 
   ```text
   ┌ Add tags ─────────────────────────────┐
   │ Tags   [                            ] │
   │ Recent tags: #reading #tools #art     │
-  │            [Cancel] [Skip] [Confirm]  │
+  │                   [Cancel] [Confirm]  │
   └───────────────────────────────────────┘
   ```
 

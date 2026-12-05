@@ -673,3 +673,8 @@ video[data-x-clipper-sized="true"] {
 	flex-wrap: wrap;
 	gap: var(--size-4-2);
 }
+
+/* The quick tags dialog moves up above the on-screen keyboard (see liftAboveKeyboard). */
+.x-clipper-share-tags {
+  transition: transform 150ms ease-out;
+}
