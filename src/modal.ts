@@ -68,7 +68,7 @@ function addTagField(app: App, container: HTMLElement, initial: string, recent: 
 		const selected = new Set(normalizeTags(tags.trim().split(/\s+/)).map((tag) => tag.toLowerCase()));
 		for (const [tag, button] of buttons) {
 			const active = selected.has(tag.toLowerCase());
-			button.classList.toggle("x-post-saver-tag-btn-active", active);
+			button.classList.toggle("x-clipper-tag-btn-active", active);
 			button.setAttribute("aria-pressed", String(active));
 		}
 	};
@@ -79,11 +79,11 @@ function addTagField(app: App, container: HTMLElement, initial: string, recent: 
 		suggest = new TagSuggest(app, input.inputEl, (value) => { tags = value; sync(); });
 	});
 	if (recent.length) {
-		const suggestions = container.createDiv({ cls: "x-post-saver-tag-suggest" });
-		suggestions.createEl("div", { text: "Recent tags:", cls: "x-post-saver-tag-suggest-label" });
-		const row = suggestions.createDiv({ cls: "x-post-saver-tag-buttons" });
+		const suggestions = container.createDiv({ cls: "x-clipper-tag-suggest" });
+		suggestions.createEl("div", { text: "Recent tags:", cls: "x-clipper-tag-suggest-label" });
+		const row = suggestions.createDiv({ cls: "x-clipper-tag-buttons" });
 		for (const tag of recent) {
-			const button = row.createEl("button", { text: `#${tag}`, cls: "x-post-saver-tag-btn", attr: { type: "button" } });
+			const button = row.createEl("button", { text: `#${tag}`, cls: "x-clipper-tag-btn", attr: { type: "button" } });
 			buttons.set(tag, button);
 			button.addEventListener("click", () => {
 				const current = normalizeTags(tags.trim().split(/\s+/).filter(Boolean));
@@ -179,9 +179,9 @@ export class ClipPostModal extends Modal {
 		const syncSubmit = (): void => { submitButton?.setButtonText(linkCount() > 1 ? `Clip ${linkCount()} posts` : "Clip post"); };
 		const setUrl = (value: string): void => { url = value; urlInput.setValue(value); syncSubmit(); };
 		new Setting(this.contentEl).setName("Post URLs").setDesc("Enter one or more post links, one per line");
-		const controls = this.contentEl.createDiv({ cls: "x-post-saver-controls-row" });
+		const controls = this.contentEl.createDiv({ cls: "x-clipper-controls-row" });
 		const urlInput = new TextAreaComponent(controls).setPlaceholder("https://x.com/username/status/...").onChange((value) => { url = value; syncSubmit(); });
-		urlInput.inputEl.classList.add("x-post-saver-text");
+		urlInput.inputEl.classList.add("x-clipper-text");
 		urlInput.inputEl.rows = 3;
 		if (url) urlInput.setValue(url);
 		noAutofill(urlInput.inputEl);

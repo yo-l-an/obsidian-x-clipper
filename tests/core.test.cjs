@@ -59,7 +59,7 @@ test('default body order, missing sections and safe typed YAML', () => {
 	const output = h.renderNote(note(p, { media: [{ ...p.media[0], status: 'downloaded', localPath: 'X Posts/attachments/a.jpg' }] }), settings);
 	const fm = h.frontmatter(output); assert.equal(fm.author, undefined); assert.equal(fm.custom, undefined); assert.deepEqual(fm.tags, ['bookmarks', 'tools']);
 	const body = output.slice(output.indexOf('\n---\n') + 5);
-	const sections = ['> [!x-author]', 'content $& {{title}}', '![[X Posts/attachments/a.jpg]]'];
+	const sections = ['> [!x-clipper-author]', 'content $& {{title}}', '![[X Posts/attachments/a.jpg]]'];
 	let index = -1; for (const section of sections) { const next = body.indexOf(section); assert(next > index, section); index = next; }
 	for (const absent of ['# Post by', '#bookmarks', '**Author:**', '**Original Tweet:**', '**Saved:**']) assert(!body.includes(absent), absent);
 	assert.equal(fm.post_url, p.url); assert.equal(fm.image_count, 1); assert.equal(fm.video_count, undefined);

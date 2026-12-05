@@ -307,18 +307,18 @@ function authorLines(author: Author, avatar: string): string[] {
 	return [`${avatar ? `${avatar} ` : ""}${nameLink}${handle ? "  " : ""}`, ...(handle ? [handle] : [])];
 }
 
-// An "x-author" callout; the plugin's stylesheet lays it out like X (round
+// An "x-clipper-author" callout; the plugin's stylesheet lays it out like X (round
 // picture, name, @handle underneath). Without the stylesheet it is a plain callout.
 function authorCallout(lines: string[]): string[] {
-	return lines.length ? ["> [!x-author]", ...lines.map((line) => `> ${line}`)] : [];
+	return lines.length ? ["> [!x-clipper-author]", ...lines.map((line) => `> ${line}`)] : [];
 }
 
 function renderAuthorHeader(post: PostData, avatar: string): string {
 	return authorCallout(authorLines({ name: post.authorName, screenName: post.authorScreenName, url: post.authorUrl }, avatar)).join("\n");
 }
 
-// An "x-quote" callout styled like X's quote card: the "View post" link as its
-// title, the quoted author (the same x-author callout, nested), then text and media.
+// An "x-clipper-quote" callout styled like X's quote card: the "View post" link as its
+// title, the quoted author (the same x-clipper-author callout, nested), then text and media.
 function renderQuote(post: PostData, media: string[], labels: typeof DEFAULT_LABELS): string {
 	const screenName = post.quoteAuthorScreenName;
 	const profile = profileUrl(post.quoteAuthorId, screenName) || undefined;
@@ -331,7 +331,7 @@ function renderQuote(post: PostData, media: string[], labels: typeof DEFAULT_LAB
 		...(post.quoteText ? formatPostText(post.quoteText).split(/\r?\n/) : []),
 	];
 	const lines = [...header, ...(header.length && content.length ? [""] : []), ...content, ...media.flatMap((item) => ["", ...item.split("\n")])];
-	return [`> [!x-quote]${title}`, ...lines.map((line) => (line.trim() ? `> ${line}` : ">"))].join("\n");
+	return [`> [!x-clipper-quote]${title}`, ...lines.map((line) => (line.trim() ? `> ${line}` : ">"))].join("\n");
 }
 
 function renderPoll(poll: NonNullable<PostData["poll"]>, labels: typeof DEFAULT_LABELS): string {

@@ -1,7 +1,7 @@
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    URL入力エリア
    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
-.x-post-saver-controls-row {
+.x-clipper-controls-row {
   display: flex;
   gap: var(--spacing-xs, 0.5rem);
   align-items: center;
@@ -13,21 +13,21 @@
 
 /* The "Post URLs" name and description above the field: a small gap only, and
    no empty control area (stacked under the text on mobile). */
-.setting-item:has(+ .x-post-saver-controls-row) {
+.setting-item:has(+ .x-clipper-controls-row) {
   padding-bottom: var(--size-4-2, 0.5rem);
 }
 
-.setting-item:has(+ .x-post-saver-controls-row) > .setting-item-control:empty {
+.setting-item:has(+ .x-clipper-controls-row) > .setting-item-control:empty {
   display: none;
 }
 
-.x-post-saver-text {
+.x-clipper-text {
   flex: 1 1 auto;
   min-width: 0;
 }
 
 /* Several links can be entered, one per line. */
-textarea.x-post-saver-text {
+textarea.x-clipper-text {
   resize: vertical;
   min-height: 4.5em;
   font-family: var(--font-interface);
@@ -36,7 +36,7 @@ textarea.x-post-saver-text {
 /* Where supported, the field grows with its links instead of scrolling, so no
    resize handle is needed (it shrinks to the scrollbar corner on mobile). */
 @supports (field-sizing: content) {
-  textarea.x-post-saver-text {
+  textarea.x-clipper-text {
     field-sizing: content;
     flex: 1 1 0;
     width: 100%;
@@ -45,29 +45,29 @@ textarea.x-post-saver-text {
   }
 }
 
-.x-post-saver-controls-row:has(> textarea) {
+.x-clipper-controls-row:has(> textarea) {
   align-items: flex-start;
 }
 
-.x-post-saver-controls-row .mod-cta,
-.x-post-saver-controls-row .mod-cta + .mod-cta {
+.x-clipper-controls-row .mod-cta,
+.x-clipper-controls-row .mod-cta + .mod-cta {
   margin-left: var(--spacing-xs, 0.5rem);
 }
 
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    タグ候補エリア
    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
-.x-post-saver-tag-suggest {
+.x-clipper-tag-suggest {
   margin: 8px 0 12px 0;
 }
 
-.x-post-saver-tag-suggest-label {
+.x-clipper-tag-suggest-label {
   font-size: 0.85em;
   color: var(--text-muted);
   margin-bottom: 6px;
 }
 
-.x-post-saver-tag-buttons {
+.x-clipper-tag-buttons {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
@@ -76,7 +76,7 @@ textarea.x-post-saver-text {
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    タグトグルボタン
    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
-.x-post-saver-tag-btn {
+.x-clipper-tag-btn {
   padding: 4px 10px;
   border-radius: 12px;
   border: 1px solid var(--background-modifier-border);
@@ -87,11 +87,11 @@ textarea.x-post-saver-text {
   transition: all 0.15s ease;
 }
 
-.x-post-saver-tag-btn:hover {
+.x-clipper-tag-btn:hover {
   border-color: var(--interactive-accent);
 }
 
-.x-post-saver-tag-btn-active {
+.x-clipper-tag-btn-active {
   background: var(--interactive-accent);
   color: var(--text-on-accent);
   border-color: var(--interactive-accent);
@@ -389,7 +389,7 @@ video[data-x-clipper-sized="true"] {
 
 /* Author header in clipped notes ([author_header]): round profile picture with
    the name and @handle beside it, like on X. */
-.callout[data-callout="x-author"] {
+.callout[data-callout="x-clipper-author"] {
   --callout-padding: 0;
   margin: 0 0 1em;
   padding: 0;
@@ -399,11 +399,11 @@ video[data-x-clipper-sized="true"] {
   mix-blend-mode: normal;
 }
 
-.callout[data-callout="x-author"] > .callout-title {
+.callout[data-callout="x-clipper-author"] > .callout-title {
   display: none;
 }
 
-.callout[data-callout="x-author"] > .callout-content {
+.callout[data-callout="x-clipper-author"] > .callout-content {
   padding: 0;
   /* Obsidian lets callout content scroll; the floated picture would show a scrollbar. */
   overflow: visible;
@@ -412,7 +412,7 @@ video[data-x-clipper-sized="true"] {
 /* Laid out as a grid rather than by text flow, so a theme's alignment or image
    styles cannot move the name: picture on the left over two rows, the name on
    the first row and the @handle on the second. */
-.callout[data-callout="x-author"] > .callout-content > p {
+.callout[data-callout="x-clipper-author"] > .callout-content > p {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   column-gap: 12px;
@@ -426,26 +426,26 @@ video[data-x-clipper-sized="true"] {
   direction: ltr;
 }
 
-.callout[data-callout="x-author"] > .callout-content > p > * {
+.callout[data-callout="x-clipper-author"] > .callout-content > p > * {
   unicode-bidi: isolate;
 }
 
-.callout[data-callout="x-author"] > .callout-content > p:has(> img, > .x-clipper-avatar-placeholder) {
+.callout[data-callout="x-clipper-author"] > .callout-content > p:has(> img, > .x-clipper-avatar-placeholder) {
   grid-template-columns: auto minmax(0, 1fr);
 }
 
-.callout[data-callout="x-author"] > .callout-content > p:has(> img, > .x-clipper-avatar-placeholder) > :not(img, .x-clipper-avatar-placeholder) {
+.callout[data-callout="x-clipper-author"] > .callout-content > p:has(> img, > .x-clipper-avatar-placeholder) > :not(img, .x-clipper-avatar-placeholder) {
   grid-column: 2;
   justify-self: start;
   min-width: 0;
 }
 
-.callout[data-callout="x-author"] > .callout-content > p > br {
+.callout[data-callout="x-clipper-author"] > .callout-content > p > br {
   display: none;
 }
 
-.callout[data-callout="x-author"] > .callout-content > p > img,
-.callout[data-callout="x-author"] > .callout-content > p > .x-clipper-avatar-placeholder {
+.callout[data-callout="x-clipper-author"] > .callout-content > p > img,
+.callout[data-callout="x-clipper-author"] > .callout-content > p > .x-clipper-avatar-placeholder {
   grid-column: 1;
   grid-row: 1 / span 2;
   align-self: center;
@@ -459,20 +459,20 @@ video[data-x-clipper-sized="true"] {
   object-fit: cover;
 }
 
-.callout[data-callout="x-author"] a {
+.callout[data-callout="x-clipper-author"] a {
   text-decoration: none;
 }
 
-.callout[data-callout="x-author"] strong a {
+.callout[data-callout="x-clipper-author"] strong a {
   color: var(--text-normal);
 }
 
-.callout[data-callout="x-author"] br + a {
+.callout[data-callout="x-clipper-author"] br + a {
   color: var(--text-muted);
   font-weight: normal;
 }
 
-.callout[data-callout="x-quote"] {
+.callout[data-callout="x-clipper-quote"] {
   --callout-padding: 12px 16px;
   position: relative;
   --callout-color: var(--background-modifier-border-rgb, 128, 128, 128);
@@ -486,7 +486,7 @@ video[data-x-clipper-sized="true"] {
 
 /* The title holds the "View post" link, shown in the top-right corner like the
    open button of embedded notes; without a link it would read "X-quote". */
-.callout[data-callout="x-quote"] > .callout-title {
+.callout[data-callout="x-clipper-quote"] > .callout-title {
   position: absolute;
   top: 12px;
   right: 16px;
@@ -498,17 +498,17 @@ video[data-x-clipper-sized="true"] {
   line-height: 20px;
 }
 
-.callout[data-callout="x-quote"] > .callout-title:not(:has(a)),
-.callout[data-callout="x-quote"] > .callout-title > .callout-icon {
+.callout[data-callout="x-clipper-quote"] > .callout-title:not(:has(a)),
+.callout[data-callout="x-clipper-quote"] > .callout-title > .callout-icon {
   display: none;
 }
 
-.callout[data-callout="x-quote"] > .callout-title a {
+.callout[data-callout="x-clipper-quote"] > .callout-title a {
   color: var(--text-muted);
   text-decoration: none;
 }
 
-.callout[data-callout="x-quote"] > .callout-content {
+.callout[data-callout="x-clipper-quote"] > .callout-content {
   padding: 0;
   margin-top: 0;
   overflow: visible;
@@ -516,42 +516,42 @@ video[data-x-clipper-sized="true"] {
 
 /* The "View post" link floats in the corner; nothing should add space above
    the author (Obsidian gives callouts and blocks their own top margins). */
-.callout[data-callout="x-quote"] > .callout-content > :first-child,
-.callout[data-callout="x-quote"] > .callout-content > .callout[data-callout="x-author"] {
+.callout[data-callout="x-clipper-quote"] > .callout-content > :first-child,
+.callout[data-callout="x-clipper-quote"] > .callout-content > .callout[data-callout="x-clipper-author"] {
   margin-top: 0 !important;
 }
 
-.callout[data-callout="x-quote"] > .callout-content > :last-child {
+.callout[data-callout="x-clipper-quote"] > .callout-content > :last-child {
   margin-bottom: 0;
 }
 
-.callout[data-callout="x-quote"] .callout[data-callout="x-author"] > .callout-content > p > img,
-.callout[data-callout="x-quote"] .callout[data-callout="x-author"] > .callout-content > p > .x-clipper-avatar-placeholder {
+.callout[data-callout="x-clipper-quote"] .callout[data-callout="x-clipper-author"] > .callout-content > p > img,
+.callout[data-callout="x-clipper-quote"] .callout[data-callout="x-clipper-author"] > .callout-content > p > .x-clipper-avatar-placeholder {
   width: 40px;
   height: 40px;
 }
 
-.callout[data-callout="x-quote"] .callout[data-callout="x-author"] > .callout-content > p {
+.callout[data-callout="x-clipper-quote"] .callout[data-callout="x-clipper-author"] > .callout-content > p {
   column-gap: 10px;
   min-height: 40px;
   line-height: 20px;
 }
 
 /* Keep the name clear of the corner link. */
-.callout[data-callout="x-quote"]:has(> .callout-title a) .callout[data-callout="x-author"] > .callout-content > p {
+.callout[data-callout="x-clipper-quote"]:has(> .callout-title a) .callout[data-callout="x-clipper-author"] > .callout-content > p {
   padding-right: 6em;
 }
 
-.callout[data-callout="x-quote"] .callout[data-callout="x-author"] {
+.callout[data-callout="x-clipper-quote"] .callout[data-callout="x-clipper-author"] {
   margin-bottom: 0.75em;
 }
 
-.callout[data-callout="x-quote"] > .callout-content img:not(.callout[data-callout="x-author"] img) {
+.callout[data-callout="x-clipper-quote"] > .callout-content img:not(.callout[data-callout="x-clipper-author"] img) {
   border-radius: 12px;
 }
 
 /* A saved post embedded in another note (quoted posts): shown as a card. */
-.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-author"]) {
+.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-clipper-author"]) {
   --embed-padding: 12px 16px;
   --embed-border-start: none;
   --embed-border-end: none;
@@ -564,59 +564,59 @@ video[data-x-clipper-sized="true"] {
 }
 
 /* The note's name, inline title and properties are not part of the post. */
-.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-author"]) > .markdown-embed-title,
-.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-author"]) .inline-title,
-.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-author"]) .metadata-container,
-.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-author"]) .mod-header:empty {
+.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-clipper-author"]) > .markdown-embed-title,
+.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-clipper-author"]) .inline-title,
+.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-clipper-author"]) .metadata-container,
+.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-clipper-author"]) .mod-header:empty {
   display: none;
 }
 
-.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-author"]) > .markdown-embed-content {
+.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-clipper-author"]) > .markdown-embed-content {
   max-height: none;
   overflow: visible;
 }
 
-.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-author"]) > .markdown-embed-content > .markdown-preview-view {
+.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-clipper-author"]) > .markdown-embed-content > .markdown-preview-view {
   padding: 0;
   overflow: visible;
 }
 
-.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-author"]) > .markdown-embed-content .markdown-preview-sizer {
+.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-clipper-author"]) > .markdown-embed-content .markdown-preview-sizer {
   max-width: none;
   min-height: 0 !important;
   margin: 0;
   padding: 0 !important;
 }
 
-.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-author"]) > .markdown-embed-content .markdown-preview-sizer > div:last-child > :last-child {
+.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-clipper-author"]) > .markdown-embed-content .markdown-preview-sizer > div:last-child > :last-child {
   margin-bottom: 0;
 }
 
-.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-author"]) > .markdown-embed-link {
+.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-clipper-author"]) > .markdown-embed-link {
   top: 8px;
   right: 8px;
   left: auto;
 }
 
-.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-author"]) .callout[data-callout="x-author"] {
+.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-clipper-author"]) .callout[data-callout="x-clipper-author"] {
   margin-bottom: 0.75em;
 }
 
-.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-author"]) .callout[data-callout="x-author"] img,
-.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-author"]) .callout[data-callout="x-author"] .x-clipper-avatar-placeholder {
+.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-clipper-author"]) .callout[data-callout="x-clipper-author"] img,
+.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-clipper-author"]) .callout[data-callout="x-clipper-author"] .x-clipper-avatar-placeholder {
   width: 40px;
   height: 40px;
 }
 
-.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-author"]) .callout[data-callout="x-author"] > .callout-content > p {
+.markdown-embed:has(> .markdown-embed-content .callout[data-callout="x-clipper-author"]) .callout[data-callout="x-clipper-author"] > .callout-content > p {
   min-height: 40px;
   line-height: 20px;
   padding-right: 24px;
 }
 
 /* Author names and handles read as text, as on X: no external-link icon. */
-.callout[data-callout="x-author"] a.external-link,
-.callout[data-callout="x-quote"] > .callout-title a.external-link {
+.callout[data-callout="x-clipper-author"] a.external-link,
+.callout[data-callout="x-clipper-quote"] > .callout-title a.external-link {
   padding-inline-end: 0;
   background-image: none;
 }

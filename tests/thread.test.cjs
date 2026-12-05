@@ -39,13 +39,13 @@ test('a thread is saved in one note from any of its posts, with a dot between po
 	assert.deepEqual(plain(fm.tags), ['one', 'two']);
 	assert.equal(fm.cover, '[[X Posts/attachments/post_1_image_1.jpg]]');
 	const body = file.content.slice(file.content.indexOf('\n---\n') + 5);
-	assert.equal(body.split('\n').filter(line => line.startsWith('> [!x-author]')).length, 1, 'one author header');
+	assert.equal(body.split('\n').filter(line => line.startsWith('> [!x-clipper-author]')).length, 1, 'one author header');
 	const order = ['Thread start', 'post_1_image_1.jpg', h.THREAD_SEPARATOR, 'Second part', 'post_2_image_1.jpg', h.THREAD_SEPARATOR, 'Last part', '![[X Posts/quoted/Quoted]]'];
 	let at = -1; for (const part of order) { const next = body.indexOf(part, at + 1); assert(next > at, part); at = next; }
 	// The reply's quoted post has its own note, with its media in quoted/attachments.
 	const quoted = h.files.get('X Posts/quoted/Quoted.md');
 	assert(quoted && quoted.content.includes('![[X Posts/quoted/attachments/post_9_image_1.jpg]]'));
-	assert(!body.includes('[!x-quote]')); assert(![...h.files.keys()].some(p => p.startsWith('X Posts/attachments/post_3_')));
+	assert(!body.includes('[!x-clipper-quote]')); assert(![...h.files.keys()].some(p => p.startsWith('X Posts/attachments/post_3_')));
 	assert.equal(h.notices.at(-1), 'Thread of 3 posts saved. Media: 2 downloaded.');
 	// Clipping another post of the same thread finds the same note.
 	await plugin.clipPost('https://x.com/alice/status/3', false, '', true);
@@ -104,7 +104,7 @@ test('a reply quoting an earlier post of the same thread keeps it as a card', as
 		await plugin.clipPost('https://x.com/alice/status/1', false, '', true);
 		const file = notes(h).find(f => f.content.includes('Thread start') && !f.path.includes('quoted/'));
 		const second = file.content.slice(file.content.indexOf('Second part'), file.content.indexOf('Last part'));
-		assert(second.includes('[!x-quote]'), second);
+		assert(second.includes('[!x-clipper-quote]'), second);
 		assert(!notes(h).some(f => f.path.includes('quoted/') && f.content.includes('Thread start')));
 	} finally { tweets[2].quote = original; }
 });

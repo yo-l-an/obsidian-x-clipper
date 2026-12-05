@@ -48,6 +48,7 @@ cover: "[[X Posts/attachments/post_42_image_1.jpg]]"
 
 - **Cover:** the `cover` property is the article cover, else the first image, else a video's thumbnail, else the preview image of the link the post shares, else the quoted post's cover. Use it as the image of a Bases card view.
 - **Link preview cover:** the preview image comes from X's link card, or, when X gives none, from the linked page's Open Graph tags (`og:image`, else `twitter:image`). The page is read only when the cover would use it. Turn off **Link previews as covers** to never read linked pages.
+- **Callouts:** the author header and quote card are `x-clipper-author` and `x-clipper-quote` callouts (`x-author` and `x-quote` before), so they never clash with other plugins or CSS snippets. Notes saved before keep the old names and lose the styling until updated (for example by clipping them again with **Update**).
 - **Dates:** saved and posted dates use a [Moment.js format](https://momentjs.com/docs/#/displaying/format/) of your choice, default `YYYY-MM-DD HH:mm`.
 - **Note title:** the default note title is the post text, shortened to 80 characters, with line breaks turned into spaces.
 - **Folder:** the default folder is `X Posts`.
@@ -357,8 +358,8 @@ Use plain property names and flat scalar values/lists. Quote literal dates. Nest
 | article_cover | The X Article cover image. Templates without it show the cover in `[media]` instead. |
 | image_links, video_links | Explicit safe URL links, even when skip mode is omit. |
 | author_line, original_line, saved_line, posted_line, reply_line | Complete Markdown lines using the configured labels. |
-| author_header, author_avatar | Profile picture, name and @handle laid out like on X (an `x-author` callout styled by the plugin), or just the picture. The picture is shown from X, not downloaded. |
-| quote_block, community_note_block | Quoted post: an embed of its own note, or (when that note is off or unavailable, and in the editor preview) an X-style card (`[!x-quote]` callout: a View post link on top, the quoted author's picture, name and @handle as a nested `[!x-author]` callout, then its text, images and videos); community note as a `[!note]` callout. |
+| author_header, author_avatar | Profile picture, name and @handle laid out like on X (an `x-clipper-author` callout styled by the plugin), or just the picture. The picture is shown from X, not downloaded. |
+| quote_block, community_note_block | Quoted post: an embed of its own note, or (when that note is off or unavailable, and in the editor preview) an X-style card (`[!x-clipper-quote]` callout: a View post link on top, the quoted author's picture, name and @handle as a nested `[!x-clipper-author]` callout, then its text, images and videos); community note as a `[!note]` callout. |
 | poll_block | Poll options with their final or current percentages. |
 | stats_line | Engagement counts using the Stats format. |
 | properties | Static table of final frontmatter values. |

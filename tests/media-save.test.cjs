@@ -111,7 +111,7 @@ test('invalid saved templates fall back without overwriting their source', async
 	const h = harness(), plugin = new h.Plugin();
 	plugin.settings = h.normalizeSettings({ templateMode: 'custom', noteTemplate: '{{unknown}}' }); api(h, post());
 	await plugin.clipPost(post().url, false, '');
-	assert.equal(plugin.settings.noteTemplate, '{{unknown}}'); assert(notes(h)[0].content.includes('> [!x-author]')); assert(h.notices.some(n => n.includes('using the default')));
+	assert.equal(plugin.settings.noteTemplate, '{{unknown}}'); assert(notes(h)[0].content.includes('> [!x-clipper-author]')); assert(h.notices.some(n => n.includes('using the default')));
 });
 
 test('a settings snapshot keeps media policy stable while the request is pending', async () => {
@@ -174,7 +174,7 @@ test('a quoted post is saved as its own note in "quoted" and embedded in the cli
 	const quotedNote = all.find(f => f.parent.path === 'X Posts/quoted'), main = all.find(f => f.parent.path === 'X Posts');
 	assert(quotedNote && main);
 	assert(main.content.includes(`![[${quotedNote.path.slice(0, -3)}]]`), main.content);
-	assert(!main.content.includes('[!x-quote]') && !main.content.includes('q.jpg'));
+	assert(!main.content.includes('[!x-clipper-quote]') && !main.content.includes('q.jpg'));
 	assert(quotedNote.content.includes('The original') && quotedNote.content.includes('![[X Posts/quoted/attachments/post_40_image_1.jpg]]'), quotedNote.content);
 	assert(!quotedNote.content.includes('mine'), 'manual tags belong to the clipped post');
 	const binaries = h.operations.filter(op => op[0] === 'binary').map(op => op[1]);
@@ -193,7 +193,7 @@ test('quoted notes can be turned off, and a failed quoted fetch keeps the quote 
 		await plugin.clipPost('https://x.com/alice/status/42', false, '');
 		assert.equal(notes(h).length, 1); assert(!h.files.has('X Posts/quoted'));
 		const content = notes(h)[0].content;
-		assert(content.includes('> [!x-quote]') && content.includes('![[X Posts/attachments/post_42_image_2.jpg]]'), content);
+		assert(content.includes('> [!x-clipper-quote]') && content.includes('![[X Posts/attachments/post_42_image_2.jpg]]'), content);
 		assert.equal(h.notices.some(n => n.includes('Could not fetch the quoted post')), mode === 'fail');
 	}
 });

@@ -105,7 +105,7 @@ test('article images are placed where they appear in the text; the cover goes on
 	const output = h.renderNote({ post: p, media, manualTags: [], autoTags: [], savedAt: new Date('2026-01-01T12:00:00Z') }, h.normalizeSettings());
 	const body = output.slice(output.indexOf('\n---\n') + 5);
 	assert(body.trimStart().startsWith('![[X Posts/attachments/cover.jpg]]'), body);
-	assert(body.indexOf('cover.jpg') < body.indexOf('> [!x-author]'));
+	assert(body.indexOf('cover.jpg') < body.indexOf('> [!x-clipper-author]'));
 	assert(body.includes('Before the diagram.\n\n![[X Posts/attachments/diagram.jpg]]\n\nAfter the diagram.'), body);
 	assert.equal(body.split('cover.jpg').length, 2, 'the cover is shown once');
 	const custom = h.renderNote({ post: p, media, manualTags: [], autoTags: [], savedAt: new Date() }, h.normalizeSettings({ templateMode: 'custom', frontmatterTemplate: '', noteTemplate: '[post_text]\n\n[media]' }));
@@ -133,6 +133,6 @@ test('a quoted X Article shows its headline, preview and cover', () => {
 	assert.deepEqual(plain(p.media.map(m => [m.sourceUrl.split('/').pop(), !!m.quoted])), [['cover.jpg', true]]);
 	const media = p.media.map(m => ({ ...m, status: 'skipped' }));
 	const output = h.renderNote({ post: p, media, manualTags: [], autoTags: [], savedAt: new Date() }, h.normalizeSettings({ downloadImages: false }));
-	assert(output.includes(`> [!x-quote] [View post](<https://x.com/carol/status/40>)\n> > [!x-author]\n> > **[Carol](<https://x.com/carol>)**  \n> > [@carol](<https://x.com/carol>)\n>\n> **${longHeadline}**\n> A short preview\n>\n> [Image 1](<https://pbs.twimg.com/media/cover.jpg>)`), output);
+	assert(output.includes(`> [!x-clipper-quote] [View post](<https://x.com/carol/status/40>)\n> > [!x-clipper-author]\n> > **[Carol](<https://x.com/carol>)**  \n> > [@carol](<https://x.com/carol>)\n>\n> **${longHeadline}**\n> A short preview\n>\n> [Image 1](<https://pbs.twimg.com/media/cover.jpg>)`), output);
 	assert.equal(h.frontmatter(output).type, 'post');
 });

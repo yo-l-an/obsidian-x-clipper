@@ -7,9 +7,9 @@ test('typed tags and suggestion buttons share state; there is no Clear all butto
 	const input = h.widgets.find(w => w.setting === 'Tags');
 	// The field starts empty; the last used tags are offered under it, not selected.
 	assert.equal(input.value, '');
-	assert.equal(modal.contentEl.querySelectorAll('.x-post-saver-tag-btn').find(b => b.text === '#outside').attributes['aria-pressed'], 'false');
+	assert.equal(modal.contentEl.querySelectorAll('.x-clipper-tag-btn').find(b => b.text === '#outside').attributes['aria-pressed'], 'false');
 	await input.input('#foo #new');
-	const buttons = modal.contentEl.querySelectorAll('.x-post-saver-tag-btn');
+	const buttons = modal.contentEl.querySelectorAll('.x-clipper-tag-btn');
 	assert.equal(buttons.find(b => b.text === '#foo').attributes['aria-pressed'], 'true');
 	buttons.find(b => b.text === '#bar').events.click(); assert.equal(input.value, '#foo #new #bar');
 	await input.input('#new'); buttons.find(b => b.text === '#bar').events.click(); assert.equal(input.value, '#new #bar');
