@@ -1,4 +1,5 @@
 import { App, Modal, Setting, TextComponent, TextAreaComponent, ButtonComponent, Notice } from "obsidian";
+import { collapsibleSection } from "./section";
 import { normalizeTags, parseManualTags } from "./constants";
 import { parsePostUrls } from "./post-source";
 import { errorMessage } from "./types";
@@ -196,12 +197,20 @@ export class ClipPostModal extends Modal {
 			} catch { new Notice("Failed to read clipboard"); }
 		});
 		const tags = addTagField(app, this.contentEl, initialTags, recentTags);
-		new Setting(this.contentEl).setName("Clip whole thread").setDesc("Save the author's whole thread in one note, from any of its posts").addToggle((toggle) => toggle.setValue(thread).onChange((value) => { thread = value; }));
+		// The other choices, in a closed section whose summary lists those that are on.
+		this.modalEl.classList.add("x-clipper-sections");
+		const options = collapsibleSection(this.contentEl, "Options", false, "x-clipper-clip-options");
 		let translated = translationFirst;
+		const summarize = (): void => {
+			const on = [thread ? "Clip whole thread" : "", translated ? "Translation first" : "", shouldOpen ? "Open after saving" : ""].filter(Boolean);
+			options.note.setText(on.length ? on.join(", ") : "None");
+		};
+		new Setting(options.body).setName("Clip whole thread").setDesc("Save the author's whole thread in one note, from any of its posts").addToggle((toggle) => toggle.setValue(thread).onChange((value) => { thread = value; summarize(); }));
 		if (translationFirst !== undefined) {
-			new Setting(this.contentEl).setName("Translation first").setDesc("For a post in another language: show X's translation first, the original in the other tab").addToggle((toggle) => toggle.setValue(translationFirst).onChange((value) => { translated = value; }));
+			new Setting(options.body).setName("Translation first").setDesc("For a post in another language: show X's translation first, the original in the other tab").addToggle((toggle) => toggle.setValue(translationFirst).onChange((value) => { translated = value; summarize(); }));
 		}
-		new Setting(this.contentEl).setName("Open after saving").addToggle((toggle) => toggle.setValue(shouldOpen).onChange((value) => { shouldOpen = value; }));
+		new Setting(options.body).setName("Open after saving").addToggle((toggle) => toggle.setValue(shouldOpen).onChange((value) => { shouldOpen = value; summarize(); }));
+		summarize();
 		new Setting(this.contentEl)
 			.addButton((button) => button.setButtonText("Close").onClick(() => this.close()))
 			.addButton((button) => (submitButton = button).setButtonText(linkCount() > 1 ? `Clip ${linkCount()} posts` : "Clip post").setCta().onClick(() => {

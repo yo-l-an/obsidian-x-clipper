@@ -292,3 +292,23 @@ test('recent tags: the last typed, then the latest saved posts\' tags, then the 
 	h.app.vault.getMarkdownFiles = () => { throw Error('not ready'); };
 	assert.deepEqual(plain(plugin.recentTags()), ['typed', 'used', 'tools']);
 });
+
+test('the clip dialog keeps its options in a closed section whose summary lists those that are on', async () => {
+	const h = harness();
+	const open = (...args) => { h.widgets.length = 0; return new h.ClipPostModal(h.app, () => {}, ...args); };
+	const modal = open(true, [], true, '', '', true);
+	const section = modal.contentEl.querySelectorAll('.x-clipper-section')[0];
+	const summary = () => modal.contentEl.querySelectorAll('.x-clipper-section-summary')[0].text;
+	assert.equal(section.open, false);
+	assert.equal(modal.contentEl.querySelectorAll('.x-clipper-section-title')[0].text, 'Options');
+	assert.equal(summary(), 'Clip whole thread, Translation first, Open after saving');
+	const toggle = name => h.widgets.find(w => w.setting === name);
+	await toggle('Clip whole thread').input(false);
+	assert.equal(summary(), 'Translation first, Open after saving');
+	await toggle('Translation first').input(false); await toggle('Open after saving').input(false);
+	assert.equal(summary(), 'None');
+	// Without translations, no Translation first.
+	const plain = open(false, [], true);
+	assert.equal(plain.contentEl.querySelectorAll('.x-clipper-section-summary')[0].text, 'Clip whole thread');
+	assert.equal(h.widgets.some(w => w.setting === 'Translation first'), false);
+});

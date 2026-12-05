@@ -693,55 +693,55 @@ video[data-x-clipper-sized="true"] {
 
 /* Update saved posts: collapsible sections whose headers are setting rows,
    like the clip dialog's (chevron and title, summary under it, control). */
-.x-clipper-update .x-clipper-update-section > summary {
+.x-clipper-sections .x-clipper-section > summary {
   list-style: none;
   cursor: pointer;
 }
-.x-clipper-update .x-clipper-update-section > summary::-webkit-details-marker {
+.x-clipper-sections .x-clipper-section > summary::-webkit-details-marker {
   display: none;
 }
-.x-clipper-update .x-clipper-update-section > summary .setting-item-name {
+.x-clipper-sections .x-clipper-section > summary .setting-item-name {
   display: flex;
   align-items: center;
   gap: var(--size-4-2);
 }
-.x-clipper-update .x-clipper-update-section > summary .setting-item-control:empty,
-.x-clipper-update .x-clipper-update-section:not([open]) > summary .setting-item-control,
-.x-clipper-update .x-clipper-update-summary:empty {
+.x-clipper-sections .x-clipper-section > summary .setting-item-control:empty,
+.x-clipper-sections .x-clipper-section:not([open]) > summary .setting-item-control,
+.x-clipper-sections .x-clipper-section-summary:empty {
   display: none;
 }
-.x-clipper-update .x-clipper-update-section > summary .setting-item-description {
+.x-clipper-sections .x-clipper-section > summary .setting-item-description {
   padding-inline-start: calc(var(--icon-s) + var(--size-4-2));
 }
-.x-clipper-update .x-clipper-update-chevron {
+.x-clipper-sections .x-clipper-section-chevron {
   display: flex;
   color: var(--text-muted);
   transition: transform 120ms ease-out;
 }
-.x-clipper-update .x-clipper-update-chevron svg {
+.x-clipper-sections .x-clipper-section-chevron svg {
   width: var(--icon-s);
   height: var(--icon-s);
 }
-.x-clipper-update details[open] > summary .x-clipper-update-chevron {
+.x-clipper-sections details[open] > summary .x-clipper-section-chevron {
   transform: rotate(90deg);
 }
 .x-clipper-update .x-clipper-update-caution > summary .setting-item-name {
   color: var(--text-warning);
 }
-.x-clipper-update .x-clipper-update-caution > summary .x-clipper-update-chevron {
+.x-clipper-update .x-clipper-update-caution > summary .x-clipper-section-chevron {
   color: inherit;
 }
 /* An open section ends with some space before the next one. */
-.x-clipper-update .x-clipper-update-section[open] {
+.x-clipper-sections .x-clipper-section[open] {
   padding-bottom: var(--size-4-3);
 }
-.x-clipper-update .x-clipper-update-body .setting-item {
+.x-clipper-sections .x-clipper-section-body .setting-item {
   border-top: none;
 }
-.x-clipper-update .x-clipper-update-body > p {
+.x-clipper-sections .x-clipper-section-body > p {
   margin: 0 0 var(--size-4-2);
 }
-.x-clipper-update .x-clipper-update-body:has(> .x-clipper-filters:empty) {
+.x-clipper-sections .x-clipper-section-body:has(> .x-clipper-filters:empty) {
   display: none;
 }
 
@@ -835,7 +835,7 @@ video[data-x-clipper-sized="true"] {
 .x-clipper-update .x-clipper-update-quoted > summary::-webkit-details-marker {
   display: none;
 }
-.x-clipper-update .x-clipper-update-quoted .x-clipper-update-title {
+.x-clipper-update .x-clipper-update-quoted .x-clipper-section-title {
   font-size: var(--font-ui-small);
 }
 .x-clipper-update .x-clipper-update-name {

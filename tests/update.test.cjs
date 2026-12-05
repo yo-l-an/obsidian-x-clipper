@@ -153,9 +153,9 @@ test('the update dialog: caution, filters added line by line, media, then the ma
 	const modal = open({ images: true, videos: true, covers: true });
 	const find = (cls, el = modal.contentEl) => el.querySelectorAll(`.${cls}`);
 	const all = el => [el, ...el.children.flatMap(all)];
-	const sections = find('x-clipper-update-section');
-	const summary = i => find('x-clipper-update-summary')[i].text;
-	const titles = () => sections.map(section => find('x-clipper-update-title', section)[0].text);
+	const sections = find('x-clipper-section');
+	const summary = i => find('x-clipper-section-summary')[i].text;
+	const titles = () => sections.map(section => find('x-clipper-section-title', section)[0].text);
 	const buttons = h.widgets.filter(w => w.kind === 'button');
 	const submit = buttons[1];
 	submit.text = undefined; Object.defineProperty(submit, 'text', { get() { return this.label; } });
@@ -165,7 +165,7 @@ test('the update dialog: caution, filters added line by line, media, then the ma
 	// Caution (closed, with what is kept and lost), Filters, Media (closed), Matching notes last, then the buttons.
 	assert.deepEqual(titles(), ['Caution', 'Filters', 'Media', 'Matching notes']);
 	assert.deepEqual(sections.map(s => s.open), [false, true, false, true]);
-	assert(sections.every(s => find('x-clipper-update-chevron', s.children[0])[0].icon === 'chevron-right' && s.children[0].classes.has('setting-item')));
+	assert(sections.every(s => find('x-clipper-section-chevron', s.children[0])[0].icon === 'chevron-right' && s.children[0].classes.has('setting-item')));
 	assert.equal(summary(0), 'Slow, many requests');
 	assert(all(sections[0]).some(el => /Kept: the note's tags and the links to it\. Lost: your own edits/.test(el.text)));
 	assert.equal(find('x-clipper-filter-add', sections[1].children[0]).length, 1, 'Add a filter is in the Filters header, without a count'); assert.equal(summary(1), ''); assert.equal(summary(3), '3 notes / 3');
@@ -173,11 +173,11 @@ test('the update dialog: caution, filters added line by line, media, then the ma
 	assert.deepEqual(listed(), ['Art post', 'Tools post', 'Quoted original']);
 	assert.equal(quotedGroup().open, false);
 	assert.deepEqual(all(quotedGroup()).filter(el => el.classes?.has('x-clipper-update-name')).map(el => el.text), ['Quoted original']);
-	assert.equal(find('x-clipper-update-summary', quotedGroup())[0].text, '1 note');
+	assert.equal(find('x-clipper-section-summary', quotedGroup())[0].text, '1 note');
 	assert.match(find('x-clipper-update-details')[2].text, /^@carol · saved .*2026$/);
 	quotedGroup().open = true; quotedGroup().events.toggle();
 	// Native buttons; the primary one is not destructive.
-	assert.equal(modal.contentEl.children.at(-1).classes.has('x-clipper-update-section'), false, 'the buttons come last, in a setting row');
+	assert.equal(modal.contentEl.children.at(-1).classes.has('x-clipper-section'), false, 'the buttons come last, in a setting row');
 	assert.deepEqual(buttons.map(b => b.label), ['Cancel', 'Update 3 notes']); assert.equal(submit.warning, undefined);
 	// Media toggles have no descriptions.
 	assert.deepEqual(h.widgets.filter(w => w.kind === 'toggle').map(w => w.setting), ['Download images again', 'Download videos again', 'Download covers again']);
@@ -228,7 +228,7 @@ test('the update dialog: caution, filters added line by line, media, then the ma
 	open({ images: true, videos: false, covers: true });
 	assert.deepEqual(h.widgets.filter(w => w.kind === 'toggle').map(w => w.setting), ['Download images again', 'Download covers again']);
 	const bare = open({ images: false, videos: false, covers: false }, notes.slice(1));
-	assert.deepEqual(bare.contentEl.querySelectorAll('.x-clipper-update-title').map(el => el.text), ['Caution', 'Filters', 'Matching notes']);
+	assert.deepEqual(bare.contentEl.querySelectorAll('.x-clipper-section-title').map(el => el.text), ['Caution', 'Filters', 'Matching notes']);
 	bare.contentEl.querySelectorAll('.x-clipper-filter-add')[0].events.click({ preventDefault() {}, stopPropagation() {} });
 	assert(!h.menus.at(-1).items.some(i => i.title === 'Quoted posts\' notes'));
 	// Long lists show the first 100.

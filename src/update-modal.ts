@@ -2,6 +2,7 @@ import { Menu, Modal, Setting, setIcon } from "obsidian";
 import type { ButtonComponent } from "obsidian";
 import type { App } from "obsidian";
 import { TagSuggest, WordSuggest } from "./tag-suggest";
+import { collapsibleSection } from "./section";
 import { bareHandle, matchesAll, REFETCH_ALL } from "./update-filter";
 import type { Condition, ConditionKind, NoteFacts, UpdateMedia } from "./update-filter";
 
@@ -49,7 +50,7 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 	constructor(app: App, private readonly notes: T[], private readonly downloads: UpdateMedia, private readonly resolve: (choice: UpdateChoice<T> | null) => void) {
 		super(app);
 		this.setTitle("Update saved posts");
-		this.modalEl.classList.add("x-clipper-update");
+		this.modalEl.classList.add("x-clipper-update", "x-clipper-sections");
 
 		const caution = this.section("Caution", false, "x-clipper-update-caution");
 		caution.note.setText("Slow, many requests");
@@ -104,20 +105,8 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 
 	private matching(): T[] { return this.notes.filter((note) => matchesAll(note.facts, this.conditions)); }
 
-	// A collapsible section whose header is a setting row, like the clip dialog's:
-	// a chevron and its title, a one-line summary under it (`note`) and, on the
-	// right, its control (`control`).
 	private section(title: string, open: boolean, cls = ""): { body: HTMLElement; note: HTMLElement; control: HTMLElement } {
-		const details = this.contentEl.createEl("details", { cls: `x-clipper-update-section ${cls}`.trim() });
-		details.open = open;
-		const summary = details.createEl("summary", { cls: "setting-item" });
-		const info = summary.createDiv({ cls: "setting-item-info" });
-		const name = info.createDiv({ cls: "setting-item-name" });
-		setIcon(name.createSpan({ cls: "x-clipper-update-chevron" }), "chevron-right");
-		name.createSpan({ cls: "x-clipper-update-title", text: title });
-		const note = info.createDiv({ cls: "setting-item-description x-clipper-update-summary" });
-		const control = summary.createDiv({ cls: "setting-item-control" });
-		return { body: details.createDiv({ cls: "x-clipper-update-body" }), note, control };
+		return collapsibleSection(this.contentEl, title, open, cls);
 	}
 
 	// "Add a filter": every filter, but one quoted posts' filter at most, and only
@@ -208,9 +197,9 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 		group.open = this.quotedOpen;
 		group.addEventListener("toggle", () => { this.quotedOpen = group.open; });
 		const summary = group.createEl("summary");
-		setIcon(summary.createSpan({ cls: "x-clipper-update-chevron" }), "chevron-right");
-		summary.createSpan({ cls: "x-clipper-update-title", text: "Quoted posts' notes" });
-		summary.createSpan({ cls: "x-clipper-update-summary", text: plural(quoted.length, "note") });
+		setIcon(summary.createSpan({ cls: "x-clipper-section-chevron" }), "chevron-right");
+		summary.createSpan({ cls: "x-clipper-section-title", text: "Quoted posts' notes" });
+		summary.createSpan({ cls: "x-clipper-section-summary", text: plural(quoted.length, "note") });
 		this.renderNotes(group.createEl("ul"), quoted);
 	}
 

@@ -140,13 +140,14 @@ Greetings from the future.
 │ └────────────────────────────┘         │
 │ Tags            [                    ] │
 │ #recent  #tags                         │
-│ Clip whole thread                 [on] │
-│ Translation first                 [on] │
-│ Open after saving                 [on] │
+│ › Options                              │
+│   Clip whole thread, Translation       │
+│   first, Open after saving             │
 │            [ Close ]  [ Clip 2 posts ] │
 └────────────────────────────────────────┘
 ```
 
+- **Options** (closed): **Clip whole thread**, **Translation first** (with translations on) and **Open after saving**, in a collapsible section like the update dialog's. Its summary lists the options that are on.
 - **Several links at once,** one per line. All posts are fetched first, then one t.co question and one "already saved" question cover the whole batch, and one notice sums up the result.
 - **Tags** start empty each time. Under the field: the tags you typed last, then the tags of the 5 latest notes in the posts folder (newest first, by `date_saved`, else by file creation), then your most used tags. Read from the notes, the suggestions come back after a settings reset.
 - **Failed links** open the dialog again to retry, with the tags you chose.
