@@ -1,7 +1,7 @@
 import { Menu, Modal, Setting, setIcon } from "obsidian";
 import type { App, ButtonComponent } from "obsidian";
 import { TagSuggest, WordSuggest } from "./tag-suggest";
-import { bareHandle, isActive, matchesAll, REFETCH_ALL } from "./update-filter";
+import { bareHandle, matchesAll, REFETCH_ALL } from "./update-filter";
 import type { Condition, ConditionKind, NoteFacts, UpdateMedia } from "./update-filter";
 
 export interface UpdateChoice<T> { notes: T[]; media: UpdateMedia }
@@ -56,12 +56,19 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 		caution.body.createEl("p", { text: "Kept: the note's tags and the links to it. Lost: your own edits to the note. A post that cannot be fetched (deleted, private) leaves its note unchanged." });
 		caution.body.createEl("p", { text: "Many notes take a long time and many requests, which can get limited: filter to the posts you need. You can stop at any time." });
 
+		// "Add a filter" sits in the header, in place of a summary; it opens the
+		// section rather than folding it.
 		const filters = this.section("Filters", true);
 		const lines = filters.body.createDiv({ cls: "x-clipper-filters" });
-		const add = filters.body.createEl("button", { cls: "x-clipper-filter-add", attr: { type: "button" } });
+		const add = filters.note.createEl("button", { cls: "x-clipper-filter-add", attr: { type: "button" } });
 		setIcon(add.createSpan({ cls: "x-clipper-filter-add-icon" }), "plus");
 		add.createSpan({ text: "Add a filter" });
-		add.addEventListener("click", (event: MouseEvent) => this.filterMenu(lines).showAtMouseEvent(event));
+		add.addEventListener("click", (event: MouseEvent) => {
+			event.preventDefault();
+			event.stopPropagation();
+			filters.details.open = true;
+			this.filterMenu(lines).showAtMouseEvent(event);
+		});
 
 		const kinds = (["images", "videos", "covers"] as const).filter((kind) => downloads[kind]);
 		const media = kinds.length ? this.section("Media", false) : undefined;
@@ -83,8 +90,6 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 			}));
 
 		this.refresh = () => {
-			const active = this.conditions.filter(isActive).length;
-			filters.note.setText(active ? plural(active, "filter") : "None: all posts");
 			const kept = kinds.filter((kind) => !this.media[kind]);
 			media?.note.setText(kept.length ? `Keeps the existing ${kept.join(", ")}` : `Downloads ${kinds.join(", ")} again`);
 			const matched = this.matching();
@@ -99,14 +104,14 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 	private matching(): T[] { return this.notes.filter((note) => matchesAll(note.facts, this.conditions)); }
 
 	// A collapsible section: a chevron, its title and a one-line summary (`note`).
-	private section(title: string, open: boolean, cls = ""): { body: HTMLElement; note: HTMLElement } {
+	private section(title: string, open: boolean, cls = ""): { details: HTMLDetailsElement; body: HTMLElement; note: HTMLElement } {
 		const details = this.contentEl.createEl("details", { cls: `x-clipper-update-section ${cls}`.trim() });
 		details.open = open;
 		const summary = details.createEl("summary");
 		setIcon(summary.createSpan({ cls: "x-clipper-update-chevron" }), "chevron-right");
 		summary.createSpan({ cls: "x-clipper-update-title", text: title });
 		const note = summary.createSpan({ cls: "x-clipper-update-summary" });
-		return { body: details.createDiv({ cls: "x-clipper-update-body" }), note };
+		return { details, body: details.createDiv({ cls: "x-clipper-update-body" }), note };
 	}
 
 	// "Add a filter": every filter, but one quoted posts' filter at most, and only

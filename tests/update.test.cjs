@@ -168,7 +168,7 @@ test('the update dialog: caution, filters added line by line, media, then the ma
 	assert(sections.every(s => s.children[0].children[0].icon === 'chevron-right'));
 	assert.equal(summary(0), 'Slow, many requests');
 	assert(all(sections[0]).some(el => /Kept: the note's tags and the links to it\. Lost: your own edits/.test(el.text)));
-	assert.equal(summary(1), 'None: all posts'); assert.equal(summary(3), '3 notes / 3');
+	assert.equal(find('x-clipper-filter-add', sections[1].children[0]).length, 1, 'Add a filter is in the Filters header, without a count'); assert.equal(summary(1), ''); assert.equal(summary(3), '3 notes / 3');
 	// Quoted posts' notes come last, in a closed group of their own.
 	assert.deepEqual(listed(), ['Art post', 'Tools post', 'Quoted original']);
 	assert.equal(quotedGroup().open, false);
@@ -181,18 +181,19 @@ test('the update dialog: caution, filters added line by line, media, then the ma
 	// Media toggles have no descriptions.
 	assert.deepEqual(h.widgets.filter(w => w.kind === 'toggle').map(w => w.setting), ['Download images again', 'Download videos again', 'Download covers again']);
 	// Add a filter: a menu of filters; each adds a line.
-	const add = title => { find('x-clipper-filter-add')[0].events.click({}); const menu = h.menus.at(-1); assert(menu.shown); menu.items.find(i => i.title === title).click(); return find('x-clipper-filter').at(-1); };
-	find('x-clipper-filter-add')[0].events.click({});
+	const click = () => { let stopped = 0; find('x-clipper-filter-add')[0].events.click({ preventDefault() { stopped++; }, stopPropagation() { stopped++; } }); assert.equal(stopped, 2, 'the header does not fold'); };
+	const add = title => { click(); const menu = h.menus.at(-1); assert(menu.shown); menu.items.find(i => i.title === title).click(); return find('x-clipper-filter').at(-1); };
+	sections[1].open = false; click(); assert.equal(sections[1].open, true, 'adding a filter opens the section');
 	assert.deepEqual(h.menus.at(-1).items.map(i => i.title), ['Saved date', 'Posted date', 'Tags', 'Author', 'Property', 'Quoted posts\' notes']);
 	const inputs = line => all(line).filter(el => el.tag === 'input');
 	const type = (el, value) => { el.value = value; el.events.input(); };
 	const date = add('Saved date');
-	assert.equal(find('x-clipper-filter-name', date)[0].text, 'Saved date'); assert.equal(summary(1), 'None: all posts', 'an empty line does not filter yet');
+	assert.equal(find('x-clipper-filter-name', date)[0].text, 'Saved date');
 	assert.deepEqual(inputs(date).map(el => el.type), ['datetime-local', 'datetime-local']);
 	type(inputs(date)[1], '2026-01-02T12:00');
-	assert.equal(summary(1), '1 filter'); assert.equal(summary(3), '2 notes / 3'); assert.equal(submit.text, 'Update 2 notes');
+	assert.equal(summary(3), '2 notes / 3'); assert.equal(submit.text, 'Update 2 notes');
 	const tags = add('Tags'); type(inputs(tags)[0], '#art');
-	assert.deepEqual(listed(), ['Art post']); assert.equal(summary(3), '1 note / 3'); assert.equal(summary(1), '2 filters');
+	assert.deepEqual(listed(), ['Art post']); assert.equal(summary(3), '1 note / 3');
 	type(inputs(tags)[0], '#nothing');
 	assert.equal(submit.text, 'No notes match'); assert.equal(submit.disabled, true); assert.equal(summary(3), '0 notes / 3');
 	assert.equal(find('x-clipper-update-empty')[0].text, 'No saved post matches these filters.');
@@ -212,7 +213,7 @@ test('the update dialog: caution, filters added line by line, media, then the ma
 	// Quoted posts' notes: left out, or only them; offered once.
 	const quoted = add('Quoted posts\' notes'); assert.deepEqual(listed(), ['Art post']);
 	const select = all(quoted).find(el => el.tag === 'select'); select.value = 'only'; select.events.change(); assert.deepEqual(listed(), ['Quoted original']);
-	find('x-clipper-filter-add')[0].events.click({}); assert(!h.menus.at(-1).items.some(i => i.title === 'Quoted posts\' notes'));
+	click(); assert(!h.menus.at(-1).items.some(i => i.title === 'Quoted posts\' notes'));
 	assert.equal(quotedGroup().open, true, 'the group stays open while filtering');
 	select.value = 'out'; select.events.change();
 	assert.equal(quotedGroup(), undefined);
@@ -227,7 +228,7 @@ test('the update dialog: caution, filters added line by line, media, then the ma
 	assert.deepEqual(h.widgets.filter(w => w.kind === 'toggle').map(w => w.setting), ['Download images again', 'Download covers again']);
 	const bare = open({ images: false, videos: false, covers: false }, notes.slice(1));
 	assert.deepEqual(bare.contentEl.querySelectorAll('.x-clipper-update-title').map(el => el.text), ['Caution', 'Filters', 'Matching notes']);
-	bare.contentEl.querySelectorAll('.x-clipper-filter-add')[0].events.click({});
+	bare.contentEl.querySelectorAll('.x-clipper-filter-add')[0].events.click({ preventDefault() {}, stopPropagation() {} });
 	assert(!h.menus.at(-1).items.some(i => i.title === 'Quoted posts\' notes'));
 	// Long lists show the first 100.
 	const many = Array.from({ length: 130 }, (_, i) => ({ label: `Post ${i}`, facts: facts(false, [], undefined, 'alice') }));

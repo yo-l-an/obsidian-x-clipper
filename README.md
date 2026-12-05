@@ -140,7 +140,7 @@ Third post
 - **Command "Update saved posts":** fetches saved posts again and rewrites their notes with the current template and settings, like **Update** in the clip dialog. Notes keep their tags and the links to them; your edits are lost. A post that cannot be fetched leaves its note unchanged and is listed in the final notice.
 - **Dialog:** collapsible sections, each with a chevron and a one-line summary, then Obsidian's own **Cancel** and **Update** buttons. **Update** is the main (accent) button, shows the count ("Update 12 notes") and is disabled when nothing matches.
 - **Caution** (closed, "Slow, many requests"): what is rewritten, what is kept (tags, links to the note) and lost (your edits), and that many notes take long and make many requests. You can stop at any time.
-- **Filters** (open): **Add a filter** opens a menu and adds a line; each line has a remove button. No filter updates all posts; a note must match every line, and an empty line does not filter.
+- **Filters** (open): **Add a filter**, on the right of the section's header, opens a menu and adds a line (it opens the section if closed); each line has a remove button. No filter updates all posts; a note must match every line, and an empty line does not filter.
   - **Saved date** / **Posted date:** **From** and/or **Until** a date and time. Saved uses `date_saved`, else the file's creation time; posted uses `date_posted`. A note without the date is left out.
   - **Tags:** any of these tags, nested tags included, with tag suggestions.
   - **Author:** posts by any of these @handles (`author_handle`, else the handle in `post_url`), with the saved posts' authors suggested.
@@ -154,7 +154,7 @@ Third post
   ```text
   ┌ Update saved posts ───────────────────────────┐
   │ › Caution            Slow, many requests      │
-  │ ⌄ Filters            2 filters                │
+  │ ⌄ Filters                     [+ Add a filter]│
   │   ┌ Saved date                            ✕ ┐ │
   │   │ From  [                ]                │ │
   │   │ Until [2026-01-31 23:59]                │ │
@@ -162,7 +162,6 @@ Third post
   │   ┌ Author                                ✕ ┐ │
   │   │ [@alice                               ] │ │
   │   └─────────────────────────────────────────┘ │
-  │   [+ Add a filter]                            │
   │ › Media              Keeps the existing videos│
   │ ⌄ Matching notes     12 notes / 140           │
   │   Some post title    @alice · saved Jan 2     │

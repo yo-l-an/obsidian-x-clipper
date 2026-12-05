@@ -749,9 +749,6 @@ video[data-x-clipper-sized="true"] {
   flex-direction: column;
   gap: var(--size-4-2);
 }
-.x-clipper-update .x-clipper-filters:not(:empty) {
-  margin-bottom: var(--size-4-2);
-}
 .x-clipper-update .x-clipper-filter {
   padding: var(--size-4-2) var(--size-4-3);
   border-radius: var(--radius-m);
@@ -795,6 +792,7 @@ video[data-x-clipper-sized="true"] {
   display: inline-flex;
   align-items: center;
   gap: var(--size-4-1);
+  font-size: var(--font-ui-small);
 }
 .x-clipper-update .x-clipper-filter-add-icon {
   display: flex;
