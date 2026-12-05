@@ -53,7 +53,7 @@ test('translations: the note shows both versions in tabs, the preferred one firs
 
 test('translations: settings, the clip dialog toggle and the clip flow', async () => {
 	const h = harness();
-	assert.deepEqual(plain(['translatePosts', 'translationLanguage', 'translationFirst'].map(key => h.normalizeSettings({})[key])), [false, '', true]);
+	assert.deepEqual(plain(['translatePosts', 'translationLanguage', 'translationFirst', 'openAfterSave'].map(key => h.normalizeSettings({})[key])), [true, '', true, true]);
 	assert.deepEqual(plain(['translatePosts', 'translationLanguage', 'translationFirst'].map(key => h.normalizeSettings({ translatePosts: true, translationLanguage: ' fr ', translationFirst: false })[key])), [true, 'fr', false]);
 	// The dialog's toggle shows only with translations on, and is sent with the request.
 	h.widgets.length = 0;

@@ -136,7 +136,9 @@ function harness() {
 	// Re-clipping a saved post asks to update or skip; tests skip unless they answer.
 	const askToUpdateExisting = module.exports.Plugin.prototype.askToUpdateExisting;
 	module.exports.Plugin.prototype.askToUpdateExisting = async function () { return false; };
-	return { ...module.exports, askToUpdateExisting, menus, app, vault, files, operations, notices, widgets, headings, clipboard, TFile, TFolder, Element, mock, renderCalls, insert, frontmatter, setRequest: fn => { request = fn; } };
+	// Translations (on by default) change the post API URLs; tests that need them turn them on.
+	class Plugin extends module.exports.Plugin { constructor(...args) { super(...args); this.settings.translatePosts = false; } async loadSettings() { await super.loadSettings(); if (!('translatePosts' in (this.savedData || {}))) this.settings.translatePosts = false; } }
+	return { ...module.exports, Plugin, askToUpdateExisting, menus, app, vault, files, operations, notices, widgets, headings, clipboard, TFile, TFolder, Element, mock, renderCalls, insert, frontmatter, setRequest: fn => { request = fn; } };
 }
 function plain(value) { return JSON.parse(JSON.stringify(value)); }
 function post(overrides = {}) { return { id: '123456789', url: 'https://x.com/alice/status/123456789', authorName: 'Alice', authorScreenName: 'alice', authorUrl: 'https://x.com/alice', text: 'A post about #tools', media: [], ...overrides }; }

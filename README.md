@@ -113,7 +113,7 @@ Third post
 
 ### Translations
 
-- **X's translation** of a post in another language, with setting **Translate posts** (off by default). It is X's own translation (Grok), fetched through FxTwitter. A post already in the translation language, or without one, is saved as before.
+- **X's translation** of a post in another language, with setting **Translate posts** (on by default). It is X's own translation (Grok), fetched through FxTwitter. A post already in the translation language, or without one, is saved as before.
 - **Two tabs** in the note: the translation ("Translated from Spanish") and the original. The tab titles can be edited in the template editor.
 - **The note is named after the version shown first** (the translation or the original, as chosen when clipping).
 - **Translation language:** Obsidian's language by default, or one chosen in the settings.
@@ -142,7 +142,7 @@ Greetings from the future.
 │ #recent  #tags                         │
 │ Clip whole thread                 [on] │
 │ Translation first                 [on] │
-│ Open after saving                [off] │
+│ Open after saving                 [on] │
 │            [ Close ]  [ Clip 2 posts ] │
 └────────────────────────────────────────┘
 ```
@@ -279,7 +279,7 @@ After the folder and after-save options, settings are grouped under **Media**, *
 |---|---|---|
 | Posts folder | X Posts | Vault-relative folder; empty means the vault root. Saved when the field loses focus. |
 | Copy note link to clipboard | On | Copies a link including the vault-relative path. Failure does not fail the saved note. |
-| Open saved note after saving | Off | Also configurable for each clip. |
+| Open saved note after saving | On | Also configurable for each clip. |
 | Clip whole threads | On | Default for the dialog's **Clip whole thread** toggle: save the author's whole thread in one note. |
 | Ask for tags when sharing | On | A post from an `obsidian://x-clipper` link first asks for tags in a small dialog. Off: it is saved right away. |
 | Download images | On | Saves images under `{Posts folder}/attachments/`. |
@@ -287,8 +287,8 @@ After the folder and after-save options, settings are grouped under **Media**, *
 | Link previews as covers | On | A post that shares a link and has no image or video gets the link's preview image as its `cover`. When X's card has no image, the linked page is read for it. Off: no link preview cover, and linked pages are never contacted. |
 | Media when downloading is disabled | Keep URL links | Choose links, omit, or remote images / video links. |
 | Tags from hashtags | Off | Add the post's hashtags to the note's `tags`. When off, hashtags stay in the text only; tags typed when clipping are always added. |
-| Translate posts | Off | Save X's translation of a post in another language, in a tab next to the original; the note is named after the version shown first. |
-| Translation language | Obsidian's language | The language posts are translated into (shown when translations are on). |
+| Translate posts | On | Save X's translation of a post in another language, in a tab next to the original; the note is named after the version shown first. |
+| Translation language | Obsidian's language | The language posts are translated into. |
 | Translation first | On | Default for the clip dialog's **Translation first** toggle: the translation's tab comes first, else the original's. |
 | Save quoted posts as notes | On | Save a quoted post as its own note in `{Posts folder}/quoted/` and embed it. When off, the quote is a card inside the note. |
 | Saved date format | YYYY-MM-DD HH:mm | [Moment.js format](https://momentjs.com/docs/#/displaying/format/) for `[saved_display]` and the Saved line, e.g. `MMMM D, YYYY h:mm A`. Month and weekday names follow Obsidian's display language. |

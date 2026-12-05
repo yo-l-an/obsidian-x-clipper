@@ -70,9 +70,8 @@ export class XClipperSettingTab extends PluginSettingTab {
 		new Setting(containerEl).setName("Translate posts").setDesc("For a post in another language, also save X's translation: the note shows both in tabs, and is named after the version shown first.").addToggle((toggle) => toggle.setValue(this.plugin.settings.translatePosts).onChange(async (value) => {
 			this.plugin.settings.translatePosts = value;
 			await this.persist();
-			this.display();
 		}));
-		if (this.plugin.settings.translatePosts) {
+		{
 			const current = this.plugin.settings.translationLanguage;
 			new Setting(containerEl).setName("Translation language").addDropdown((dropdown) => {
 				dropdown.addOption("", `Obsidian's language (${languageName(moment.locale()) || moment.locale()})`);

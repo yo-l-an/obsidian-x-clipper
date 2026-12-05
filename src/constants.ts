@@ -115,12 +115,12 @@ export interface XClipperSettings {
 }
 export const DEFAULT_DATE_FORMAT = "YYYY-MM-DD HH:mm";
 export const DEFAULT_SETTINGS: XClipperSettings = {
-	settingsVersion: 1, postsFolder: "X Posts", copyPathToClipboard: true, openAfterSave: false, clipThreads: true, askTagsOnShare: true,
+	settingsVersion: 1, postsFolder: "X Posts", copyPathToClipboard: true, openAfterSave: true, clipThreads: true, askTagsOnShare: true,
 	recentTagHistory: [], lastManualTags: [], downloadImages: true, downloadVideos: true, linkCovers: true,
 	skippedMediaMode: "links", templateMode: "default", noteTemplate: DEFAULT_NOTE_TEMPLATE,
 	frontmatterTemplate: DEFAULT_FRONTMATTER_TEMPLATE, dateFormat: DEFAULT_DATE_FORMAT,
 	labels: { ...DEFAULT_LABELS }, expandShortLinks: "ask", saveQuotedPosts: true, tagsFromHashtags: false,
-	translatePosts: false, translationLanguage: "", translationFirst: true,
+	translatePosts: true, translationLanguage: "", translationFirst: true,
 };
 export function record(value: unknown): Record<string, unknown> {
 	return value !== null && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -173,7 +173,7 @@ export function normalizeSettings(value: unknown): XClipperSettings {
 	const bool = (key: string, fallback: boolean): boolean => typeof raw[key] === "boolean" ? raw[key] as boolean : fallback;
 	return {
 		...raw, settingsVersion: 1, postsFolder: folder,
-		copyPathToClipboard: bool("copyPathToClipboard", true), openAfterSave: bool("openAfterSave", false), clipThreads: bool("clipThreads", true), askTagsOnShare: bool("askTagsOnShare", true), recentTagHistory: history,
+		copyPathToClipboard: bool("copyPathToClipboard", true), openAfterSave: bool("openAfterSave", true), clipThreads: bool("clipThreads", true), askTagsOnShare: bool("askTagsOnShare", true), recentTagHistory: history,
 		lastManualTags: normalizeTags(strings(raw.lastManualTags)).filter(isValidTag),
 		downloadImages: bool("downloadImages", true), downloadVideos: bool("downloadVideos", true), linkCovers: bool("linkCovers", true),
 		skippedMediaMode: ["omit", "links", "remote"].includes(String(raw.skippedMediaMode)) ? raw.skippedMediaMode as SkippedMediaMode : "links",
@@ -183,7 +183,7 @@ export function normalizeSettings(value: unknown): XClipperSettings {
 		dateFormat: typeof raw.dateFormat === "string" && raw.dateFormat.trim() ? raw.dateFormat : DEFAULT_DATE_FORMAT,
 		labels: normalizeLabels(raw.labels),
 		expandShortLinks: raw.expandShortLinks === "always" || raw.expandShortLinks === "never" ? raw.expandShortLinks : "ask",
-		translatePosts: bool("translatePosts", false), translationLanguage: typeof raw.translationLanguage === "string" ? raw.translationLanguage.trim() : "", translationFirst: bool("translationFirst", true),
+		translatePosts: bool("translatePosts", true), translationLanguage: typeof raw.translationLanguage === "string" ? raw.translationLanguage.trim() : "", translationFirst: bool("translationFirst", true),
 		saveQuotedPosts: bool("saveQuotedPosts", true),
 		tagsFromHashtags: bool("tagsFromHashtags", false),
 	};
