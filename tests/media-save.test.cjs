@@ -494,6 +494,11 @@ test('a link preview\'s image is the cover when the post has no image or video',
 	h = harness(); plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; plugin.settings.downloadImages = false; plugin.settings.skippedMediaMode = 'omit'; setup(h);
 	await plugin.clipPost('https://x.com/alice/status/80', false, '');
 	assert.equal(h.frontmatter(notes(h)[0].content).cover, undefined);
+	// Link previews as covers off: X's card image is not used either.
+	h = harness(); plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; plugin.settings.linkCovers = false; setup(h);
+	await plugin.clipPost('https://x.com/alice/status/80', false, '');
+	assert.equal(h.frontmatter(notes(h)[0].content).cover, undefined);
+	assert(![...h.files.keys()].some(p => p.includes('_preview')));
 	// A video's thumbnail comes first; the preview is not downloaded then.
 	h = harness(); plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false;
 	setup(h, { media: { all: [{ type: 'video', url: 'https://video.twimg.com/v.mp4', thumbnail_url: 'https://pbs.twimg.com/amplify_video_thumb/1/img/t.jpg' }] } });
