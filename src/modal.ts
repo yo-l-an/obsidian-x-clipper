@@ -2,9 +2,9 @@ import { App, Modal, Setting, TextComponent, TextAreaComponent, ButtonComponent,
 import { normalizeTags, parseManualTags } from "./constants";
 import { parsePostUrls } from "./post-source";
 import { errorMessage } from "./types";
-import { TagSuggest } from "./tag-suggest";
-import { EMPTY_FILTER, matchesFilter } from "./update-filter";
-import type { NoteFacts, UpdateFilter } from "./update-filter";
+import { TagSuggest, WordSuggest } from "./tag-suggest";
+import { bareHandle, EMPTY_FILTER, matchesFilter, REFETCH_ALL } from "./update-filter";
+import type { DateField, NoteFacts, UpdateFilter, UpdateMedia } from "./update-filter";
 
 export type ShortLinkChoice = { expand: boolean; remember: boolean };
 
@@ -32,63 +32,126 @@ export class ExistingPostModal extends Modal {
 	onClose(): void { this.resolve(this.update); }
 }
 
-// Chooses which saved posts "Update saved posts" rewrites, after a caution: by
-// date, tag or property, with or without quoted posts' notes. Resolves with the
-// matching notes, or null when canceled.
+// The authors of saved posts (handles as saved), most saved first.
+function savedAuthors(notes: ReadonlyArray<{ facts: NoteFacts }>): string[] {
+	const counts = new Map<string, { handle: string; count: number }>();
+	for (const { facts } of notes) {
+		if (!facts.author) continue;
+		const key = bareHandle(facts.author);
+		const entry = counts.get(key);
+		if (entry) entry.count++; else counts.set(key, { handle: facts.author.replace(/^[@\uff20]/, ""), count: 1 });
+	}
+	return [...counts.values()].sort((a, b) => b.count - a.count || a.handle.localeCompare(b.handle)).map((entry) => entry.handle);
+}
+
+// Chooses which saved posts "Update saved posts" rewrites, and what it downloads
+// again. After a caution, two collapsible sections: Posts (filters by date, tag,
+// author or property, and quoted posts' notes) and Media (one toggle per kind of
+// download the settings enable). Fields show only when they apply. Resolves with
+// the matching notes and the media choice, or null when canceled.
+export interface UpdateChoice<T> { notes: T[]; media: UpdateMedia }
 export class UpdateSavedPostsModal<T extends { facts: NoteFacts }> extends Modal {
-	private chosen: T[] | null = null;
-	constructor(app: App, folder: string, notes: T[], private readonly resolve: (notes: T[] | null) => void) {
+	private chosen: UpdateChoice<T> | null = null;
+	// `downloads`: which kinds of media the settings download (others get no toggle).
+	constructor(app: App, folder: string, notes: T[], downloads: UpdateMedia, private readonly resolve: (choice: UpdateChoice<T> | null) => void) {
 		super(app);
 		this.setTitle("Update saved posts");
+		this.modalEl.classList.add("x-clipper-update");
 		const caution = this.contentEl.createDiv({ cls: "callout", attr: { "data-callout": "warning" } });
 		caution.createDiv({ cls: "callout-title" }).createDiv({ cls: "callout-title-inner", text: "Caution" });
-		caution.createDiv({ cls: "callout-content" }).createEl("p", { text: "Each post is fetched again from X (through FxTwitter), its media downloaded again, and its note rewritten with the current template and settings. With many notes this takes a long time and makes many requests, which can get limited. Use the filters to update only the notes you need. You can stop at any time." });
-		this.contentEl.createEl("p", { text: "Tags and links to the notes are kept; your edits to the notes are lost. A post that cannot be fetched (deleted, private) leaves its note unchanged.", cls: "setting-item-description" });
+		caution.createDiv({ cls: "callout-content" }).createEl("p", { text: "Each post is fetched again and its note rewritten with the current template. With many notes this takes a long time and makes many requests, which can get limited: choose only the posts you need. You can stop at any time." });
 
-		const filter: UpdateFilter = { ...EMPTY_FILTER, tags: [] };
+		const filter: UpdateFilter = { ...EMPTY_FILTER, tags: [], authors: [] };
+		const media: UpdateMedia = { ...REFETCH_ALL };
 		const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
 		const where = folder ? `“${folder}”` : "the vault root";
-		let summary: HTMLElement | undefined;
-		let submit: ButtonComponent | undefined;
-		const matching = (): T[] => notes.filter((note) => matchesFilter(note.facts, filter));
-		const refresh = (): void => {
-			const count = matching().length;
-			summary?.setText(`${count} of ${plural(notes.length, "saved post")} in ${where} ${count === 1 ? "matches" : "match"}.`);
-			submit?.setButtonText(count ? `Update ${plural(count, "note")}` : "No notes match").setDisabled(!count);
+		const section = (title: string, open: boolean): { body: HTMLElement; note: HTMLElement } => {
+			const details = this.contentEl.createEl("details", { cls: "x-clipper-update-section" });
+			details.open = open;
+			const summary = details.createEl("summary");
+			summary.createSpan({ text: title });
+			return { body: details.createDiv(), note: summary.createSpan({ cls: "x-clipper-update-summary" }) };
 		};
+		const posts = section("Posts", true);
+		const downloadsSection = downloads.images || downloads.videos || downloads.covers ? section("Media", false) : undefined;
+		const footer = this.contentEl.createDiv({ cls: "x-clipper-update-footer" });
+		const count = footer.createEl("p", { cls: "setting-item-description" });
+		let submit: ButtonComponent | undefined;
+		let dateMode: "any" | DateField = "any";
+		const bounds = { from: "", until: "" };
 		const time = (value: string): number | undefined => {
-			const parsed = value ? new Date(value).getTime() : NaN;
+			const parsed = dateMode !== "any" && value ? new Date(value).getTime() : NaN;
 			return Number.isNaN(parsed) ? undefined : parsed;
 		};
+		const matching = (): T[] => notes.filter((note) => matchesFilter(note.facts, filter));
+		const rows: { from?: Setting; until?: Setting; value?: TextComponent } = {};
+		const refresh = (): void => {
+			filter.dateField = dateMode === "any" ? "saved" : dateMode;
+			filter.from = time(bounds.from);
+			filter.until = time(bounds.until);
+			rows.from?.settingEl.toggle(dateMode !== "any");
+			rows.until?.settingEl.toggle(dateMode !== "any");
+			rows.value?.inputEl.toggle(Boolean(filter.property.trim()));
+			const active = [
+				filter.from !== undefined || filter.until !== undefined ? `${dateMode} date` : "",
+				filter.tags.length ? "tags" : "", filter.authors.length ? "author" : "", filter.property.trim() ? "property" : "",
+				filter.includeQuoted ? "" : "no quoted posts",
+			].filter(Boolean);
+			posts.note.setText(active.length ? `Filtered by ${active.join(", ")}` : `All ${plural(notes.length, "saved post")}`);
+			const again = (["images", "videos", "covers"] as const).filter((kind) => downloads[kind]);
+			const kept = again.filter((kind) => !media[kind]);
+			downloadsSection?.note.setText(!kept.length ? `Downloads ${again.join(", ")} again` : kept.length === again.length ? `Keeps the existing ${kept.join(", ")}` : `Keeps the existing ${kept.join(", ")}; downloads the rest again`);
+			const total = matching().length;
+			count.setText(`${total} of ${plural(notes.length, "saved post")} in ${where} ${total === 1 ? "matches" : "match"}. Tags and links to the notes are kept; your edits to them are lost.`);
+			submit?.setButtonText(total ? `Update ${plural(total, "note")}` : "No notes match").setDisabled(!total);
+		};
 
-		new Setting(this.contentEl).setName("Filters").setHeading();
-		new Setting(this.contentEl).setName("Date").setDesc("The date the range below uses. A note without it is left out of a range.").addDropdown((dropdown) => dropdown
-			.addOption("saved", "Saved").addOption("posted", "Posted").setValue(filter.dateField)
-			.onChange((value) => { filter.dateField = value === "posted" ? "posted" : "saved"; refresh(); }));
+		const body = posts.body;
+		new Setting(body).setName("Date").setDesc("Saved or posted within a range. A note without that date is left out.").addDropdown((dropdown) => dropdown
+			.addOption("any", "Any date").addOption("saved", "Saved").addOption("posted", "Posted").setValue(dateMode)
+			.onChange((value) => { dateMode = value === "saved" || value === "posted" ? value : "any"; refresh(); }));
 		for (const [name, desc, bound] of [["From", "Empty: no start.", "from"], ["Until", "Empty: no end.", "until"]] as const) {
-			new Setting(this.contentEl).setName(name).setDesc(desc).addText((text) => {
+			rows[bound] = new Setting(body).setName(name).setDesc(desc).addText((text) => {
 				text.inputEl.type = "datetime-local";
-				text.onChange((value) => { filter[bound] = time(value); refresh(); });
+				text.onChange((value) => { bounds[bound] = value; refresh(); });
 			});
 		}
-		new Setting(this.contentEl).setName("Tags").setDesc("Notes with any of these tags (nested tags included). Empty: any.").addText((text) => {
+		new Setting(body).setName("Tags").setDesc("Any of these tags, nested tags included.").addText((text) => {
 			const setTags = (value: string): void => { filter.tags = value.split(/\s+/).filter(Boolean); refresh(); };
 			text.setPlaceholder("#tag").onChange(setTags);
 			noAutofill(text.inputEl);
 			new TagSuggest(app, text.inputEl, setTags);
 		});
-		new Setting(this.contentEl).setName("Property").setDesc("Notes with this property; with a value, notes whose property contains it. Empty: any.")
+		new Setting(body).setName("Author").setDesc("Posts by any of these authors.").addText((text) => {
+			const setAuthors = (value: string): void => { filter.authors = value.split(/[\s,]+/).filter(Boolean); refresh(); };
+			text.setPlaceholder("@username").onChange(setAuthors);
+			noAutofill(text.inputEl);
+			new WordSuggest(app, text.inputEl, () => savedAuthors(notes), "@", /^[@\uff20]/, setAuthors);
+		});
+		new Setting(body).setName("Property").setDesc("Notes with this property; with a value, notes whose property contains it.")
 			.addText((text) => text.setPlaceholder("Name, e.g. author_handle").onChange((value) => { filter.property = value; refresh(); }))
-			.addText((text) => text.setPlaceholder("Contains (optional)").onChange((value) => { filter.value = value; refresh(); }));
+			.addText((text) => { rows.value = text.setPlaceholder("Contains (optional)").onChange((value) => { filter.value = value; refresh(); }); });
 		const quoted = notes.filter((note) => note.facts.quoted).length;
 		if (quoted) {
-			new Setting(this.contentEl).setName("Quoted posts' notes").setDesc(`Also update the ${plural(quoted, "note")} in the “quoted” folder.`)
+			new Setting(body).setName("Quoted posts' notes").setDesc(`Include the ${plural(quoted, "note")} in the “quoted” folder.`)
 				.addToggle((toggle) => toggle.setValue(filter.includeQuoted).onChange((value) => { filter.includeQuoted = value; refresh(); }));
 		}
-		summary = this.contentEl.createEl("p", { cls: "setting-item-description" });
-		new Setting(this.contentEl)
+
+		if (downloadsSection) {
+			const toggles = [
+				["images", "Download images again", "Off: the note keeps the image files it has."],
+				["videos", "Download videos again", "Off: the note keeps the video files it has. Videos are the longest downloads."],
+				["covers", "Download covers again", "Video thumbnails and link previews. Off: the note keeps its cover file, and linked pages are not read."],
+			] as const;
+			for (const [kind, name, desc] of toggles) {
+				if (!downloads[kind]) continue;
+				new Setting(downloadsSection.body).setName(name).setDesc(desc).addToggle((toggle) => toggle.setValue(media[kind]).onChange((value) => { media[kind] = value; refresh(); }));
+			}
+		}
+
+		new Setting(footer)
 			.addButton((button) => button.setButtonText("Cancel").onClick(() => this.close()))
-			.addButton((button) => { submit = button.setWarning().onClick(() => { const chosen = matching(); if (chosen.length) { this.chosen = chosen; this.close(); } }); });
+			.addButton((button) => { submit = button.setWarning().onClick(() => { const chosen = matching(); if (chosen.length) { this.chosen = { notes: chosen, media: { ...media } }; this.close(); } }); });
 		refresh();
 	}
 	onClose(): void { this.resolve(this.chosen); }

@@ -27,7 +27,7 @@ async function saved() {
 	await plugin.clipPost('https://x.com/alice/status/42', false, '#mine');
 	await plugin.clipPost('https://x.com/bob/status/43', false, '#other');
 	const asked = [];
-	plugin.askToUpdateSavedPosts = async (folder, notes) => { asked.push([folder, notes.length, notes.filter(n => n.facts.quoted).length]); return plugin.answer === false ? null : plugin.choose ? notes.filter(plugin.choose) : notes; };
+	plugin.askToUpdateSavedPosts = async (folder, notes) => { asked.push([folder, notes.length, notes.filter(n => n.facts.quoted).length]); return plugin.answer === false ? null : { notes: plugin.choose ? notes.filter(plugin.choose) : notes, media: plugin.media ?? { images: true, videos: true, covers: true } }; };
 	return { h, plugin, state, asked };
 }
 
@@ -108,8 +108,9 @@ test('saved notes: found by post_url or file name, threads recognized', async ()
 	add('X Posts/Some post (2).md', 'No properties');
 	add('X Posts/c.md', '---\npost_url: https://x.com/carol/status/3\n---\n<div class="x-clipper-thread-separator">·</div>');
 	add('X Posts/notes.md', 'A note of my own');
-	assert.deepEqual(plain((await plugin.savedNotes('X Posts', false)).map(n => [n.file.name, n.url, n.thread])), [
-		['a.md', 'https://x.com/alice/status/1', true], ['c.md', 'https://x.com/carol/status/3', true], ['Some post (2).md', 'https://x.com/i/status/2', false],
+	add('X Posts/d.md', '---\npost_url: https://x.com/dave/status/4\nauthor_handle: "@Dave_X"\n---\nText');
+	assert.deepEqual(plain((await plugin.savedNotes('X Posts', false)).map(n => [n.file.name, n.url, n.thread, n.facts.author])), [
+		['a.md', 'https://x.com/alice/status/1', true, 'alice'], ['c.md', 'https://x.com/carol/status/3', true, 'carol'], ['d.md', 'https://x.com/dave/status/4', false, '@Dave_X'], ['Some post (2).md', 'https://x.com/i/status/2', false, null],
 	]);
 });
 
@@ -131,39 +132,75 @@ test('update filters: date range, tags, property, quoted notes', () => {
 	assert.equal(match({ property: 'Author_Handle' }), true); assert.equal(match({ property: 'missing' }), false);
 	assert.equal(match({ property: 'author_handle', value: 'ALI' }), true); assert.equal(match({ property: 'author_handle', value: 'bob' }), false);
 	assert.equal(match({ property: 'topics', value: 'web' }), true); assert.equal(match({ property: 'views', value: '120' }), true);
+	// Authors: any of them, "@" optional, case-insensitive; a note without an author does not match.
+	assert.equal(match({ authors: ['@Alice'] }, note({ author: 'alice' })), true);
+	assert.equal(match({ authors: ['bob', 'ALICE'] }, note({ author: '@alice' })), true);
+	assert.equal(match({ authors: ['bob'] }, note({ author: 'alice' })), false);
+	assert.equal(match({ authors: ['alice'] }), false);
 	// Quoted posts' notes.
 	assert.equal(match({ includeQuoted: false }, note({ quoted: true })), false);
 	assert.equal(h.propertyTime('2026-01-02T09:30:00') > 0, true); assert.equal(h.propertyTime(''), undefined); assert.equal(h.propertyTime(null), undefined);
 });
 
-test('the update dialog warns, filters and updates only the matching notes', async () => {
+test('the update dialog: caution, Posts filters and Media toggles, shown only when they apply', async () => {
 	const h = harness();
-	const facts = (quoted, tags, saved) => ({ quoted, tags, saved, properties: { author_handle: quoted ? 'carol' : 'alice' } });
+	const facts = (quoted, tags, saved) => ({ quoted, tags, saved, author: quoted ? 'carol' : tags[0] === 'art' ? 'alice' : 'Bob', properties: { author_handle: quoted ? 'carol' : 'alice' } });
 	const notes = [{ name: 'q', facts: facts(true, [], Date.UTC(2026, 0, 1)) }, { name: 'a', facts: facts(false, ['art'], Date.UTC(2026, 0, 2)) }, { name: 'b', facts: facts(false, ['tools'], Date.UTC(2026, 0, 3)) }];
-	let result = 'pending';
-	const modal = new h.UpdateSavedPostsModal(h.app, 'X Posts', notes, value => { result = value; });
-	const text = el => el.text ?? '';
 	const all = el => [el, ...el.children.flatMap(all)];
-	assert(all(modal.contentEl).some(el => text(el) === 'Caution'));
-	assert(all(modal.contentEl).some(el => /many requests/.test(text(el))));
+	const texts = modal => all(modal.contentEl).map(el => el.text).filter(Boolean);
+	let result = 'pending';
+	const open = downloads => { h.widgets.length = 0; return new h.UpdateSavedPostsModal(h.app, 'X Posts', notes, downloads, value => { result = value; }); };
+	const modal = open({ images: true, videos: true, covers: true });
 	const field = name => h.widgets.filter(w => w.setting === name);
+	const shown = name => !field(name)[0].row.settingEl.hidden;
 	const submit = h.widgets.find(w => w.warning);
+	// Caution, then the Posts section (open) and the Media section (closed), each with a summary.
+	assert(texts(modal).includes('Caution')); assert(texts(modal).some(text => /many requests/.test(text)));
+	const sections = modal.contentEl.querySelectorAll('.x-clipper-update-section');
+	assert.equal(sections.length, 2); assert.equal(sections[0].open, true); assert.equal(sections[1].open, false);
+	const summaries = () => modal.contentEl.querySelectorAll('.x-clipper-update-summary').map(el => el.text);
+	assert.deepEqual(summaries(), ['All 3 saved posts', 'Downloads images, videos, covers again']);
 	assert.equal(submit.label, 'Update 3 notes');
-	assert(all(modal.contentEl).some(el => text(el) === '3 of 3 saved posts in “X Posts” match.'));
-	assert.equal(field('From')[0].inputEl.type, 'datetime-local');
-	await field('Until')[0].input('2026-01-02T12:00'); assert.equal(submit.label, 'Update 2 notes');
+	assert(texts(modal).includes('3 of 3 saved posts in “X Posts” match. Tags and links to the notes are kept; your edits to them are lost.'));
+	// The date range shows once a date is chosen.
+	assert.equal(shown('From'), false); assert.equal(shown('Until'), false);
+	await field('Until')[0].input('2026-01-02T12:00'); assert.equal(submit.label, 'Update 3 notes', 'a hidden range does not filter');
+	await field('Date')[0].input('saved'); assert.equal(shown('From'), true); assert.equal(field('From')[0].inputEl.type, 'datetime-local');
+	assert.equal(submit.label, 'Update 2 notes'); assert.equal(summaries()[0], 'Filtered by saved date');
 	await field('Tags')[0].input('#art'); assert.equal(submit.label, 'Update 1 note');
 	await field('Tags')[0].input('#nothing'); assert.equal(submit.label, 'No notes match'); assert.equal(submit.disabled, true);
 	await submit.click(); assert.equal(result, 'pending', 'nothing to update keeps the dialog open');
 	await field('Tags')[0].input('');
-	await field('Property')[0].input('author_handle'); await field('Property')[1].input('carol'); assert.equal(submit.label, 'Update 1 note');
+	// Author: any of the handles; the saved posts' authors are suggested.
+	await field('Author')[0].input('@bob'); assert.equal(submit.label, 'No notes match', 'Bob\'s post is after Until');
+	await field('Author')[0].input('@ALICE'); assert.equal(submit.label, 'Update 1 note');
+	await field('Author')[0].input('@alice, carol'); assert.equal(submit.label, 'Update 2 notes');
+	assert.equal(summaries()[0], 'Filtered by saved date, author');
+	const input = { value: '@b', selectionStart: 2, setSelectionRange(start) { this.selectionStart = start; } };
+	const suggest = new h.WordSuggest(h.app, input, () => ['carol', 'Bob', 'alice'], '@', /^[@\uff20]/, () => {});
+	assert.deepEqual(plain(suggest.getSuggestions()), ['Bob']);
+	suggest.selectSuggestion('Bob'); assert.equal(input.value, '@Bob ');
+	await field('Author')[0].input('');
+	// The property value shows once a name is typed.
+	assert.equal(field('Property')[1].inputEl.hidden, true);
+	await field('Property')[0].input('author_handle'); assert.equal(field('Property')[1].inputEl.hidden, false);
+	await field('Property')[1].input('carol'); assert.equal(submit.label, 'Update 1 note');
 	await field('Quoted posts\' notes')[0].input(false); assert.equal(submit.label, 'No notes match');
-	await field('Quoted posts\' notes')[0].input(true); await field('Property')[1].input('');
+	assert.equal(summaries()[0], 'Filtered by saved date, property, no quoted posts');
+	await field('Quoted posts\' notes')[0].input(true); await field('Property')[0].input('');
+	// Media: off keeps the existing files.
+	await field('Download videos again')[0].input(false);
+	assert.equal(summaries()[1], 'Keeps the existing videos; downloads the rest again');
 	await submit.click();
-	assert.deepEqual(result.map(note => note.name), ['q', 'a']);
+	assert.deepEqual(result.notes.map(note => note.name), ['q', 'a']);
+	assert.deepEqual(plain(result.media), { images: true, videos: false, covers: true });
+	// Media toggles only for what the settings download; none: no Media section.
+	open({ images: true, videos: false, covers: true });
+	assert(field('Download images again').length && !field('Download videos again').length);
+	const bare = open({ images: false, videos: false, covers: false });
+	assert.equal(bare.contentEl.querySelectorAll('.x-clipper-update-section').length, 1);
 	// Cancel resolves with null.
-	const other = new h.UpdateSavedPostsModal(h.app, '', notes, value => { result = value; });
-	h.widgets.filter(w => w.label === 'Cancel').at(-1).click(); other.close();
+	h.widgets.find(w => w.label === 'Cancel').click(); bare.close();
 	assert.equal(result, null);
 });
 
@@ -179,4 +216,30 @@ test('Update saved posts updates only the notes the filters chose', async () => 
 	plugin.choose = () => false; const before = h.notices.length;
 	await plugin.updateSavedPosts();
 	assert.equal(h.notices.length, before);
+});
+
+test('Update saved posts can keep the existing media files instead of downloading them again', async () => {
+	const { h, plugin, state } = await saved();
+	const main = notes(h).find(f => f.content.includes('My take'));
+	const image = 'X Posts/attachments/post_42_image_1.jpg';
+	assert(main.content.includes(`![[${image}]]`)); assert.equal(h.frontmatter(main.content).cover, `[[${image}]]`);
+	state.version = 'v2';
+	const downloads = []; const request = h.mock.requestUrl;
+	h.mock.requestUrl = options => { if (!/api\.(fx|vx)twitter/.test(options.url)) downloads.push(options.url); return request(options); };
+	plugin.media = { images: false, videos: true, covers: false };
+	await plugin.updateSavedPosts();
+	assert.deepEqual(downloads, []);
+	assert(main.content.includes('My take v2')); assert(main.content.includes(`![[${image}]]`));
+	assert.equal(h.frontmatter(main.content).cover, `[[${image}]]`);
+	assert(h.files.has(image));
+	// Downloading again (the default) requests the images.
+	plugin.media = undefined;
+	await plugin.updateSavedPosts();
+	assert(downloads.some(url => url.includes('pbs.twimg.com/media/a')), downloads.join());
+	// existingFile finds a note's file by name, with or without a number.
+	const files = new Set(['A/post_1_image_1.jpg', 'A/post_1_image_10_1.png', 'A/post_1_video_1_thumb.jpg']);
+	assert.equal(h.existingFile('A/post_1_image_1', files), 'A/post_1_image_1.jpg');
+	assert.equal(h.existingFile('A/post_1_image_10', files), 'A/post_1_image_10_1.png');
+	assert.equal(h.existingFile('A/post_1_video_1', files), undefined);
+	assert.equal(h.existingFile('A/post_1_video_1_thumb', files), 'A/post_1_video_1_thumb.jpg');
 });

@@ -690,3 +690,33 @@ video[data-x-clipper-sized="true"] {
 .x-clipper-template-missing .mod-warning {
   color: var(--text-warning);
 }
+
+/* Update saved posts: collapsible sections with a one-line summary. */
+.x-clipper-update .x-clipper-update-section {
+  border-top: 1px solid var(--background-modifier-border);
+  padding: var(--size-4-2) 0;
+}
+.x-clipper-update .x-clipper-update-section > summary {
+  cursor: pointer;
+  font-weight: var(--font-semibold);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--size-4-2);
+}
+.x-clipper-update .x-clipper-update-summary {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-normal);
+}
+.x-clipper-update .x-clipper-update-section .setting-item:first-child {
+  border-top: none;
+}
+.x-clipper-update .x-clipper-update-footer {
+  border-top: 1px solid var(--background-modifier-border);
+  padding-top: var(--size-4-2);
+}
+.x-clipper-update .x-clipper-update-footer .setting-item {
+  border-top: none;
+  padding-top: 0;
+}

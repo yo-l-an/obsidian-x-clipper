@@ -55,6 +55,14 @@ export interface DownloadOptions {
 	// names and the links to them stay the same.
 	replaceable?: ReadonlySet<string>;
 	observe?: ObserveVideo;
+	// Updating a note without downloading these again: an item reuses the file
+	// the note already has (among `replaceable`), or else is skipped.
+	keep?: { images?: boolean; videos?: boolean };
+}
+// The file a note already has for `base` (as `base.ext` or `base_N.ext`).
+export function existingFile(base: string, files: ReadonlySet<string> | undefined): string | undefined {
+	const pattern = new RegExp(`^${base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?:_\\d+)?\\.[A-Za-z0-9]+$`);
+	return [...files ?? []].find((path) => pattern.test(path));
 }
 const defaultRequest: MediaRequest = (url, headers) => requestUrl({ url, method: "GET", ...(headers ? { headers } : {}) });
 // "bytes 0-8388607/57268135" → start 0 and total 57268135 (total undefined if "*").
@@ -128,9 +136,14 @@ export async function downloadMedia(post: PostData, settings: XClipperSettings, 
 	const folder = attachmentsFolder(settings);
 	for (const item of post.media) {
 		if (!(item.kind === "image" ? settings.downloadImages : settings.downloadVideos)) { items.push({ ...item, status: "skipped" }); continue; }
+		const base = `${folder}/post_${post.id}_${item.kind}_${item.index}`;
+		if (item.kind === "image" ? options.keep?.images : options.keep?.videos) {
+			const kept = existingFile(base, replaceable);
+			items.push(kept ? { ...item, status: "downloaded", localPath: kept } : { ...item, status: "skipped" });
+			continue;
+		}
 		try {
 			const url = mediaUrl(item.sourceUrl);
-			const base = `${folder}/post_${post.id}_${item.kind}_${item.index}`;
 			let saved: TFile;
 			if (item.kind === "video") saved = await saveVideo(vault, url, post, item, base, () => ensureFolder(folder), createdFiles, options);
 			else {

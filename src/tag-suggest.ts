@@ -45,45 +45,53 @@ function wordAtCaret(input: HTMLInputElement): { start: number; end: number; wor
 	return { start, end, word: value.slice(start, end) };
 }
 
-// Suggests existing tags while typing in a space-separated tags field. The word
-// being typed is completed; tags already in the field are left out. Tags that
-// start with the typed text come first, then ones containing it.
-export class TagSuggest extends AbstractInputSuggest<string> {
-	private tags?: string[];
+// Suggests words while typing in a space-separated field: the word being typed
+// is completed, as `mark` + word; words already in the field are left out.
+// Words that start with the typed text come first, then ones containing it.
+export class WordSuggest extends AbstractInputSuggest<string> {
+	private words?: string[];
 	// While suggestions show, Enter picks one (the field's own Enter waits).
 	private showing = false;
 	get isShowing(): boolean { return this.showing; }
 	open(): void { super.open(); this.showing = true; }
 	close(): void { super.close(); this.showing = false; }
-	constructor(app: App, private readonly input: HTMLInputElement, private readonly onPick: (value: string) => void) {
+	// `list` gives the words (read once, when first needed); `marks` matches the
+	// mark a typed word may start with.
+	constructor(app: App, private readonly input: HTMLInputElement, private readonly list: () => string[], private readonly mark: string, private readonly marks: RegExp, private readonly onPick: (value: string) => void) {
 		super(app, input);
 		this.limit = 20;
 	}
 	protected getSuggestions(): string[] {
-		const bare = (word: string): string => word.replace(/^[#\uff03]/, "").toLowerCase();
+		const bare = (word: string): string => word.replace(this.marks, "").toLowerCase();
 		const { start, end, word } = wordAtCaret(this.input);
 		const query = bare(word);
 		if (!query) return [];
-		// Read once per field, when first needed.
-		this.tags ??= vaultTags(this.app);
+		this.words ??= this.list();
 		const value = this.input.value;
 		const others = new Set(`${value.slice(0, start)} ${value.slice(end)}`.split(/\s+/).map(bare));
-		const candidates = this.tags.filter((tag) => !others.has(tag.toLowerCase()) && tag.toLowerCase() !== query);
+		const candidates = this.words.filter((item) => !others.has(item.toLowerCase()) && item.toLowerCase() !== query);
 		return [
-			...candidates.filter((tag) => tag.toLowerCase().startsWith(query)),
-			...candidates.filter((tag) => !tag.toLowerCase().startsWith(query) && tag.toLowerCase().includes(query)),
+			...candidates.filter((item) => item.toLowerCase().startsWith(query)),
+			...candidates.filter((item) => !item.toLowerCase().startsWith(query) && item.toLowerCase().includes(query)),
 		];
 	}
-	renderSuggestion(tag: string, el: HTMLElement): void { el.setText(`#${tag}`); }
-	selectSuggestion(tag: string): void {
+	renderSuggestion(item: string, el: HTMLElement): void { el.setText(`${this.mark}${item}`); }
+	selectSuggestion(item: string): void {
 		const { start, end } = wordAtCaret(this.input);
 		const value = this.input.value;
 		const after = value.slice(end).replace(/^ */, "");
-		const next = `${value.slice(0, start)}#${tag} ${after}`;
+		const next = `${value.slice(0, start)}${this.mark}${item} ${after}`;
 		this.input.value = next;
-		const caret = start + tag.length + 2;
+		const caret = start + this.mark.length + item.length + 1;
 		this.input.setSelectionRange(caret, caret);
 		this.onPick(next);
 		this.close();
+	}
+}
+
+// Suggests the vault's existing tags while typing in a tags field.
+export class TagSuggest extends WordSuggest {
+	constructor(app: App, input: HTMLInputElement, onPick: (value: string) => void) {
+		super(app, input, () => vaultTags(app), "#", /^[#\uff03]/, onPick);
 	}
 }

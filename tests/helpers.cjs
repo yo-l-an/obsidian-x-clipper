@@ -20,6 +20,7 @@ function harness() {
 			this.classList = { add: (...names) => names.forEach(n => this.classes.add(n)), remove: (...names) => names.forEach(n => this.classes.delete(n)), toggle: (name, on) => { if (on) this.classes.add(name); else this.classes.delete(name); } };
 		}
 		createDiv(options = {}) { return this.createEl('div', options); }
+		createSpan(options = {}) { return this.createEl('span', options); }
 		createEl(tag, options = {}) { const el = new Element(); el.parent = this; el.tag = tag; el.text = options.text || ''; for (const c of (options.cls || '').split(' ')) if (c) el.classes.add(c); this.children.push(el); return el; }
 		setText(text) { this.text = text; } appendText(text) { this.text = (this.text ?? '') + text; }
 		setAttribute(key, value) { this.attributes[key] = value; }
@@ -54,13 +55,14 @@ function harness() {
 		addOption() { return this; }
 	}
 	class Setting {
+		constructor(container) { this.settingEl = container?.createDiv ? container.createDiv() : new Element(); }
 		setName(name) { this.name = name; return this; } setDesc() { return this; }
 		setHeading() { this.heading = true; headings.push(this.name); return this; }
-		addText(callback) { const input = new Text(); input.setting = this.name; callback(input); return this; }
-		addTextArea(callback) { const input = new Text(); input.kind = 'textarea'; input.setting = this.name; callback(input); return this; }
+		addText(callback) { const input = new Text(); input.setting = this.name; input.row = this; callback(input); return this; }
+		addTextArea(callback) { const input = new Text(); input.kind = 'textarea'; input.setting = this.name; input.row = this; callback(input); return this; }
 		addButton(callback) { const button = new Button(); callback(button); return this; }
-		addToggle(callback) { const input = new Text(); input.kind = 'toggle'; input.setting = this.name; callback(input); return this; }
-		addDropdown(callback) { const input = new Text(); input.kind = 'dropdown'; input.setting = this.name; input.addOption = () => input; callback(input); return this; }
+		addToggle(callback) { const input = new Text(); input.kind = 'toggle'; input.setting = this.name; input.row = this; callback(input); return this; }
+		addDropdown(callback) { const input = new Text(); input.kind = 'dropdown'; input.setting = this.name; input.row = this; input.addOption = () => input; callback(input); return this; }
 	}
 	class Component { load() { this.loaded = true; this.onload?.(); } unload() { this.unloaded = true; this.onunload?.(); } }
 	class ItemView extends Component { constructor(leaf) { super(); this.leaf = leaf; this.app = leaf.app; this.contentEl = new Element(); } }

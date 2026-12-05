@@ -5,12 +5,12 @@ import type { XClipperSettings } from "./constants";
 import { XClipperSettingTab } from "./settings-tab";
 import { recentNoteTags } from "./tag-suggest";
 import { ClipPostModal, ExistingPostModal, ShareTagsModal, ShortLinkModal, UpdateSavedPostsModal } from "./modal";
-import type { ClipRequest, ShortLinkChoice } from "./modal";
+import type { ClipRequest, ShortLinkChoice, UpdateChoice } from "./modal";
 import { expandShortLinks, findShortLinks } from "./short-links";
 import { fetchLinkPreview } from "./link-cover";
 import { parsePostUrl, postUrlError, fetchPostData, fetchThreadIds } from "./post-source";
 import type { PostRequest } from "./post-source";
-import { attachmentsFolder, downloadMedia, downloadStill } from "./media";
+import { attachmentsFolder, downloadMedia, downloadStill, existingFile } from "./media";
 import type { DownloadOptions, ObserveVideo } from "./media";
 import { ClipProgressModal, ClipProgressPanel, downloadNotices } from "./progress";
 import type { ClipProgress } from "./progress";
@@ -22,7 +22,7 @@ import { TEMPLATE_EDITOR_VIEW, TemplateEditorModal, TemplateEditorView } from ".
 import { registerMediaSizing } from "./media-size";
 import { parseProtocolClip } from "./protocol";
 import { propertyTime } from "./update-filter";
-import type { NoteFacts } from "./update-filter";
+import type { NoteFacts, UpdateMedia } from "./update-filter";
 
 // Thrown when a post is already being saved; a batch uses it to recognize two
 // links to the same thread.
@@ -33,7 +33,7 @@ class InProgressError extends Error {
 // Totals of one batch, shown in its summary notice. `expand` keeps the answer to
 // the t.co question for the rest of the run; `updating` marks an update of the
 // saved posts (no tags are typed, so the tag history is left alone).
-type BatchState = { expanded: number; shortLinks: number; expand?: boolean; updating?: boolean };
+type BatchState = { expanded: number; shortLinks: number; expand?: boolean; updating?: boolean; media?: UpdateMedia };
 type ShortLinkSlot = { clip: number; post: PostData; set: (post: PostData) => void };
 type Templates = { settings: XClipperSettings; compiled: CompiledTemplates };
 // The note of a saved post, found by "Update saved posts", with what its filters look at.
@@ -45,6 +45,11 @@ type SavedNote = { file: TFile; url: string; thread: boolean; facts: NoteFacts }
 type ThreadPart = { post: PostData; quote?: QuoteRef };
 type QuoteRef = { existing?: TFile; post?: PostData };
 type PreparedClip = { url: string; post: PostData; thread: ThreadPart[]; existing?: TFile; quote?: QuoteRef; manualTags: string[]; settings: XClipperSettings; compiled: CompiledTemplates };
+
+// The media an update does not download again.
+function keptMedia(media: UpdateMedia | undefined): { images: boolean; videos: boolean } | undefined {
+	return media ? { images: !media.images, videos: !media.videos } : undefined;
+}
 
 export default class XClipperPlugin extends Plugin {
 	settings = normalizeSettings(undefined);
@@ -427,19 +432,22 @@ export default class XClipperPlugin extends Plugin {
 	// video thumbnail or a link preview): finds the link preview's image on the
 	// linked page when X gave none, then downloads the image with the images. On
 	// failure, the cover uses its URL.
-	private async prepareCover(data: NoteData, settings: XClipperSettings, ensure: (path: string) => Promise<void>, options: DownloadOptions, createdFiles: TFile[]): Promise<void> {
+	// `keep` (an update that does not download covers again) reuses the cover file
+	// the note already has, without reading linked pages.
+	private async prepareCover(data: NoteData, settings: XClipperSettings, ensure: (path: string) => Promise<void>, options: DownloadOptions, createdFiles: TFile[], keep = false): Promise<void> {
 		// Only looked up when the cover would show it (as a file or a URL).
 		const shown = settings.downloadImages || settings.skippedMediaMode !== "omit";
-		if (shown && !data.post.linkPreview?.imageUrl && coverWantsLinkPreview(data, settings)) {
+		if (!keep && shown && !data.post.linkPreview?.imageUrl && coverWantsLinkPreview(data, settings)) {
 			const linkPreview = await fetchLinkPreview(data.post, (url) => requestUrl({ url, method: "GET", throw: false, headers: { Accept: "text/html,application/xhtml+xml" } }));
 			if (linkPreview) data.post = { ...data.post, linkPreview };
 		}
-		data.coverPath = await this.downloadCoverStill(data, settings, ensure, options, createdFiles);
+		data.coverPath = await this.downloadCoverStill(data, settings, ensure, options, createdFiles, keep);
 	}
-	private async downloadCoverStill(data: NoteData, settings: XClipperSettings, ensure: (path: string) => Promise<void>, options: DownloadOptions, createdFiles: TFile[]): Promise<string | undefined> {
+	private async downloadCoverStill(data: NoteData, settings: XClipperSettings, ensure: (path: string) => Promise<void>, options: DownloadOptions, createdFiles: TFile[], keep: boolean): Promise<string | undefined> {
 		const source = coverSource(data, settings);
 		if (!settings.downloadImages || source?.from !== "still") return undefined;
 		const folder = attachmentsFolder(settings);
+		if (keep) return existingFile(`${folder}/post_${data.post.id}_${source.name}`, options.replaceable);
 		try { return (await downloadStill(source.url, `${folder}/post_${data.post.id}_${source.name}`, this.app.vault, () => ensure(folder), options, createdFiles)).path; }
 		catch { return undefined; }
 	}
@@ -448,16 +456,16 @@ export default class XClipperPlugin extends Plugin {
 	// Its own quote (if any) stays an inline card, so this never recurses.
 	// `target` is its note when it is updated, like a clip: rewritten and renamed
 	// in place, its attachments overwritten and its tags kept.
-	private async saveQuotedNote(post: PostData, settings: XClipperSettings, compiled: CompiledTemplates, folders: TFolder[], observe?: ObserveVideo, target?: TFile): Promise<{ file: TFile; createdFiles: TFile[]; cover?: string }> {
+	private async saveQuotedNote(post: PostData, settings: XClipperSettings, compiled: CompiledTemplates, folders: TFolder[], observe?: ObserveVideo, target?: TFile, media?: UpdateMedia): Promise<{ file: TFile; createdFiles: TFile[]; cover?: string }> {
 		const quotedSettings: XClipperSettings = { ...settings, postsFolder: quotedFolder(settings.postsFolder) };
 		await this.ensureFolderExists(quotedSettings.postsFolder, folders);
 		const previous = target ? await this.noteAttachments(target, [post.id], quotedSettings.postsFolder) : [];
 		const replaceable = new Set(previous.map((file) => file.path));
-		const batch = await downloadMedia(post, quotedSettings, this.app.vault, (path) => this.ensureFolderExists(path, folders), { observe, replaceable });
+		const batch = await downloadMedia(post, quotedSettings, this.app.vault, (path) => this.ensureFolderExists(path, folders), { observe, replaceable, keep: keptMedia(media) });
 		try {
 			const savedAt = new Date();
 			const data: NoteData = { post, media: batch.items, manualTags: target ? this.noteTags(target) : [], autoTags: postTags(post.text, settings), savedAt };
-			await this.prepareCover(data, quotedSettings, (path) => this.ensureFolderExists(path, folders), { replaceable }, batch.createdFiles);
+			await this.prepareCover(data, quotedSettings, (path) => this.ensureFolderExists(path, folders), { replaceable }, batch.createdFiles, media ? !media.covers : false);
 			const content = renderNote(data, quotedSettings, compiled);
 			let file: TFile;
 			if (target) {
@@ -560,9 +568,12 @@ export default class XClipperPlugin extends Plugin {
 		}
 	}
 
-	// Shows the caution and filters; resolves with the notes to update, or null.
-	askToUpdateSavedPosts(folder: string, notes: SavedNote[]): Promise<SavedNote[] | null> {
-		return new Promise((resolve) => new UpdateSavedPostsModal(this.app, folder, notes, resolve).open());
+	// Shows the caution, filters and media choice; resolves with them, or null.
+	askToUpdateSavedPosts(folder: string, notes: SavedNote[]): Promise<UpdateChoice<SavedNote> | null> {
+		const { downloadImages, downloadVideos, skippedMediaMode } = this.settings;
+		// Covers are downloaded with images; without them, a cover still shows as a URL (unless omitted).
+		const downloads: UpdateMedia = { images: downloadImages, videos: downloadVideos, covers: downloadImages || skippedMediaMode !== "omit" };
+		return new Promise((resolve) => new UpdateSavedPostsModal(this.app, folder, notes, downloads, resolve).open());
 	}
 
 	// The notes of saved posts directly in `folder`, by path: each one's post link
@@ -578,7 +589,8 @@ export default class XClipperPlugin extends Plugin {
 			const url = property ?? (id ? `https://x.com/i/status/${id}` : undefined);
 			if (!url) continue;
 			const thread = Number(frontmatter.thread_count) > 1 || (await this.app.vault.cachedRead(file)).includes(THREAD_SEPARATOR);
-			const facts: NoteFacts = { quoted, saved: propertyTime(frontmatter.date_saved) ?? file.stat?.ctime, posted: propertyTime(frontmatter.date_posted), tags: this.noteTags(file), properties: frontmatter };
+			const handle = typeof frontmatter.author_handle === "string" && frontmatter.author_handle.trim() ? frontmatter.author_handle.trim() : parsePostUrl(url)?.screenName || undefined;
+			const facts: NoteFacts = { quoted, saved: propertyTime(frontmatter.date_saved) ?? file.stat?.ctime, posted: propertyTime(frontmatter.date_posted), tags: this.noteTags(file), author: handle, properties: frontmatter };
 			notes.push({ file, url, thread, facts });
 		}
 		return notes.sort((a, b) => a.file.path.localeCompare(b.file.path));
@@ -594,14 +606,15 @@ export default class XClipperPlugin extends Plugin {
 		const folder = normalizeFolder(this.settings.postsFolder);
 		const saved = [...await this.savedNotes(quotedFolder(folder), true), ...await this.savedNotes(folder, false)];
 		if (!saved.length) { new Notice(`No saved posts found in ${folder ? `“${folder}”` : "the vault root"}.`); return; }
-		const notes = await this.askToUpdateSavedPosts(folder, saved);
-		if (this.updatingSavedPosts || !notes?.length) return;
+		const choice = await this.askToUpdateSavedPosts(folder, saved);
+		const notes = choice?.notes ?? [];
+		if (this.updatingSavedPosts || !notes.length) return;
 		this.updatingSavedPosts = true;
 		let stopped = false;
 		const panel = new ClipProgressPanel(() => { stopped = true; });
 		const progress = new ClipProgressModal(this.app, panel, notes.length, `Updating ${notes.length} saved ${notes.length === 1 ? "post" : "posts"}`);
 		progress.open();
-		const run: BatchState = { expanded: 0, shortLinks: 0, updating: true };
+		const run: BatchState = { expanded: 0, shortLinks: 0, updating: true, media: choice?.media };
 		const failed: { name: string; error: string }[] = [];
 		let done = 0;
 		try {
@@ -652,7 +665,7 @@ export default class XClipperPlugin extends Plugin {
 		try {
 			let post = await fetchPostData(reference, (apiUrl) => requestUrl({ url: apiUrl, method: "GET", throw: false }));
 			await this.expandShortLinksIn([{ clip: 0, post, set: (next) => { post = next; } }], run);
-			await this.saveQuotedNote(post, templates.settings, templates.compiled, [], this.observeVideos(report), note.file);
+			await this.saveQuotedNote(post, templates.settings, templates.compiled, [], this.observeVideos(report), note.file, run.media);
 		} finally {
 			this.inProgress.delete(reference.statusId);
 		}
@@ -794,7 +807,8 @@ export default class XClipperPlugin extends Plugin {
 			const ownPost = quoteNote ? { ...post, media: post.media.filter((item) => !item.quoted) } : post;
 			const replaceable = new Set(previous.map((file) => file.path));
 			const ensure = (path: string) => this.ensureFolderExists(path, folders);
-			const batch = await downloadMedia(ownPost, settings, this.app.vault, ensure, { replaceable, observe });
+			const keep = keptMedia(run?.media);
+			const batch = await downloadMedia(ownPost, settings, this.app.vault, ensure, { replaceable, observe, keep });
 			createdFiles.push(...batch.createdFiles);
 			// Later thread posts get their quoted posts' notes too; a quote without one
 			// stays a card, with its media downloaded alongside the post's.
@@ -802,7 +816,7 @@ export default class XClipperPlugin extends Plugin {
 			for (const part of clip.thread) {
 				const quote = await this.resolveQuote(part.quote, settings, compiled, folders, createdFiles, observe);
 				const own = quote.note ? { ...part.post, media: part.post.media.filter((item) => !item.quoted) } : part.post;
-				const result = await downloadMedia(own, settings, this.app.vault, ensure, { replaceable, observe });
+				const result = await downloadMedia(own, settings, this.app.vault, ensure, { replaceable, observe, keep });
 				createdFiles.push(...result.createdFiles);
 				thread.push({ post: part.post, media: result.items, ...(quote.note ? { quoteNote: quote.note.path } : {}) });
 			}
@@ -810,7 +824,7 @@ export default class XClipperPlugin extends Plugin {
 			const autoTags = normalizeTags([post, ...clip.thread.map((part) => part.post)].flatMap((item) => postTags(item.text, settings)));
 			const savedAt = new Date();
 			const data: NoteData = { post, media: batch.items, manualTags: normalizeTags([...keptTags, ...manualTags]), autoTags, savedAt, quoteNote: quoteNote?.path, quoteCover, ...(thread.length ? { thread } : {}) };
-			await this.prepareCover(data, settings, ensure, { replaceable }, createdFiles);
+			await this.prepareCover(data, settings, ensure, { replaceable }, createdFiles, run?.media ? !run.media.covers : false);
 			const content = renderNote(data, settings, compiled);
 			let file: TFile;
 			if (target) { await this.app.vault.modify(target, content); file = target; await this.renameNote(target, renderFileName(post, savedAt, settings, compiled)); }
