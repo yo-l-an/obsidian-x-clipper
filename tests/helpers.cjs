@@ -66,7 +66,8 @@ function harness() {
 	class ItemView extends Component { constructor(leaf) { super(); this.leaf = leaf; this.app = leaf.app; this.contentEl = new Element(); } }
 	class Modal { constructor(app) { this.app = app; this.contentEl = new Element(); this.modalEl = new Element(); } setTitle() {} open() { if (!this.opened) { this.opened = true; this.closed = false; this.onOpen?.(); } } close() { this.opened = false; this.closed = true; this.onClose?.(); } }
 	class TFolder { constructor(path) { this.path = path; this.children = []; } }
-	class TFile { constructor(path, content) { this.path = path; this.name = path.split('/').pop(); this.extension = this.name.split('.').pop(); this.basename = this.name.replace(/\.[^.]*$/, ''); this.content = content; } }
+	class TFile { constructor(path, content) { this.path = path; this.name = path.split('/').pop(); this.extension = this.name.split('.').pop(); this.basename = this.name.replace(/\.[^.]*$/, ''); this.content = content; this.stat = { ctime: ++fileClock, mtime: fileClock }; } }
+	let fileClock = Date.UTC(2026, 5, 1);
 	const files = new Map([['/', new TFolder('/')]]);
 	const operations = [];
 	const vault = {
@@ -120,6 +121,7 @@ function harness() {
 	class BasePlugin { constructor() { this.app = app; } async loadData() { return this.savedData; } async saveData(value) { if (this.failSettings) throw Error('settings failed'); this.savedData = value; } }
 	const mock = { Plugin: BasePlugin, PluginSettingTab: class { constructor(app, plugin) { this.app = app; this.plugin = plugin; this.containerEl = new Element(); } }, Modal, Component, ItemView, Platform: { isDesktopApp: true }, MarkdownRenderer: { render: async (app, markdown, target, path, owner) => { renderCalls.push({ markdown, path, owner }); if (app.renderHook) await app.renderHook(markdown); target.createEl('div', { text: markdown }); } }, Setting, TextComponent: Text, TextAreaComponent: Text, DropdownComponent: Dropdown, ButtonComponent: Button, TFolder, TFile,
 		AbstractInputSuggest: class { constructor(app, inputEl) { this.app = app; this.inputEl = inputEl; this.closed = 0; } open() {} close() { this.closed++; } },
+		parseFrontMatterTags: fm => { const tags = fm?.tags; return tags ? [].concat(tags).flatMap(tag => String(tag).split(/[\s,]+/)).filter(Boolean).map(tag => tag.startsWith('#') ? tag : `#${tag}`) : null; },
 		getAllTags: cache => { const tags = cache.frontmatter?.tags; return tags ? [].concat(tags).map(tag => `#${tag}`) : null; },
 		Notice: class { constructor(message) { notices.push(message); this.messageEl = new Element(); } hide() { this.hidden = true; } }, addIcon() {}, normalizePath: path => path.replace(/\\/g, '/').replace(/\/+/g, '/'),
 		parseYaml: value => yaml.load(value), stringifyYaml: value => yaml.dump(value, { lineWidth: -1 }), requestUrl: options => request(options), moment,

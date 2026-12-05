@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { harness, plain } = require('./helpers.cjs');
 
 test('typed tags and suggestion buttons share state; there is no Clear all button', async () => {
-	const h = harness(); const modal = new h.ClipPostModal(h.app, async () => {}, false, ['foo', 'bar'], ['outside']);
+	const h = harness(); const modal = new h.ClipPostModal(h.app, async () => {}, false, ['outside', 'foo', 'bar']);
 	const input = h.widgets.find(w => w.setting === 'Tags');
 	// The field starts empty; the last used tags are offered under it, not selected.
 	assert.equal(input.value, '');
@@ -40,7 +40,7 @@ test('the tags field suggests the vault\'s tags while typing', () => {
 
 test('the clip dialog keeps invalid input and sends a valid request, then closes', async () => {
 	const h = harness(); const sent = [];
-	const modal = new h.ClipPostModal(h.app, request => { sent.push(request); }, true, [], ['art'], false);
+	const modal = new h.ClipPostModal(h.app, request => { sent.push(request); }, true, ['art'], false);
 	modal.open();
 	const area = h.widgets.find(w => w.kind === 'text' && !w.setting); const submit = h.widgets.find(w => w.label === 'Clip post');
 	await area.input('https://x.com/a/status/1\nnot-a-link'); await submit.click();
@@ -266,4 +266,29 @@ test('the clip dialog fields opt out of password managers and autofill', () => {
 		const a = field.inputEl.attributes;
 		assert.equal(a.autocomplete, 'off'); assert.equal(a['data-1p-ignore'], 'true'); assert.equal(a['data-lpignore'], 'true'); assert.equal(a['data-bwignore'], 'true');
 	}
+});
+
+test('recent tags: the last typed, then the latest saved posts\' tags, then the stored history', async () => {
+	const h = harness(), plugin = new h.Plugin(); await plugin.loadSettings();
+	const note = (path, frontmatter) => h.insert(new h.TFile(path, `---\n${frontmatter}\n---\nText`));
+	h.files.set('X Posts', new h.TFolder('X Posts')); h.files.get('X Posts').parent = h.files.get('/');
+	h.files.set('X Posts/quoted', new h.TFolder('X Posts/quoted'));
+	// Created in this order; date_saved, when there, says which is newest.
+	note('X Posts/a.md', 'date_saved: 2026-01-05T10:00:00\ntags: [newest]');
+	note('X Posts/b.md', 'tags: [art, tools]');
+	note('X Posts/c.md', 'date_saved: 2026-01-01T10:00:00\ntags: oldest');
+	note('X Posts/d.md', 'date_saved: 2026-01-03T10:00:00\ntags: [middle, Art]');
+	note('X Posts/e.md', 'date_saved: 2026-01-02T10:00:00\ntags: [older]');
+	note('X Posts/f.md', 'date_saved: 2026-01-04T10:00:00\ntags: [second]');
+	note('X Posts/quoted/q.md', 'tags: [quoted]');
+	note('elsewhere.md', 'tags: [outside]');
+	// Settings reset: the 5 latest notes alone (b.md has no date_saved: its file is the newest).
+	assert.deepEqual(plain(plugin.recentTags()), ['art', 'tools', 'newest', 'second', 'middle', 'older']);
+	// With a stored history: the last typed tags first, the most used ones last.
+	plugin.settings.lastManualTags = ['typed'];
+	plugin.settings.recentTagHistory = [{ manual: ['used'], auto: [], all: ['used'] }, { manual: ['used', 'tools'], auto: [], all: ['used', 'tools'] }];
+	assert.deepEqual(plain(plugin.recentTags()), ['typed', 'art', 'tools', 'newest', 'second', 'middle', 'older', 'used']);
+	// Without the notes, the stored history still works.
+	h.app.vault.getMarkdownFiles = () => { throw Error('not ready'); };
+	assert.deepEqual(plain(plugin.recentTags()), ['typed', 'used', 'tools']);
 });

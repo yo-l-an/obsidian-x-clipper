@@ -128,7 +128,7 @@ Third post
 ```
 
 - **Several links at once,** one per line. All posts are fetched first, then one t.co question and one "already saved" question cover the whole batch, and one notice sums up the result.
-- **Tags** start empty each time; your last used and recent tags are listed under the field.
+- **Tags** start empty each time. Under the field: the tags you typed last, then the tags of the 5 latest notes in the posts folder (newest first, by `date_saved`, else by file creation), then your most used tags. Read from the notes, the suggestions come back after a settings reset.
 - **Failed links** open the dialog again to retry, with the tags you chose.
 - **Tag suggestions:** while you type in **Tags** (here and in the share dialog), the vault's existing tags are suggested, most used first. Picking one completes the word being typed.
 - **Already saved posts:** you choose **Update** or **Skip**. Update rewrites the note, overwrites its media in place and renames it. It keeps the note's tags and the links to it.

@@ -1,5 +1,6 @@
-import { AbstractInputSuggest, getAllTags } from "obsidian";
-import type { App } from "obsidian";
+import { AbstractInputSuggest, getAllTags, parseFrontMatterTags } from "obsidian";
+import { isValidTag, normalizeTags } from "./constants";
+import type { App, TFile } from "obsidian";
 
 // The vault's tags (without "#"), most used first.
 export function vaultTags(app: App): string[] {
@@ -14,6 +15,24 @@ export function vaultTags(app: App): string[] {
 		}
 	}
 	return [...counts.values()].sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag)).map((entry) => entry.tag);
+}
+
+// The tags of the latest notes in the posts folder (its own notes; quoted posts
+// are in a subfolder), newest note first. Read from the notes, so they survive
+// a reset of the plugin's settings.
+export const RECENT_NOTES = 5;
+export function recentNoteTags(app: App, postsFolder: string, notes = RECENT_NOTES): string[] {
+	const parent = postsFolder || "/";
+	// When a note was saved: its date_saved property, else when its file was created.
+	const savedAt = (file: TFile): number => {
+		const saved = app.metadataCache.getFileCache(file)?.frontmatter?.date_saved as unknown;
+		const time = typeof saved === "string" || saved instanceof Date ? new Date(saved).getTime() : NaN;
+		return Number.isNaN(time) ? file.stat?.ctime ?? 0 : time;
+	};
+	const latest = app.vault.getMarkdownFiles().filter((file) => file.parent?.path === parent)
+		.map((file) => ({ file, time: savedAt(file) })).sort((a, b) => b.time - a.time).slice(0, notes).map((entry) => entry.file);
+	const tags = latest.flatMap((file) => parseFrontMatterTags(app.metadataCache.getFileCache(file)?.frontmatter ?? null) ?? []);
+	return normalizeTags(tags).filter(isValidTag);
 }
 
 // The space-separated word around the caret in a tags field.

@@ -3,6 +3,7 @@ import type { WorkspaceLeaf } from "obsidian";
 import { X_ICON_ID, X_ICON_SVG, normalizeSettings, normalizeFolder, normalizeTags, parseManualTags, postTags, record, isValidTag, quotedFolder } from "./constants";
 import type { XClipperSettings } from "./constants";
 import { XClipperSettingTab } from "./settings-tab";
+import { recentNoteTags } from "./tag-suggest";
 import { ClipPostModal, ExistingPostModal, ShareTagsModal, ShortLinkModal } from "./modal";
 import type { ClipRequest, ShortLinkChoice } from "./modal";
 import { expandShortLinks, findShortLinks } from "./short-links";
@@ -65,7 +66,7 @@ export default class XClipperPlugin extends Plugin {
 		}
 		let tags = clip.tags;
 		if (this.settings.askTagsOnShare) {
-			const typed = await new Promise<string | null>((resolve) => new ShareTagsModal(this.app, normalizeTags([...this.settings.lastManualTags, ...this.getTopRecentTags()]), resolve).open());
+			const typed = await new Promise<string | null>((resolve) => new ShareTagsModal(this.app, this.recentTags(), resolve).open());
 			if (typed === null) return;
 			// The link's own tags (if any) are kept with the typed ones.
 			tags = [clip.tags, typed].filter((value) => value.trim()).join(" ");
@@ -113,6 +114,15 @@ export default class XClipperPlugin extends Plugin {
 		await write;
 	}
 
+	// Tags offered under the Tags field: the last ones typed, then those of the
+	// latest saved posts (read from the notes, so they survive a settings reset),
+	// then the most used in the stored history.
+	recentTags(): string[] {
+		let fromNotes: string[] = [];
+		try { fromNotes = recentNoteTags(this.app, this.settings.postsFolder); } catch { /* The stored history still works. */ }
+		return normalizeTags([...this.settings.lastManualTags, ...fromNotes, ...this.getTopRecentTags()]).filter(isValidTag);
+	}
+
 	getTopRecentTags(maxTags = 20): string[] {
 		const counts = new Map<string, { tag: string; count: number }>();
 		for (const entry of this.settings.recentTagHistory) {
@@ -134,7 +144,7 @@ export default class XClipperPlugin extends Plugin {
 	// `prefill` fills the dialog with the links that failed and the choices made for them.
 	openClipPostModal(prefill?: ClipRequest): void {
 		const submit = (request: ClipRequest): void => { void this.clipFromDialog(request); };
-		new ClipPostModal(this.app, submit, prefill?.shouldOpen ?? this.settings.openAfterSave, this.getTopRecentTags(), this.settings.lastManualTags, prefill?.thread ?? this.settings.clipThreads, prefill?.urls.join("\n") ?? "", prefill?.tags ?? "").open();
+		new ClipPostModal(this.app, submit, prefill?.shouldOpen ?? this.settings.openAfterSave, this.recentTags(), prefill?.thread ?? this.settings.clipThreads, prefill?.urls.join("\n") ?? "", prefill?.tags ?? "").open();
 	}
 
 	// Runs a clip from the dialog behind a progress dialog (a notice once that is
