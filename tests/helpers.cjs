@@ -7,7 +7,7 @@ const esbuild = require('esbuild');
 const moment = require(require.resolve('moment', { paths: [path.dirname(require.resolve('obsidian/package.json'))] }));
 const yaml = require(require.resolve('js-yaml', { paths: [path.dirname(require.resolve('eslint/package.json'))] }));
 const bundle = esbuild.buildSync({
-	stdin: { contents: 'export * from "./src/constants"; export * from "./src/article"; export * from "./src/protocol"; export * from "./src/post-source"; export * from "./src/media"; export * from "./src/media-size"; export * from "./src/note-template"; export * from "./src/template-editor"; export { default as Plugin } from "./src/main"; export { ClipPostModal, ExistingPostModal, ShareTagsModal, ShortLinkModal, liftAboveKeyboard } from "./src/modal"; export * from "./src/short-links"; export * from "./src/progress"; export * from "./src/tag-suggest"; export * from "./src/link-cover"; export { XClipperSettingTab } from "./src/settings-tab";', resolveDir: path.resolve(__dirname, '..') },
+	stdin: { contents: 'export * from "./src/constants"; export * from "./src/article"; export * from "./src/protocol"; export * from "./src/post-source"; export * from "./src/media"; export * from "./src/media-size"; export * from "./src/note-template"; export * from "./src/template-editor"; export { default as Plugin } from "./src/main"; export { ClipPostModal, ExistingPostModal, ShareTagsModal, ShortLinkModal, UpdateSavedPostsModal, liftAboveKeyboard } from "./src/modal"; export * from "./src/short-links"; export * from "./src/progress"; export * from "./src/tag-suggest"; export * from "./src/link-cover"; export * from "./src/update-filter"; export { XClipperSettingTab } from "./src/settings-tab";', resolveDir: path.resolve(__dirname, '..') },
 	bundle: true, write: false, format: 'cjs', platform: 'node', external: ['obsidian'],
 }).outputFiles[0].text;
 
@@ -44,7 +44,7 @@ function harness() {
 	}
 	class Button {
 		constructor() { this.kind = 'button'; this.buttonEl = { click: () => this.click?.() }; widgets.push(this); }
-		setIcon() { return this; } setTooltip() { return this; } setCta() { return this; }
+		setIcon() { return this; } setTooltip() { return this; } setCta() { return this; } setWarning() { this.warning = true; return this; }
 		setButtonText(text) { this.label = text; return this; }
 		setDisabled(value) { this.disabled = value; return this; }
 		onClick(callback) { this.click = callback; return this; }

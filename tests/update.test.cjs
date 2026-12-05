@@ -1,0 +1,182 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { harness, plain } = require('./helpers.cjs');
+
+const image = { status: 200, headers: { 'Content-Type': 'image/jpeg' }, arrayBuffer: new ArrayBuffer(4) };
+const notes = h => h.vault.getMarkdownFiles();
+const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+
+// Posts 42 (quoting 40) and 43, with text that can change between calls; `gone` posts answer 404.
+function api(h, state) {
+	const author = name => ({ name, screen_name: name.toLowerCase() });
+	const tweet = id => ({
+		40: { id: '40', url: 'https://x.com/carol/status/40', text: `The original ${state.version}`, author: author('Carol'), media: { all: [{ type: 'photo', url: 'https://pbs.twimg.com/media/q.jpg' }] } },
+		42: { id: '42', url: 'https://x.com/alice/status/42', text: `My take ${state.version}`, author: author('Alice'), media: { all: [{ type: 'photo', url: 'https://pbs.twimg.com/media/a.jpg' }] }, quote: { id: '40', url: 'https://x.com/carol/status/40', text: 'The original', author: author('Carol') } },
+		43: { id: '43', url: 'https://x.com/bob/status/43', text: `Also this ${state.version}`, author: author('Bob') },
+	})[id];
+	h.setRequest(async ({ url }) => {
+		const id = url.match(/status\/(\d+)/)?.[1];
+		if (/api\.(fx|vx)twitter/.test(url)) return state.gone.includes(id) ? { status: 404, json: { code: 404 } } : { status: 200, json: { tweet: tweet(id) } };
+		return image;
+	});
+}
+
+async function saved() {
+	const h = harness(), plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false;
+	const state = { version: 'v1', gone: [] }; api(h, state);
+	await plugin.clipPost('https://x.com/alice/status/42', false, '#mine');
+	await plugin.clipPost('https://x.com/bob/status/43', false, '#other');
+	const asked = [];
+	plugin.askToUpdateSavedPosts = async (folder, notes) => { asked.push([folder, notes.length, notes.filter(n => n.facts.quoted).length]); return plugin.answer === false ? null : plugin.choose ? notes.filter(plugin.choose) : notes; };
+	return { h, plugin, state, asked };
+}
+
+test('Update saved posts rewrites every saved note in place, quoted posts first, keeping tags and links', async () => {
+	const { h, plugin, state, asked } = await saved();
+	assert.equal(notes(h).length, 3);
+	const before = new Map(notes(h).map(file => [file, file.path]));
+	const main = notes(h).find(f => f.content.includes('My take'));
+	main.content += '\nMY EDIT';
+	state.version = 'v2';
+	const order = []; const modify = h.vault.modify; h.vault.modify = async (file, content) => { order.push(file.basename); return modify(file, content); };
+	await plugin.updateSavedPosts();
+	assert.deepEqual(plain(asked), [['X Posts', 3, 1]]);
+	// The same three files, rewritten (no new note), the quoted one first.
+	assert.equal(notes(h).length, 3); assert(notes(h).every(file => before.has(file)));
+	assert.match(order[0], /Carol|original/i); assert.equal(order.length, 3);
+	for (const file of notes(h)) assert.match(file.content, /v2/, file.path);
+	assert(!main.content.includes('MY EDIT'));
+	assert.deepEqual(plain(h.frontmatter(main.content).tags), ['mine']);
+	assert(main.content.includes('![[X Posts/quoted/'), 'still embeds the quoted note');
+	assert.equal(h.notices.at(-1), 'Updated 3 of 3 saved posts.');
+	// The last typed tags are left alone.
+	assert.deepEqual(plain(plugin.settings.lastManualTags), ['other']);
+});
+
+test('Update saved posts: confirmation, missing posts, nothing to update', async () => {
+	let { h, plugin, state } = await saved();
+	// Canceled: nothing is fetched.
+	plugin.answer = false; let requests = 0;
+	const request = h.mock.requestUrl; h.mock.requestUrl = options => { requests++; return request(options); };
+	state.version = 'v2';
+	await plugin.updateSavedPosts();
+	assert.equal(requests, 0); assert(notes(h).every(file => !file.content.includes('v2')));
+	// A post that is gone leaves its note unchanged; the others are updated.
+	plugin.answer = true; state.gone = ['43'];
+	const bob = notes(h).find(f => f.content.includes('Also this')), old = bob.content;
+	await plugin.updateSavedPosts();
+	assert.equal(bob.content, old);
+	assert.match(h.notices.at(-1), /^Updated 2 of 3 saved posts\. 1 left unchanged: “Also this[^”]*” \(.*404/);
+	// No saved posts.
+	h = harness(); plugin = new h.Plugin();
+	await plugin.updateSavedPosts();
+	assert.equal(h.notices.at(-1), 'No saved posts found in “X Posts”.');
+});
+
+test('Update saved posts runs behind a progress dialog that can stop after the current note', async () => {
+	const { h, plugin, state } = await saved();
+	state.version = 'v2';
+	// Opened dialogs, to find the progress dialog and its Stop button.
+	const opened = []; const open = h.ClipProgressModal.prototype.onOpen;
+	h.ClipProgressModal.prototype.onOpen = function () { opened.push(this); return open.call(this); };
+	const find = (el, text) => el.text === text ? el : el.children.map(child => find(child, text)).find(Boolean);
+	let stopAfter = 1, stop;
+	const modify = h.vault.modify; h.vault.modify = async (file, content) => {
+		await modify(file, content);
+		if (!--stopAfter) { stop = find(opened[0].contentEl, 'Stop'); stop.events.click(); }
+	};
+	await plugin.updateSavedPosts();
+	assert.equal(opened.length, 1);
+	assert.equal(stop.text, 'Stopping after this note...'); assert.equal(stop.disabled, true);
+	assert(notes(h).some(file => file.content.includes('The original v2\n')) && !notes(h).some(file => /(My take|Also this) v2/.test(file.content)));
+	assert.equal(h.notices.at(-1), 'Updated 1 of 3 saved posts. Stopped: 2 not updated.');
+	// Running twice at once is refused.
+	let release; const gate = new Promise(resolve => { release = resolve; });
+	h.vault.modify = async (file, content) => { await gate; return modify(file, content); };
+	const first = plugin.updateSavedPosts(); await tick();
+	await plugin.updateSavedPosts();
+	assert.equal(h.notices.at(-1), 'The saved posts are already being updated.');
+	release(); await first;
+	assert.equal(h.notices.at(-1), 'Updated 3 of 3 saved posts.');
+});
+
+test('saved notes: found by post_url or file name, threads recognized', async () => {
+	const h = harness(), plugin = new h.Plugin();
+	h.files.set('X Posts', new h.TFolder('X Posts')); h.files.get('X Posts').parent = h.files.get('/');
+	const add = (path, content) => h.insert(new h.TFile(path, content));
+	add('X Posts/a.md', '---\npost_url: https://x.com/alice/status/1\nthread_count: 3\n---\nText');
+	add('X Posts/Some post (2).md', 'No properties');
+	add('X Posts/c.md', '---\npost_url: https://x.com/carol/status/3\n---\n<div class="x-clipper-thread-separator">·</div>');
+	add('X Posts/notes.md', 'A note of my own');
+	assert.deepEqual(plain((await plugin.savedNotes('X Posts', false)).map(n => [n.file.name, n.url, n.thread])), [
+		['a.md', 'https://x.com/alice/status/1', true], ['c.md', 'https://x.com/carol/status/3', true], ['Some post (2).md', 'https://x.com/i/status/2', false],
+	]);
+});
+
+test('update filters: date range, tags, property, quoted notes', () => {
+	const h = harness();
+	const day = d => Date.UTC(2026, 0, d);
+	const note = (extra = {}) => ({ quoted: false, saved: day(10), posted: day(5), tags: ['art/painting', 'Tools'], properties: { author_handle: 'alice', topics: ['design', 'web'], views: 1200 }, ...extra });
+	const match = (filter, facts = note()) => h.matchesFilter(facts, { ...h.EMPTY_FILTER, ...filter });
+	assert.equal(match({}), true);
+	// Dates: inclusive bounds on the chosen date; a note without it is left out of a range.
+	assert.equal(match({ until: day(10) }), true); assert.equal(match({ until: day(9) }), false);
+	assert.equal(match({ from: day(10) }), true); assert.equal(match({ from: day(11) }), false);
+	assert.equal(match({ dateField: 'posted', until: day(6) }), true); assert.equal(match({ dateField: 'posted', from: day(6) }), false);
+	assert.equal(match({ dateField: 'posted', until: day(6) }, note({ posted: undefined })), false);
+	// Tags: any of them, case-insensitive, nested tags included, "#" optional.
+	assert.equal(match({ tags: ['#art'] }), true); assert.equal(match({ tags: ['tools'] }), true);
+	assert.equal(match({ tags: ['ar'] }), false); assert.equal(match({ tags: ['other', '#ART/painting'] }), true);
+	// Property: present, or containing the value (lists and numbers too), names case-insensitive.
+	assert.equal(match({ property: 'Author_Handle' }), true); assert.equal(match({ property: 'missing' }), false);
+	assert.equal(match({ property: 'author_handle', value: 'ALI' }), true); assert.equal(match({ property: 'author_handle', value: 'bob' }), false);
+	assert.equal(match({ property: 'topics', value: 'web' }), true); assert.equal(match({ property: 'views', value: '120' }), true);
+	// Quoted posts' notes.
+	assert.equal(match({ includeQuoted: false }, note({ quoted: true })), false);
+	assert.equal(h.propertyTime('2026-01-02T09:30:00') > 0, true); assert.equal(h.propertyTime(''), undefined); assert.equal(h.propertyTime(null), undefined);
+});
+
+test('the update dialog warns, filters and updates only the matching notes', async () => {
+	const h = harness();
+	const facts = (quoted, tags, saved) => ({ quoted, tags, saved, properties: { author_handle: quoted ? 'carol' : 'alice' } });
+	const notes = [{ name: 'q', facts: facts(true, [], Date.UTC(2026, 0, 1)) }, { name: 'a', facts: facts(false, ['art'], Date.UTC(2026, 0, 2)) }, { name: 'b', facts: facts(false, ['tools'], Date.UTC(2026, 0, 3)) }];
+	let result = 'pending';
+	const modal = new h.UpdateSavedPostsModal(h.app, 'X Posts', notes, value => { result = value; });
+	const text = el => el.text ?? '';
+	const all = el => [el, ...el.children.flatMap(all)];
+	assert(all(modal.contentEl).some(el => text(el) === 'Caution'));
+	assert(all(modal.contentEl).some(el => /many requests/.test(text(el))));
+	const field = name => h.widgets.filter(w => w.setting === name);
+	const submit = h.widgets.find(w => w.warning);
+	assert.equal(submit.label, 'Update 3 notes');
+	assert(all(modal.contentEl).some(el => text(el) === '3 of 3 saved posts in “X Posts” match.'));
+	assert.equal(field('From')[0].inputEl.type, 'datetime-local');
+	await field('Until')[0].input('2026-01-02T12:00'); assert.equal(submit.label, 'Update 2 notes');
+	await field('Tags')[0].input('#art'); assert.equal(submit.label, 'Update 1 note');
+	await field('Tags')[0].input('#nothing'); assert.equal(submit.label, 'No notes match'); assert.equal(submit.disabled, true);
+	await submit.click(); assert.equal(result, 'pending', 'nothing to update keeps the dialog open');
+	await field('Tags')[0].input('');
+	await field('Property')[0].input('author_handle'); await field('Property')[1].input('carol'); assert.equal(submit.label, 'Update 1 note');
+	await field('Quoted posts\' notes')[0].input(false); assert.equal(submit.label, 'No notes match');
+	await field('Quoted posts\' notes')[0].input(true); await field('Property')[1].input('');
+	await submit.click();
+	assert.deepEqual(result.map(note => note.name), ['q', 'a']);
+	// Cancel resolves with null.
+	const other = new h.UpdateSavedPostsModal(h.app, '', notes, value => { result = value; });
+	h.widgets.filter(w => w.label === 'Cancel').at(-1).click(); other.close();
+	assert.equal(result, null);
+});
+
+test('Update saved posts updates only the notes the filters chose', async () => {
+	const { h, plugin, state } = await saved();
+	state.version = 'v2';
+	plugin.choose = note => note.facts.tags.includes('other');
+	await plugin.updateSavedPosts();
+	assert(notes(h).some(file => file.content.includes('Also this v2')));
+	assert(!notes(h).some(file => /(My take|The original) v2\n/.test(file.content)));
+	assert.equal(h.notices.at(-1), 'Updated 1 of 1 saved post.');
+	// Choosing nothing (canceling the dialog) does nothing.
+	plugin.choose = () => false; const before = h.notices.length;
+	await plugin.updateSavedPosts();
+	assert.equal(h.notices.length, before);
+});

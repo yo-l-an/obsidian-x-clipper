@@ -2,19 +2,21 @@ import { Modal, Notice } from "obsidian";
 import type { App } from "obsidian";
 
 // What a clip reports while it runs, in order: each post is fetched, then saved.
+// Updating saved posts reports each note instead, fetched and saved in one step.
 // Saving a post may download long videos (several parts; see media.ts), each
 // reported from its start to its end.
 export type ClipEvent =
 	| { type: "fetch"; index: number; count: number }
 	| { type: "save"; index: number; count: number }
+	| { type: "update"; index: number; count: number }
 	| { type: "download-start"; video: number; author: string; total?: number; cancel: () => void }
 	| { type: "download-progress"; received: number }
 	| { type: "download-end" };
 export type ClipProgress = (event: ClipEvent) => void;
 
 interface Download { video: number; author: string; total?: number; received: number; cancel: () => void; canceling: boolean }
-// `row` holds Cancel download and the host's own buttons; without any, it is hidden.
-interface ProgressView { title: HTMLElement; bar: HTMLProgressElement; status: HTMLElement; row: HTMLElement; cancel: HTMLButtonElement; ownButtons: boolean }
+// `row` holds Cancel download, Stop and the host's own buttons; without any, it is hidden.
+interface ProgressView { title: HTMLElement; bar: HTMLProgressElement; status: HTMLElement; row: HTMLElement; cancel: HTMLButtonElement; stop?: HTMLButtonElement; ownButtons: boolean }
 
 // Fetching fills the first fifth of the bar, saving (with its downloads) the rest.
 const FETCH_SHARE = 0.2;
@@ -23,14 +25,17 @@ const megabytes = (bytes: number): string => (bytes / 1024 / 1024).toFixed(bytes
 // Progress of one clip, from the click to the end. It renders into any number of
 // places at once (attach), though a clip shows it in one place at a time.
 export class ClipProgressPanel {
-	private step: Extract<ClipEvent, { type: "fetch" | "save" }> | undefined;
+	private step: Extract<ClipEvent, { type: "fetch" | "save" | "update" }> | undefined;
 	private download: Download | undefined;
 	private filled = 0;
+	private stopping = false;
 	private readonly views = new Set<ProgressView>();
+	// `stop`, for a long run, adds a Stop button: the run ends after the current note.
+	constructor(private readonly stop?: () => void) {}
 
 	readonly report: ClipProgress = (event) => {
 		switch (event.type) {
-			case "fetch": case "save": this.step = event; break;
+			case "fetch": case "save": case "update": this.step = event; break;
 			case "download-start": this.download = { ...event, received: 0, canceling: false }; break;
 			case "download-progress": if (this.download) this.download.received = event.received; break;
 			case "download-end": this.download = undefined; break;
@@ -51,8 +56,10 @@ export class ClipProgressPanel {
 		const row = box.createDiv({ cls: "x-clipper-progress-buttons" });
 		const cancel = row.createEl("button", { text: "Cancel download", attr: { type: "button" } });
 		cancel.addEventListener("click", () => this.cancelDownload());
+		const stop = this.stop ? row.createEl("button", { text: "Stop", attr: { type: "button" } }) : undefined;
+		stop?.addEventListener("click", () => this.stopRun());
 		buttons?.(row);
-		const view = { title, bar, status, row, cancel, ownButtons: row.childElementCount > 1 };
+		const view = { title, bar, status, row, cancel, stop, ownButtons: row.childElementCount > 1 };
 		this.views.add(view);
 		this.render();
 		return () => { this.views.delete(view); box.remove(); };
@@ -65,18 +72,26 @@ export class ClipProgressPanel {
 		this.render();
 	}
 
+	private stopRun(): void {
+		if (this.stopping || !this.stop) return;
+		this.stopping = true;
+		this.stop();
+		this.render();
+	}
+
 	private fraction(): number {
 		if (!this.step) return 0;
 		const { index, count } = this.step;
 		if (this.step.type === "fetch") return FETCH_SHARE * (index - 1) / count;
 		const part = this.download?.total ? this.download.received / this.download.total : 0;
+		if (this.step.type === "update") return (index - 1 + part) / count;
 		return FETCH_SHARE + (1 - FETCH_SHARE) * (index - 1 + part) / count;
 	}
 
 	private title(): string {
 		const step = this.step;
 		const of = step && step.count > 1 ? ` ${step.index} of ${step.count}` : "";
-		const posts = step?.type === "fetch" ? `Fetching post${of}` : `Saving post${of}`;
+		const posts = step?.type === "fetch" ? `Fetching post${of}` : step?.type === "update" ? `Updating note${of}` : `Saving post${of}`;
 		if (!this.download) return step ? `${posts}...` : "Starting...";
 		const video = `video ${this.download.video} of @${this.download.author}...`;
 		return of ? `${posts}: downloading ${video}` : `Downloading ${video}`;
@@ -99,6 +114,10 @@ export class ClipProgressPanel {
 			view.cancel.toggle(Boolean(this.download));
 			view.row.toggle(Boolean(this.download) || view.ownButtons);
 			view.cancel.disabled = Boolean(this.download?.canceling);
+			if (view.stop) {
+				view.stop.disabled = this.stopping;
+				view.stop.setText(this.stopping ? "Stopping after this note..." : "Stop");
+			}
 		}
 	}
 }
@@ -136,9 +155,9 @@ type ProgressPlace = { in: "dialog"; detach: () => void } | { in: "notice"; noti
 export class ClipProgressModal extends Modal {
 	private place: ProgressPlace = { in: "nowhere" };
 	private ended = false;
-	constructor(app: App, private readonly panel: ClipProgressPanel, count: number) {
+	constructor(app: App, private readonly panel: ClipProgressPanel, count: number, title = count > 1 ? `Clipping ${count} posts` : "Clipping post") {
 		super(app);
-		this.setTitle(count > 1 ? `Clipping ${count} posts` : "Clipping post");
+		this.setTitle(title);
 	}
 	onOpen(): void {
 		const detach = this.panel.attach(this.contentEl, (row) => {

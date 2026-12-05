@@ -3,6 +3,8 @@ import { normalizeTags, parseManualTags } from "./constants";
 import { parsePostUrls } from "./post-source";
 import { errorMessage } from "./types";
 import { TagSuggest } from "./tag-suggest";
+import { EMPTY_FILTER, matchesFilter } from "./update-filter";
+import type { NoteFacts, UpdateFilter } from "./update-filter";
 
 export type ShortLinkChoice = { expand: boolean; remember: boolean };
 
@@ -28,6 +30,68 @@ export class ExistingPostModal extends Modal {
 			.addButton((button) => button.setButtonText(many ? "Update all" : "Update").setCta().onClick(() => { this.update = true; this.close(); }));
 	}
 	onClose(): void { this.resolve(this.update); }
+}
+
+// Chooses which saved posts "Update saved posts" rewrites, after a caution: by
+// date, tag or property, with or without quoted posts' notes. Resolves with the
+// matching notes, or null when canceled.
+export class UpdateSavedPostsModal<T extends { facts: NoteFacts }> extends Modal {
+	private chosen: T[] | null = null;
+	constructor(app: App, folder: string, notes: T[], private readonly resolve: (notes: T[] | null) => void) {
+		super(app);
+		this.setTitle("Update saved posts");
+		const caution = this.contentEl.createDiv({ cls: "callout", attr: { "data-callout": "warning" } });
+		caution.createDiv({ cls: "callout-title" }).createDiv({ cls: "callout-title-inner", text: "Caution" });
+		caution.createDiv({ cls: "callout-content" }).createEl("p", { text: "Each post is fetched again from X (through FxTwitter), its media downloaded again, and its note rewritten with the current template and settings. With many notes this takes a long time and makes many requests, which can get limited. Use the filters to update only the notes you need. You can stop at any time." });
+		this.contentEl.createEl("p", { text: "Tags and links to the notes are kept; your edits to the notes are lost. A post that cannot be fetched (deleted, private) leaves its note unchanged.", cls: "setting-item-description" });
+
+		const filter: UpdateFilter = { ...EMPTY_FILTER, tags: [] };
+		const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? "" : "s"}`;
+		const where = folder ? `“${folder}”` : "the vault root";
+		let summary: HTMLElement | undefined;
+		let submit: ButtonComponent | undefined;
+		const matching = (): T[] => notes.filter((note) => matchesFilter(note.facts, filter));
+		const refresh = (): void => {
+			const count = matching().length;
+			summary?.setText(`${count} of ${plural(notes.length, "saved post")} in ${where} ${count === 1 ? "matches" : "match"}.`);
+			submit?.setButtonText(count ? `Update ${plural(count, "note")}` : "No notes match").setDisabled(!count);
+		};
+		const time = (value: string): number | undefined => {
+			const parsed = value ? new Date(value).getTime() : NaN;
+			return Number.isNaN(parsed) ? undefined : parsed;
+		};
+
+		new Setting(this.contentEl).setName("Filters").setHeading();
+		new Setting(this.contentEl).setName("Date").setDesc("The date the range below uses. A note without it is left out of a range.").addDropdown((dropdown) => dropdown
+			.addOption("saved", "Saved").addOption("posted", "Posted").setValue(filter.dateField)
+			.onChange((value) => { filter.dateField = value === "posted" ? "posted" : "saved"; refresh(); }));
+		for (const [name, desc, bound] of [["From", "Empty: no start.", "from"], ["Until", "Empty: no end.", "until"]] as const) {
+			new Setting(this.contentEl).setName(name).setDesc(desc).addText((text) => {
+				text.inputEl.type = "datetime-local";
+				text.onChange((value) => { filter[bound] = time(value); refresh(); });
+			});
+		}
+		new Setting(this.contentEl).setName("Tags").setDesc("Notes with any of these tags (nested tags included). Empty: any.").addText((text) => {
+			const setTags = (value: string): void => { filter.tags = value.split(/\s+/).filter(Boolean); refresh(); };
+			text.setPlaceholder("#tag").onChange(setTags);
+			noAutofill(text.inputEl);
+			new TagSuggest(app, text.inputEl, setTags);
+		});
+		new Setting(this.contentEl).setName("Property").setDesc("Notes with this property; with a value, notes whose property contains it. Empty: any.")
+			.addText((text) => text.setPlaceholder("Name, e.g. author_handle").onChange((value) => { filter.property = value; refresh(); }))
+			.addText((text) => text.setPlaceholder("Contains (optional)").onChange((value) => { filter.value = value; refresh(); }));
+		const quoted = notes.filter((note) => note.facts.quoted).length;
+		if (quoted) {
+			new Setting(this.contentEl).setName("Quoted posts' notes").setDesc(`Also update the ${plural(quoted, "note")} in the “quoted” folder.`)
+				.addToggle((toggle) => toggle.setValue(filter.includeQuoted).onChange((value) => { filter.includeQuoted = value; refresh(); }));
+		}
+		summary = this.contentEl.createEl("p", { cls: "setting-item-description" });
+		new Setting(this.contentEl)
+			.addButton((button) => button.setButtonText("Cancel").onClick(() => this.close()))
+			.addButton((button) => { submit = button.setWarning().onClick(() => { const chosen = matching(); if (chosen.length) { this.chosen = chosen; this.close(); } }); });
+		refresh();
+	}
+	onClose(): void { this.resolve(this.chosen); }
 }
 
 // Asks before contacting t.co. Closing the dialog keeps the t.co links.

@@ -4,7 +4,7 @@ import { X_ICON_ID, X_ICON_SVG, normalizeSettings, normalizeFolder, normalizeTag
 import type { XClipperSettings } from "./constants";
 import { XClipperSettingTab } from "./settings-tab";
 import { recentNoteTags } from "./tag-suggest";
-import { ClipPostModal, ExistingPostModal, ShareTagsModal, ShortLinkModal } from "./modal";
+import { ClipPostModal, ExistingPostModal, ShareTagsModal, ShortLinkModal, UpdateSavedPostsModal } from "./modal";
 import type { ClipRequest, ShortLinkChoice } from "./modal";
 import { expandShortLinks, findShortLinks } from "./short-links";
 import { fetchLinkPreview } from "./link-cover";
@@ -14,13 +14,15 @@ import { attachmentsFolder, downloadMedia, downloadStill } from "./media";
 import type { DownloadOptions, ObserveVideo } from "./media";
 import { ClipProgressModal, ClipProgressPanel, downloadNotices } from "./progress";
 import type { ClipProgress } from "./progress";
-import { compileTemplates, coverSource, coverWantsLinkPreview, dateProperties, renderFileName, renderNote, previewData, noteCover } from "./note-template";
+import { compileTemplates, coverSource, coverWantsLinkPreview, dateProperties, renderFileName, renderNote, previewData, noteCover, THREAD_SEPARATOR } from "./note-template";
 import type { CompiledTemplates } from "./note-template";
 import { errorMessage } from "./types";
 import type { NoteData, PostData, PostReference, ThreadPost } from "./types";
 import { TEMPLATE_EDITOR_VIEW, TemplateEditorModal, TemplateEditorView } from "./template-editor";
 import { registerMediaSizing } from "./media-size";
 import { parseProtocolClip } from "./protocol";
+import { propertyTime } from "./update-filter";
+import type { NoteFacts } from "./update-filter";
 
 // Thrown when a post is already being saved; a batch uses it to recognize two
 // links to the same thread.
@@ -28,8 +30,14 @@ class InProgressError extends Error {
 	constructor(readonly postId: string) { super("This post is already being saved."); }
 }
 
-// Totals of one batch, shown in its summary notice.
-type BatchState = { expanded: number; shortLinks: number };
+// Totals of one batch, shown in its summary notice. `expand` keeps the answer to
+// the t.co question for the rest of the run; `updating` marks an update of the
+// saved posts (no tags are typed, so the tag history is left alone).
+type BatchState = { expanded: number; shortLinks: number; expand?: boolean; updating?: boolean };
+type ShortLinkSlot = { clip: number; post: PostData; set: (post: PostData) => void };
+type Templates = { settings: XClipperSettings; compiled: CompiledTemplates };
+// The note of a saved post, found by "Update saved posts", with what its filters look at.
+type SavedNote = { file: TFile; url: string; thread: boolean; facts: NoteFacts };
 // A fetched post waiting to be saved, with its quoted post (fetched or already saved).
 // `existing` is the post's note when it was clipped before and is to be updated.
 // For a thread, `post` is its first post and `thread` the rest, in order, each
@@ -42,6 +50,7 @@ export default class XClipperPlugin extends Plugin {
 	settings = normalizeSettings(undefined);
 	private settingsWrite: Promise<void> = Promise.resolve();
 	private readonly inProgress = new Set<string>();
+	private updatingSavedPosts = false;
 	private templateModal?: TemplateEditorModal;
 	private openingEditor = false;
 
@@ -52,6 +61,7 @@ export default class XClipperPlugin extends Plugin {
 		addIcon(X_ICON_ID, X_ICON_SVG);
 		this.addRibbonIcon(X_ICON_ID, "Clip post", () => this.openClipPostModal());
 		this.addCommand({ id: "clip-post", name: "Clip post", callback: () => this.openClipPostModal() });
+		this.addCommand({ id: "update-saved-posts", name: "Update saved posts", callback: () => { void this.updateSavedPosts(); } });
 		this.addCommand({ id: "edit-note-template", name: "Edit note template", callback: () => { void this.openTemplateEditor(); } });
 		this.registerObsidianProtocolHandler("x-clipper", (params) => { void this.clipFromProtocol(params); });
 		this.addSettingTab(new XClipperSettingTab(this.app, this));
@@ -266,7 +276,7 @@ export default class XClipperPlugin extends Plugin {
 	// one prompt, so a batch is asked once with its total count.
 	private async maybeExpandShortLinks(clips: PreparedClip[], run?: BatchState): Promise<void> {
 		// Every post of every clip, with a way to put its expanded copy back.
-		type Slot = { clip: number; post: PostData; set: (post: PostData) => void };
+		type Slot = ShortLinkSlot;
 		const slots: Slot[] = clips.flatMap((clip, index): Slot[] => [
 			{ clip: index, post: clip.post, set: (post) => { clip.post = post; } },
 			...(clip.quote?.post ? [{ clip: index, post: clip.quote.post, set: (post: PostData) => { if (clip.quote) clip.quote.post = post; } }] : []),
@@ -275,17 +285,25 @@ export default class XClipperPlugin extends Plugin {
 				...(part.quote?.post ? [{ clip: index, post: part.quote.post, set: (next: PostData) => { if (part.quote) part.quote.post = next; } }] : []),
 			]),
 		]);
+		await this.expandShortLinksIn(slots, run);
+	}
+	private async expandShortLinksIn(slots: ShortLinkSlot[], run?: BatchState): Promise<void> {
 		const links = slots.map((slot) => findShortLinks(slot.post));
 		const total = new Set(links.flat()).size;
 		if (!total || this.settings.expandShortLinks === "never") return;
 		if (this.settings.expandShortLinks === "ask") {
-			const posts = new Set(slots.filter((_slot, index) => links[index].length).map((slot) => slot.clip)).size;
-			const choice = await this.askToExpandShortLinks(total, run ? posts : undefined);
-			if (choice.remember) {
-				this.settings.expandShortLinks = choice.expand ? "always" : "never";
-				try { await this.saveSettings(); } catch { new Notice("Could not save the t.co link choice."); }
+			let expand = run?.expand;
+			if (expand === undefined) {
+				const posts = new Set(slots.filter((_slot, index) => links[index].length).map((slot) => slot.clip)).size;
+				const choice = await this.askToExpandShortLinks(total, run ? posts : undefined);
+				if (choice.remember) {
+					this.settings.expandShortLinks = choice.expand ? "always" : "never";
+					try { await this.saveSettings(); } catch { new Notice("Could not save the t.co link choice."); }
+				}
+				expand = choice.expand;
+				if (run) run.expand = expand;
 			}
-			if (!choice.expand) return;
+			if (!expand) return;
 		}
 		let expanded = 0;
 		const request = (url: string) => requestUrl({ url, method: "GET", throw: false, headers: { "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36" } });
@@ -428,17 +446,27 @@ export default class XClipperPlugin extends Plugin {
 
 	// Saves the quoted post like a clip, with its media in "quoted/attachments".
 	// Its own quote (if any) stays an inline card, so this never recurses.
-	private async saveQuotedNote(post: PostData, settings: XClipperSettings, compiled: CompiledTemplates, folders: TFolder[], observe?: ObserveVideo): Promise<{ file: TFile; createdFiles: TFile[]; cover?: string }> {
+	// `target` is its note when it is updated, like a clip: rewritten and renamed
+	// in place, its attachments overwritten and its tags kept.
+	private async saveQuotedNote(post: PostData, settings: XClipperSettings, compiled: CompiledTemplates, folders: TFolder[], observe?: ObserveVideo, target?: TFile): Promise<{ file: TFile; createdFiles: TFile[]; cover?: string }> {
 		const quotedSettings: XClipperSettings = { ...settings, postsFolder: quotedFolder(settings.postsFolder) };
 		await this.ensureFolderExists(quotedSettings.postsFolder, folders);
-		const batch = await downloadMedia(post, quotedSettings, this.app.vault, (path) => this.ensureFolderExists(path, folders), { observe });
+		const previous = target ? await this.noteAttachments(target, [post.id], quotedSettings.postsFolder) : [];
+		const replaceable = new Set(previous.map((file) => file.path));
+		const batch = await downloadMedia(post, quotedSettings, this.app.vault, (path) => this.ensureFolderExists(path, folders), { observe, replaceable });
 		try {
 			const savedAt = new Date();
-			const data: NoteData = { post, media: batch.items, manualTags: [], autoTags: postTags(post.text, settings), savedAt };
-			await this.prepareCover(data, quotedSettings, (path) => this.ensureFolderExists(path, folders), {}, batch.createdFiles);
+			const data: NoteData = { post, media: batch.items, manualTags: target ? this.noteTags(target) : [], autoTags: postTags(post.text, settings), savedAt };
+			await this.prepareCover(data, quotedSettings, (path) => this.ensureFolderExists(path, folders), { replaceable }, batch.createdFiles);
 			const content = renderNote(data, quotedSettings, compiled);
-			const file = await this.savePostAsNote(renderFileName(post, savedAt, quotedSettings, compiled), quotedSettings.postsFolder, content);
-			return { file, createdFiles: [file, ...batch.createdFiles], cover: noteCover(data, settings) ?? undefined };
+			let file: TFile;
+			if (target) {
+				await this.app.vault.modify(target, content);
+				file = target;
+				await this.renameNote(target, renderFileName(post, savedAt, quotedSettings, compiled));
+				await this.trashUnused(previous, target, content);
+			} else file = await this.savePostAsNote(renderFileName(post, savedAt, quotedSettings, compiled), quotedSettings.postsFolder, content);
+			return { file, createdFiles: [...(target ? [] : [file]), ...batch.createdFiles], cover: noteCover(data, settings) ?? undefined };
 		} catch (error) {
 			await this.cleanup(batch.createdFiles, []);
 			throw error;
@@ -532,6 +560,104 @@ export default class XClipperPlugin extends Plugin {
 		}
 	}
 
+	// Shows the caution and filters; resolves with the notes to update, or null.
+	askToUpdateSavedPosts(folder: string, notes: SavedNote[]): Promise<SavedNote[] | null> {
+		return new Promise((resolve) => new UpdateSavedPostsModal(this.app, folder, notes, resolve).open());
+	}
+
+	// The notes of saved posts directly in `folder`, by path: each one's post link
+	// (its post_url property, else the post ID at the end of its file name) and
+	// whether it holds a thread.
+	private async savedNotes(folder: string, quoted: boolean): Promise<SavedNote[]> {
+		const notes: SavedNote[] = [];
+		for (const file of this.app.vault.getMarkdownFiles()) {
+			if (file.parent?.path !== (folder || "/")) continue;
+			const frontmatter = record(this.app.metadataCache.getFileCache(file)?.frontmatter as unknown);
+			const property = typeof frontmatter.post_url === "string" && parsePostUrl(frontmatter.post_url) ? frontmatter.post_url : undefined;
+			const id = file.name.match(/\((\d+)\)(?: \d+)?\.md$/)?.[1];
+			const url = property ?? (id ? `https://x.com/i/status/${id}` : undefined);
+			if (!url) continue;
+			const thread = Number(frontmatter.thread_count) > 1 || (await this.app.vault.cachedRead(file)).includes(THREAD_SEPARATOR);
+			const facts: NoteFacts = { quoted, saved: propertyTime(frontmatter.date_saved) ?? file.stat?.ctime, posted: propertyTime(frontmatter.date_posted), tags: this.noteTags(file), properties: frontmatter };
+			notes.push({ file, url, thread, facts });
+		}
+		return notes.sort((a, b) => a.file.path.localeCompare(b.file.path));
+	}
+
+	// "Update saved posts": fetches the saved posts chosen in its dialog (filters)
+	// again and rewrites their notes, one after the other, behind a progress
+	// dialog with a Stop button. Quoted
+	// posts' notes go first, so the notes quoting them get their new covers. A
+	// note whose post cannot be fetched is left unchanged.
+	async updateSavedPosts(): Promise<void> {
+		if (this.updatingSavedPosts) { new Notice("The saved posts are already being updated."); return; }
+		const folder = normalizeFolder(this.settings.postsFolder);
+		const saved = [...await this.savedNotes(quotedFolder(folder), true), ...await this.savedNotes(folder, false)];
+		if (!saved.length) { new Notice(`No saved posts found in ${folder ? `“${folder}”` : "the vault root"}.`); return; }
+		const notes = await this.askToUpdateSavedPosts(folder, saved);
+		if (this.updatingSavedPosts || !notes?.length) return;
+		this.updatingSavedPosts = true;
+		let stopped = false;
+		const panel = new ClipProgressPanel(() => { stopped = true; });
+		const progress = new ClipProgressModal(this.app, panel, notes.length, `Updating ${notes.length} saved ${notes.length === 1 ? "post" : "posts"}`);
+		progress.open();
+		const run: BatchState = { expanded: 0, shortLinks: 0, updating: true };
+		const failed: { name: string; error: string }[] = [];
+		let done = 0;
+		try {
+			const templates = this.clipSettings();
+			for (const [index, note] of notes.entries()) {
+				if (stopped) break;
+				panel.report({ type: "update", index: index + 1, count: notes.length });
+				done++;
+				try {
+					// A note deleted while the update runs is skipped.
+					if (this.app.vault.getAbstractFileByPath(note.file.path) !== note.file) throw new Error("The note was deleted");
+					if (note.facts.quoted) await this.updateQuotedNote(note, templates, run, panel.report);
+					else await this.updateClippedNote(note, templates, run, panel.report);
+				} catch (error) { failed.push({ name: note.file.basename, error: errorMessage(error) }); }
+			}
+		} finally {
+			this.updatingSavedPosts = false;
+			progress.end();
+		}
+		const parts = [`Updated ${done - failed.length} of ${notes.length} saved ${notes.length === 1 ? "post" : "posts"}.`];
+		if (stopped && done < notes.length) parts.push(`Stopped: ${notes.length - done} not updated.`);
+		if (run.shortLinks) parts.push(`Expanded ${run.expanded} of ${run.shortLinks} t.co ${run.shortLinks === 1 ? "link" : "links"}.`);
+		if (failed.length) {
+			const shown = failed.slice(0, 10).map((item) => `“${item.name}” (${item.error})`);
+			if (failed.length > 10) shown.push(`and ${failed.length - 10} more`);
+			parts.push(`${failed.length} left unchanged: ${shown.join("; ")}`);
+		}
+		new Notice(parts.join(" "), failed.length ? 0 : undefined);
+	}
+
+	private async updateClippedNote(note: SavedNote, templates: Templates, run: BatchState, report: ClipProgress): Promise<void> {
+		const clip = await this.prepareClip(note.url, "", run, note.thread, templates);
+		try {
+			// Two notes of the same post: only the first one found is updated.
+			if (clip.existing !== note.file) throw new Error(clip.existing ? `“${clip.existing.basename}” is the note of the same post` : "The note of this post was not found");
+			await this.maybeExpandShortLinks([clip], run);
+			await this.saveClip(clip, report, run);
+		} finally {
+			this.inProgress.delete(clip.post.id);
+		}
+	}
+
+	private async updateQuotedNote(note: SavedNote, templates: Templates, run: BatchState, report: ClipProgress): Promise<void> {
+		const reference = parsePostUrl(note.url);
+		if (!reference) throw new Error(postUrlError(note.url));
+		if (this.inProgress.has(reference.statusId)) throw new InProgressError(reference.statusId);
+		this.inProgress.add(reference.statusId);
+		try {
+			let post = await fetchPostData(reference, (apiUrl) => requestUrl({ url: apiUrl, method: "GET", throw: false }));
+			await this.expandShortLinksIn([{ clip: 0, post, set: (next) => { post = next; } }], run);
+			await this.saveQuotedNote(post, templates.settings, templates.compiled, [], this.observeVideos(report), note.file);
+		} finally {
+			this.inProgress.delete(reference.statusId);
+		}
+	}
+
 	// The author's thread around `requested`, oldest first. A post outside a thread
 	// (or a thread that cannot be listed) is clipped on its own.
 	private async fetchThread(requested: PostData, reference: PostReference, request: PostRequest): Promise<PostData[]> {
@@ -551,10 +677,25 @@ export default class XClipperPlugin extends Plugin {
 		return posts;
 	}
 
+	// The settings and templates of a clip. An invalid saved template falls back to
+	// the default one.
+	private clipSettings(): Templates {
+		const settings: XClipperSettings = { ...this.settings, postsFolder: normalizeFolder(this.settings.postsFolder) };
+		try {
+			const compiled = compileTemplates(settings);
+			renderNote(previewData(settings), settings, compiled);
+			return { settings, compiled };
+		} catch (error) {
+			new Notice(`Invalid saved template; using the default for this clip. ${errorMessage(error)}`);
+			const fallback: XClipperSettings = { ...settings, templateMode: "default" };
+			return { settings: fallback, compiled: compileTemplates(fallback) };
+		}
+	}
+
 	// Fetches the post and its quoted post, and finds its note if it was clipped
 	// before. The post stays marked in progress until the caller has saved or
 	// skipped it.
-	private async prepareClip(url: string, tags: string, run?: BatchState, wantThread = false): Promise<PreparedClip> {
+	private async prepareClip(url: string, tags: string, run?: BatchState, wantThread = false, templates?: Templates): Promise<PreparedClip> {
 		const reference = parsePostUrl(url);
 		if (!reference) throw new Error(postUrlError(url));
 		const manualTags = parseManualTags(tags);
@@ -562,16 +703,7 @@ export default class XClipperPlugin extends Plugin {
 		this.inProgress.add(reference.statusId);
 		let prepared = false;
 		try {
-			let settings: XClipperSettings = { ...this.settings, postsFolder: normalizeFolder(this.settings.postsFolder) };
-			let compiled;
-			try {
-				compiled = compileTemplates(settings);
-				renderNote(previewData(settings), settings, compiled);
-			} catch (error) {
-				new Notice(`Invalid saved template; using the default for this clip. ${errorMessage(error)}`);
-				settings = { ...settings, templateMode: "default" };
-				compiled = compileTemplates(settings);
-			}
+			const { settings, compiled } = templates ?? this.clipSettings();
 			if (!run) new Notice("Fetching post data...");
 			const request = (apiUrl: string) => requestUrl({ url: apiUrl, method: "GET", throw: false });
 			const requested = await fetchPostData(reference, request);
@@ -693,8 +825,10 @@ export default class XClipperPlugin extends Plugin {
 			if (!run) new Notice(`${what} ${target ? "updated" : "saved"}.${media.length ? ` Media: ${media.join(", ")}.` : ""}`);
 			const errors = allMedia.filter((item) => item.status === "failed").map((item) => `${item.kind} ${item.index}: ${item.error}`);
 			if (errors.length) new Notice(`Some media${run ? ` of ${post.url}` : ""} could not be saved. ${errors.join("; ")}`);
-			try { await this.recordTagHistory(manualTags, autoTags); }
-			catch { new Notice("Note saved, but tag history could not be saved."); }
+			if (!run?.updating) {
+				try { await this.recordTagHistory(manualTags, autoTags); }
+				catch { new Notice("Note saved, but tag history could not be saved."); }
+			}
 			return file;
 		} finally {
 			await this.cleanup(committed ? [] : createdFiles, folders);

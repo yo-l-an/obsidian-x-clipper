@@ -135,6 +135,33 @@ Third post
 - **Already saved posts:** you choose **Update** or **Skip**. Update rewrites the note, overwrites its media in place and renames it. It keeps the note's tags and the links to it.
 - **Shortcuts and autofill:** Ctrl/Cmd+Enter clips. The link field grows with its content. Password managers are asked to ignore the fields.
 
+### Update saved posts
+
+- **Command "Update saved posts":** fetches saved posts again and rewrites their notes with the current template and settings, like **Update** in the clip dialog. Notes keep their tags and the links to them; your edits are lost. A post that cannot be fetched leaves its note unchanged and is listed in the final notice.
+- **Caution first:** the dialog warns that it takes a long time and makes many requests, then offers filters. The button shows how many notes match.
+- **Filters**, all optional and combined:
+  - **Date:** saved or posted date, **From** and/or **Until** a date and time. Saved uses `date_saved`, else the file's creation time; posted uses `date_posted`. A note without the date is left out of a range.
+  - **Tags:** notes with any of these tags, nested tags included, with tag suggestions.
+  - **Property:** notes with a property, or whose property contains a value (e.g. `author_handle` containing `alice`).
+  - **Quoted posts' notes:** include the notes in the `quoted` folder or not.
+- **Progress:** one note after the other, quoted posts' notes first (so the notes quoting them get their new covers), in a progress dialog with **Stop** (after the current note) and **Continue in background**.
+
+  ```text
+  ┌ Update saved posts ───────────────────────────┐
+  │ ⚠ Caution: posts are fetched again, media     │
+  │   downloaded again: long, many requests.      │
+  │ Filters                                       │
+  │ Date       [Saved ▾]                          │
+  │ From       [            ]                     │
+  │ Until      [2026-01-31 23:59]                 │
+  │ Tags       [#reading    ]                     │
+  │ Property   [author_handle] [alice]            │
+  │ Quoted posts' notes                    [on]   │
+  │ 12 of 140 saved posts in "X Posts" match.     │
+  │                  [Cancel] [Update 12 notes]   │
+  └───────────────────────────────────────────────┘
+  ```
+
 ### Templates
 
 - **Syntax:** templates use `[variable]` and `[if variable]…[/if]`, and `[name:80]` shortens a value.
