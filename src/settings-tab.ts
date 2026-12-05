@@ -1,7 +1,7 @@
 import { App, Notice, PluginSettingTab, Setting, moment } from "obsidian";
 import type XClipperPlugin from "./main";
 import { DEFAULT_DATE_FORMAT, DEFAULT_SETTINGS, normalizeFolder } from "./constants";
-import { FolderSuggest } from "./folder-suggest";
+import { FolderSuggest } from "./value-suggest";
 import { formatSavedDate, languageName } from "./note-template";
 import type { SkippedMediaMode } from "./constants";
 import { errorMessage } from "./types";

@@ -141,6 +141,17 @@ test('update filters: conditions on dates, tags, authors, properties and quoted 
 	// Every condition must match (two tag lines: both).
 	assert.equal(match([{ kind: 'tags', tags: ['art'] }, { kind: 'tags', tags: ['tools'] }]), true);
 	assert.equal(match([{ kind: 'tags', tags: ['art'] }, { kind: 'author', authors: ['bob'] }]), false);
+	// Suggestions: property names and a property's values, most frequent first, list items one by one.
+	const facts = [note(), note({ properties: { author_handle: 'bob', topics: ['web', 'ai'], Views: 3 } }), note({ properties: { author_handle: 'alice' } })];
+	assert.deepEqual(plain(h.propertyNames(facts)), ['author_handle', 'topics', 'views', 'Views']);
+	assert.deepEqual(plain(h.propertyValues(facts, 'Author_Handle')), ['alice', 'bob']);
+	assert.deepEqual(plain(h.propertyValues(facts, 'topics')), ['web', 'ai', 'design']);
+	assert.deepEqual(plain(h.propertyValues(facts, 'views')), ['1200', '3']);
+	assert.deepEqual(plain(h.propertyValues(facts, ' ')), []);
+	const field = { value: '' }, picked = [];
+	const suggest = new h.ValueSuggest(h.app, field, () => h.propertyNames(facts), value => picked.push(value));
+	assert.deepEqual(plain(suggest.getSuggestions('VI')), ['views', 'Views']); assert.deepEqual(plain(suggest.getSuggestions('o')), ['author_handle', 'topics']);
+	suggest.selectSuggestion('topics'); assert.deepEqual([field.value, picked], ['topics', ['topics']]);
 	assert.equal(h.propertyTime('2026-01-02T09:30:00') > 0, true); assert.equal(h.propertyTime(''), undefined); assert.equal(h.propertyTime(null), undefined);
 });
 
@@ -194,6 +205,7 @@ test('the update dialog: caution, filters added line by line, media, then the ma
 	type(inputs(date)[1], '2026-01-02T12:00');
 	assert.equal(summary(3), '2 notes / 3'); assert.equal(submit.text, 'Update 2 notes');
 	const tags = add('Tags'); type(inputs(tags)[0], '#art');
+	assert.deepEqual(['autocapitalize', 'autocorrect', 'spellcheck'].map(name => inputs(tags)[0].attributes[name]), ['off', 'off', 'false'], 'typed as is');
 	assert.deepEqual(listed(), ['Art post']); assert.equal(summary(3), '1 note / 3');
 	type(inputs(tags)[0], '#nothing');
 	assert.equal(submit.text, 'No notes match'); assert.equal(submit.disabled, true); assert.equal(summary(3), '0 notes / 3');

@@ -3,7 +3,8 @@ import type { ButtonComponent } from "obsidian";
 import type { App } from "obsidian";
 import { TagSuggest, WordSuggest } from "./tag-suggest";
 import { collapsibleSection } from "./section";
-import { bareHandle, matchesAll, REFETCH_ALL } from "./update-filter";
+import { ValueSuggest } from "./value-suggest";
+import { bareHandle, matchesAll, propertyNames, propertyValues, REFETCH_ALL } from "./update-filter";
 import type { Condition, ConditionKind, NoteFacts, UpdateMedia } from "./update-filter";
 
 export interface UpdateChoice<T> { notes: T[]; media: UpdateMedia }
@@ -136,7 +137,10 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 		});
 		const fields = line.createDiv({ cls: "x-clipper-filter-fields" });
 		// Password managers are asked to ignore the fields.
-		const input = (placeholder: string): HTMLInputElement => fields.createEl("input", { attr: { type: "text", placeholder, autocomplete: "off", "data-1p-ignore": "true", "data-lpignore": "true" } });
+		// Typed as is: no automatic capitals, corrections or spell check.
+		const input = (placeholder: string): HTMLInputElement => fields.createEl("input", { attr: {
+			type: "text", placeholder, autocomplete: "off", autocapitalize: "off", autocorrect: "off", spellcheck: "false", "data-1p-ignore": "true", "data-lpignore": "true",
+		} });
 		const words = (value: string): string[] => value.split(/[\s,]+/).filter(Boolean);
 		switch (condition.kind) {
 			case "date":
@@ -169,8 +173,13 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 				const name = input("Name, e.g. author_handle");
 				const value = input("Contains (optional)");
 				value.toggle(false);
-				name.addEventListener("input", () => { condition.name = name.value; value.toggle(Boolean(name.value.trim())); this.refresh(); });
-				value.addEventListener("input", () => { condition.value = value.value; this.refresh(); });
+				const setName = (text: string): void => { condition.name = text; value.toggle(Boolean(text.trim())); this.refresh(); };
+				const setValue = (text: string): void => { condition.value = text; this.refresh(); };
+				name.addEventListener("input", () => setName(name.value));
+				value.addEventListener("input", () => setValue(value.value));
+				const facts = this.notes.map((note) => note.facts);
+				new ValueSuggest(this.app, name, () => propertyNames(facts), setName);
+				new ValueSuggest(this.app, value, () => propertyValues(facts, condition.name), setValue);
 				break;
 			}
 			case "quoted": {

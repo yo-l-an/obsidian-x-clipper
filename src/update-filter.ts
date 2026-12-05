@@ -46,6 +46,31 @@ function propertyText(value: unknown): string {
 	return typeof value === "string" || typeof value === "number" || typeof value === "boolean" ? String(value) : "";
 }
 
+// Values by how many notes have them, most frequent first.
+function byCount(values: Iterable<string>): string[] {
+	const counts = new Map<string, number>();
+	for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+	return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([value]) => value);
+}
+
+// The property names of the saved notes, for suggestions.
+export function propertyNames(notes: readonly NoteFacts[]): string[] {
+	return byCount(notes.flatMap((note) => Object.keys(note.properties)));
+}
+
+// The values of property `name` (any case) in the saved notes, for suggestions:
+// each item of a list on its own.
+export function propertyValues(notes: readonly NoteFacts[], name: string): string[] {
+	const wanted = name.trim().toLowerCase();
+	if (!wanted) return [];
+	return byCount(notes.flatMap((note) => {
+		const key = Object.keys(note.properties).find((candidate) => candidate.toLowerCase() === wanted);
+		const value = key === undefined ? undefined : note.properties[key];
+		const items = Array.isArray(value) ? value.map(propertyText) : [propertyText(value)];
+		return [...new Set(items.map((item) => item.trim()).filter(Boolean))];
+	}));
+}
+
 // Whether a condition limits anything yet (a line just added does not).
 export function isActive(condition: Condition): boolean {
 	switch (condition.kind) {
