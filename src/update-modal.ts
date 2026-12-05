@@ -1,4 +1,5 @@
-import { ButtonComponent, Menu, Modal, Setting, setIcon } from "obsidian";
+import { Menu, Modal, Setting, setIcon } from "obsidian";
+import type { ButtonComponent } from "obsidian";
 import type { App } from "obsidian";
 import { TagSuggest, WordSuggest } from "./tag-suggest";
 import { bareHandle, matchesAll, REFETCH_ALL } from "./update-filter";
@@ -52,15 +53,15 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 
 		const caution = this.section("Caution", false, "x-clipper-update-caution");
 		caution.note.setText("Slow, many requests");
-		caution.body.createEl("p", { text: "Each chosen post is fetched again and its note rewritten with the current template and settings: text, properties, media and file name." });
-		caution.body.createEl("p", { text: "Kept: the note's tags and the links to it. Lost: your own edits to the note. A post that cannot be fetched (deleted, private) leaves its note unchanged." });
-		caution.body.createEl("p", { text: "Many notes take a long time and many requests, which can get limited: filter to the posts you need. You can stop at any time." });
+		caution.body.createEl("p", { cls: "setting-item-description", text: "Each chosen post is fetched again and its note rewritten with the current template and settings: text, properties, media and file name." });
+		caution.body.createEl("p", { cls: "setting-item-description", text: "Kept: the note's tags and the links to it. Lost: your own edits to the note. A post that cannot be fetched (deleted, private) leaves its note unchanged." });
+		caution.body.createEl("p", { cls: "setting-item-description", text: "Many notes take a long time and many requests, which can get limited: filter to the posts you need. You can stop at any time." });
 
 		// "Add a filter" sits in the header, in place of a summary; it opens the
 		// section rather than folding it.
 		const filters = this.section("Filters", true);
 		const lines = filters.body.createDiv({ cls: "x-clipper-filters" });
-		const add = filters.note.createEl("button", { cls: "x-clipper-filter-add", attr: { type: "button" } });
+		const add = filters.control.createEl("button", { cls: "x-clipper-filter-add", attr: { type: "button" } });
 		setIcon(add.createSpan({ cls: "x-clipper-filter-add-icon" }), "plus");
 		add.createSpan({ text: "Add a filter" });
 		add.addEventListener("click", (event: MouseEvent) => {
@@ -79,16 +80,16 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 		const matching = this.section("Matching notes", true);
 		const list = matching.body.createDiv({ cls: "x-clipper-update-list" });
 
-		// The buttons sit in the dialog's footer, after its scrolling content, like
-		// Obsidian's own dialogs.
-		const buttons = this.modalEl.createDiv({ cls: "modal-button-container" });
-		new ButtonComponent(buttons).setButtonText("Cancel").onClick(() => this.close());
-		const submit = new ButtonComponent(buttons).setCta().onClick(() => {
-			const chosen = this.matching();
-			if (!chosen.length) return;
-			this.chosen = { notes: chosen, media: { ...this.media } };
-			this.close();
-		});
+		// The buttons, side by side at the end, like the clip dialog's.
+		let submit!: ButtonComponent;
+		new Setting(this.contentEl)
+			.addButton((button) => button.setButtonText("Cancel").onClick(() => this.close()))
+			.addButton((button) => (submit = button).setCta().onClick(() => {
+				const chosen = this.matching();
+				if (!chosen.length) return;
+				this.chosen = { notes: chosen, media: { ...this.media } };
+				this.close();
+			}));
 
 		this.refresh = () => {
 			const kept = kinds.filter((kind) => !this.media[kind]);
@@ -104,15 +105,20 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 
 	private matching(): T[] { return this.notes.filter((note) => matchesAll(note.facts, this.conditions)); }
 
-	// A collapsible section: a chevron, its title and a one-line summary (`note`).
-	private section(title: string, open: boolean, cls = ""): { details: HTMLDetailsElement; body: HTMLElement; note: HTMLElement } {
+	// A collapsible section whose header is a setting row, like the clip dialog's:
+	// a chevron and its title, a one-line summary under it (`note`) and, on the
+	// right, its control (`control`).
+	private section(title: string, open: boolean, cls = ""): { details: HTMLDetailsElement; body: HTMLElement; note: HTMLElement; control: HTMLElement } {
 		const details = this.contentEl.createEl("details", { cls: `x-clipper-update-section ${cls}`.trim() });
 		details.open = open;
-		const summary = details.createEl("summary");
-		setIcon(summary.createSpan({ cls: "x-clipper-update-chevron" }), "chevron-right");
-		summary.createSpan({ cls: "x-clipper-update-title", text: title });
-		const note = summary.createSpan({ cls: "x-clipper-update-summary" });
-		return { details, body: details.createDiv({ cls: "x-clipper-update-body" }), note };
+		const summary = details.createEl("summary", { cls: "setting-item" });
+		const info = summary.createDiv({ cls: "setting-item-info" });
+		const name = info.createDiv({ cls: "setting-item-name" });
+		setIcon(name.createSpan({ cls: "x-clipper-update-chevron" }), "chevron-right");
+		name.createSpan({ cls: "x-clipper-update-title", text: title });
+		const note = info.createDiv({ cls: "setting-item-description x-clipper-update-summary" });
+		const control = summary.createDiv({ cls: "setting-item-control" });
+		return { details, body: details.createDiv({ cls: "x-clipper-update-body" }), note, control };
 	}
 
 	// "Add a filter": every filter, but one quoted posts' filter at most, and only
@@ -132,7 +138,7 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 		this.conditions.push(condition);
 		const line = lines.createDiv({ cls: "x-clipper-filter" });
 		const head = line.createDiv({ cls: "x-clipper-filter-head" });
-		head.createSpan({ cls: "x-clipper-filter-name", text: title });
+		head.createSpan({ cls: "setting-item-name x-clipper-filter-name", text: title });
 		const remove = head.createEl("button", { cls: "clickable-icon x-clipper-filter-remove", attr: { type: "button", "aria-label": "Remove filter" } });
 		setIcon(remove, "x");
 		remove.addEventListener("click", () => {
@@ -147,7 +153,7 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 		switch (condition.kind) {
 			case "date":
 				for (const bound of ["from", "until"] as const) {
-					const field = fields.createEl("label", { cls: "x-clipper-filter-bound" });
+					const field = fields.createEl("label", { cls: "setting-item-description x-clipper-filter-bound" });
 					field.createSpan({ text: bound === "from" ? "From" : "Until" });
 					const el = field.createEl("input", { attr: { type: "datetime-local" } });
 					el.addEventListener("input", () => {

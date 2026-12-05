@@ -138,7 +138,7 @@ Third post
 ### Update saved posts
 
 - **Command "Update saved posts":** fetches saved posts again and rewrites their notes with the current template and settings, like **Update** in the clip dialog. Notes keep their tags and the links to them; your edits are lost. A post that cannot be fetched leaves its note unchanged and is listed in the final notice.
-- **Dialog:** collapsible sections, each with a chevron and a one-line summary, then Obsidian's own **Cancel** and **Update** buttons, side by side in the dialog's footer (only the sections scroll). **Update** is the main (accent) button, shows the count ("Update 12 notes") and is disabled when nothing matches.
+- **Dialog:** in the same style as **Clip post**: collapsible sections whose headers are setting rows (chevron and title, a one-line summary under it), Obsidian's own fields and toggles, then **Cancel** and **Update** side by side at the end. **Update** is the main (accent) button, shows the count ("Update 12 notes") and is disabled when nothing matches.
 - **Caution** (closed, "Slow, many requests"): what is rewritten, what is kept (tags, links to the note) and lost (your edits), and that many notes take long and make many requests. You can stop at any time.
 - **Filters** (open): **Add a filter**, on the right of the section's header, opens a menu and adds a line (it opens the section if closed); each line has a remove button. No filter updates all posts; a note must match every line, and an empty line does not filter.
   - **Saved date** / **Posted date:** **From** and/or **Until** a date and time. Saved uses `date_saved`, else the file's creation time; posted uses `date_posted`. A note without the date is left out.

@@ -691,37 +691,26 @@ video[data-x-clipper-sized="true"] {
   color: var(--text-warning);
 }
 
-/* Update saved posts: collapsible sections (chevron, title, one-line summary). */
-/* Only the content scrolls; the buttons stay in the footer. */
-.x-clipper-update {
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-.x-clipper-update > .modal-content {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-}
-.x-clipper-update > .modal-button-container {
-  flex-shrink: 0;
-  margin-top: 0;
-  padding-top: var(--size-4-3);
-  border-top: 1px solid var(--background-modifier-border);
-}
-.x-clipper-update .x-clipper-update-section {
-  border-top: 1px solid var(--background-modifier-border);
-}
+/* Update saved posts: collapsible sections whose headers are setting rows,
+   like the clip dialog's (chevron and title, summary under it, control). */
 .x-clipper-update .x-clipper-update-section > summary {
   list-style: none;
   cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: var(--size-4-2);
-  padding: var(--size-4-3) 0;
 }
 .x-clipper-update .x-clipper-update-section > summary::-webkit-details-marker {
   display: none;
+}
+.x-clipper-update .x-clipper-update-section > summary .setting-item-name {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+}
+.x-clipper-update .x-clipper-update-section > summary .setting-item-control:empty,
+.x-clipper-update .x-clipper-update-summary:empty {
+  display: none;
+}
+.x-clipper-update .x-clipper-update-section > summary .setting-item-description {
+  padding-inline-start: calc(var(--icon-s) + var(--size-4-2));
 }
 .x-clipper-update .x-clipper-update-chevron {
   display: flex;
@@ -735,71 +724,47 @@ video[data-x-clipper-sized="true"] {
 .x-clipper-update details[open] > summary .x-clipper-update-chevron {
   transform: rotate(90deg);
 }
-.x-clipper-update .x-clipper-update-title {
-  font-weight: var(--font-semibold);
+.x-clipper-update .x-clipper-update-caution > summary .setting-item-name {
+  color: var(--text-warning);
 }
-.x-clipper-update .x-clipper-update-summary {
-  margin-inline-start: auto;
-  color: var(--text-muted);
-  font-size: var(--font-ui-small);
-  text-align: end;
+.x-clipper-update .x-clipper-update-caution > summary .x-clipper-update-chevron {
+  color: inherit;
 }
 .x-clipper-update .x-clipper-update-body {
   padding-bottom: var(--size-4-3);
 }
+.x-clipper-update .x-clipper-update-body > p {
+  margin: 0 0 var(--size-4-2);
+}
 .x-clipper-update .x-clipper-update-body:has(> .x-clipper-filters:empty) {
   display: none;
 }
-.x-clipper-update .x-clipper-update-body > p {
-  margin: 0 0 var(--size-4-2);
-  font-size: var(--font-ui-small);
-}
-.x-clipper-update .x-clipper-update-caution > summary .x-clipper-update-title,
-.x-clipper-update .x-clipper-update-caution > summary .x-clipper-update-chevron {
-  color: var(--text-warning);
-}
-.x-clipper-update .x-clipper-update-body .setting-item {
-  border-top: none;
-  padding: var(--size-4-1) 0;
-}
 
-/* Filter lines: name and remove button, then the fields. */
+/* Filter lines: name and remove button, then the fields (full width). */
 .x-clipper-update .x-clipper-filters {
   display: flex;
   flex-direction: column;
-  gap: var(--size-4-2);
-}
-.x-clipper-update .x-clipper-filter {
-  padding: var(--size-4-2) var(--size-4-3);
-  border-radius: var(--radius-m);
-  background: var(--background-secondary);
+  gap: var(--size-4-4);
 }
 .x-clipper-update .x-clipper-filter-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: var(--font-ui-small);
-  font-weight: var(--font-semibold);
-  color: var(--text-muted);
 }
 .x-clipper-update .x-clipper-filter-fields {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: var(--size-4-2);
-  margin-top: var(--size-4-1);
+  margin-top: var(--size-4-2);
 }
 .x-clipper-update .x-clipper-filter-fields > input,
 .x-clipper-update .x-clipper-filter-fields > select {
-  flex: 1 1 10em;
-  min-width: 0;
+  width: 100%;
 }
 .x-clipper-update .x-clipper-filter-bound {
-  flex: 1 1 12em;
   display: flex;
   align-items: center;
-  gap: var(--size-4-2);
-  font-size: var(--font-ui-small);
-  color: var(--text-muted);
+  gap: var(--size-4-3);
 }
 .x-clipper-update .x-clipper-filter-bound > span {
   min-width: 3.25em;
@@ -812,7 +777,6 @@ video[data-x-clipper-sized="true"] {
   display: inline-flex;
   align-items: center;
   gap: var(--size-4-1);
-  font-size: var(--font-ui-small);
 }
 .x-clipper-update .x-clipper-filter-add-icon {
   display: flex;
@@ -825,10 +789,10 @@ video[data-x-clipper-sized="true"] {
 /* The matching notes: a scrolling list, right above the buttons; quoted posts'
    notes last, in a collapsible group. */
 .x-clipper-update .x-clipper-update-list {
-  max-height: 14em;
+  max-height: 16em;
   overflow-y: auto;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-m);
+  background: var(--background-modifier-form-field);
+  border-radius: var(--radius-l);
 }
 .x-clipper-update .x-clipper-update-list ul {
   list-style: none;

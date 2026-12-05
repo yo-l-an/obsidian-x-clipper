@@ -165,7 +165,7 @@ test('the update dialog: caution, filters added line by line, media, then the ma
 	// Caution (closed, with what is kept and lost), Filters, Media (closed), Matching notes last, then the buttons.
 	assert.deepEqual(titles(), ['Caution', 'Filters', 'Media', 'Matching notes']);
 	assert.deepEqual(sections.map(s => s.open), [false, true, false, true]);
-	assert(sections.every(s => s.children[0].children[0].icon === 'chevron-right'));
+	assert(sections.every(s => find('x-clipper-update-chevron', s.children[0])[0].icon === 'chevron-right' && s.children[0].classes.has('setting-item')));
 	assert.equal(summary(0), 'Slow, many requests');
 	assert(all(sections[0]).some(el => /Kept: the note's tags and the links to it\. Lost: your own edits/.test(el.text)));
 	assert.equal(find('x-clipper-filter-add', sections[1].children[0]).length, 1, 'Add a filter is in the Filters header, without a count'); assert.equal(summary(1), ''); assert.equal(summary(3), '3 notes / 3');
@@ -177,7 +177,7 @@ test('the update dialog: caution, filters added line by line, media, then the ma
 	assert.match(find('x-clipper-update-details')[2].text, /^@carol · saved .*2026$/);
 	quotedGroup().open = true; quotedGroup().events.toggle();
 	// Native buttons; the primary one is not destructive.
-	assert.equal(modal.modalEl.querySelectorAll('.modal-button-container').length, 1); assert.equal(find('modal-button-container').length, 0, 'the buttons are in the footer, not the scrolling content');
+	assert.equal(modal.contentEl.children.at(-1).classes.has('x-clipper-update-section'), false, 'the buttons come last, in a setting row');
 	assert.deepEqual(buttons.map(b => b.label), ['Cancel', 'Update 3 notes']); assert.equal(submit.warning, undefined);
 	// Media toggles have no descriptions.
 	assert.deepEqual(h.widgets.filter(w => w.kind === 'toggle').map(w => w.setting), ['Download images again', 'Download videos again', 'Download covers again']);
