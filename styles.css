@@ -706,6 +706,7 @@ video[data-x-clipper-sized="true"] {
   gap: var(--size-4-2);
 }
 .x-clipper-update .x-clipper-update-section > summary .setting-item-control:empty,
+.x-clipper-update .x-clipper-update-section:not([open]) > summary .setting-item-control,
 .x-clipper-update .x-clipper-update-summary:empty {
   display: none;
 }
@@ -730,8 +731,12 @@ video[data-x-clipper-sized="true"] {
 .x-clipper-update .x-clipper-update-caution > summary .x-clipper-update-chevron {
   color: inherit;
 }
-.x-clipper-update .x-clipper-update-body {
-  padding-bottom: var(--size-4-3);
+/* An open section ends with some space before the next one. */
+.x-clipper-update .x-clipper-update-section[open] {
+  padding-bottom: var(--size-4-6);
+}
+.x-clipper-update .x-clipper-update-body .setting-item {
+  border-top: none;
 }
 .x-clipper-update .x-clipper-update-body > p {
   margin: 0 0 var(--size-4-2);
@@ -740,11 +745,16 @@ video[data-x-clipper-sized="true"] {
   display: none;
 }
 
-/* Filter lines: name and remove button, then the fields (full width). */
+/* Filter lines, each in a box: name and remove button, then the fields (full width). */
 .x-clipper-update .x-clipper-filters {
   display: flex;
   flex-direction: column;
-  gap: var(--size-4-4);
+  gap: var(--size-4-2);
+}
+.x-clipper-update .x-clipper-filter {
+  padding: var(--size-4-2) var(--size-4-3) var(--size-4-3);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-l);
 }
 .x-clipper-update .x-clipper-filter-head {
   display: flex;

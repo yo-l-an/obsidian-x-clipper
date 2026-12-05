@@ -184,7 +184,7 @@ test('the update dialog: caution, filters added line by line, media, then the ma
 	// Add a filter: a menu of filters; each adds a line.
 	const click = () => { let stopped = 0; find('x-clipper-filter-add')[0].events.click({ preventDefault() { stopped++; }, stopPropagation() { stopped++; } }); assert.equal(stopped, 2, 'the header does not fold'); };
 	const add = title => { click(); const menu = h.menus.at(-1); assert(menu.shown); menu.items.find(i => i.title === title).click(); return find('x-clipper-filter').at(-1); };
-	sections[1].open = false; click(); assert.equal(sections[1].open, true, 'adding a filter opens the section');
+	click();
 	assert.deepEqual(h.menus.at(-1).items.map(i => i.title), ['Saved date', 'Posted date', 'Tags', 'Author', 'Property', 'Quoted posts\' notes']);
 	const inputs = line => all(line).filter(el => el.tag === 'input');
 	const type = (el, value) => { el.value = value; el.events.input(); };

@@ -57,8 +57,8 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 		caution.body.createEl("p", { cls: "setting-item-description", text: "Kept: the note's tags and the links to it. Lost: your own edits to the note. A post that cannot be fetched (deleted, private) leaves its note unchanged." });
 		caution.body.createEl("p", { cls: "setting-item-description", text: "Many notes take a long time and many requests, which can get limited: filter to the posts you need. You can stop at any time." });
 
-		// "Add a filter" sits in the header, in place of a summary; it opens the
-		// section rather than folding it.
+		// "Add a filter" sits in the header (shown while the section is open); a
+		// click on it does not fold the section.
 		const filters = this.section("Filters", true);
 		const lines = filters.body.createDiv({ cls: "x-clipper-filters" });
 		const add = filters.control.createEl("button", { cls: "x-clipper-filter-add", attr: { type: "button" } });
@@ -67,7 +67,6 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 		add.addEventListener("click", (event: MouseEvent) => {
 			event.preventDefault();
 			event.stopPropagation();
-			filters.details.open = true;
 			this.filterMenu(lines).showAtMouseEvent(event);
 		});
 
@@ -108,7 +107,7 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 	// A collapsible section whose header is a setting row, like the clip dialog's:
 	// a chevron and its title, a one-line summary under it (`note`) and, on the
 	// right, its control (`control`).
-	private section(title: string, open: boolean, cls = ""): { details: HTMLDetailsElement; body: HTMLElement; note: HTMLElement; control: HTMLElement } {
+	private section(title: string, open: boolean, cls = ""): { body: HTMLElement; note: HTMLElement; control: HTMLElement } {
 		const details = this.contentEl.createEl("details", { cls: `x-clipper-update-section ${cls}`.trim() });
 		details.open = open;
 		const summary = details.createEl("summary", { cls: "setting-item" });
@@ -118,7 +117,7 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 		name.createSpan({ cls: "x-clipper-update-title", text: title });
 		const note = info.createDiv({ cls: "setting-item-description x-clipper-update-summary" });
 		const control = summary.createDiv({ cls: "setting-item-control" });
-		return { details, body: details.createDiv({ cls: "x-clipper-update-body" }), note, control };
+		return { body: details.createDiv({ cls: "x-clipper-update-body" }), note, control };
 	}
 
 	// "Add a filter": every filter, but one quoted posts' filter at most, and only
