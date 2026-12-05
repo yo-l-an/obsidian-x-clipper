@@ -692,6 +692,23 @@ video[data-x-clipper-sized="true"] {
 }
 
 /* Update saved posts: collapsible sections (chevron, title, one-line summary). */
+/* Only the content scrolls; the buttons stay in the footer. */
+.x-clipper-update {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.x-clipper-update > .modal-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+}
+.x-clipper-update > .modal-button-container {
+  flex-shrink: 0;
+  margin-top: 0;
+  padding-top: var(--size-4-3);
+  border-top: 1px solid var(--background-modifier-border);
+}
 .x-clipper-update .x-clipper-update-section {
   border-top: 1px solid var(--background-modifier-border);
 }
@@ -729,6 +746,9 @@ video[data-x-clipper-sized="true"] {
 }
 .x-clipper-update .x-clipper-update-body {
   padding-bottom: var(--size-4-3);
+}
+.x-clipper-update .x-clipper-update-body:has(> .x-clipper-filters:empty) {
+  display: none;
 }
 .x-clipper-update .x-clipper-update-body > p {
   margin: 0 0 var(--size-4-2);

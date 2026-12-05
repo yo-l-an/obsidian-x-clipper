@@ -1,5 +1,5 @@
-import { Menu, Modal, Setting, setIcon } from "obsidian";
-import type { App, ButtonComponent } from "obsidian";
+import { ButtonComponent, Menu, Modal, Setting, setIcon } from "obsidian";
+import type { App } from "obsidian";
 import { TagSuggest, WordSuggest } from "./tag-suggest";
 import { bareHandle, matchesAll, REFETCH_ALL } from "./update-filter";
 import type { Condition, ConditionKind, NoteFacts, UpdateMedia } from "./update-filter";
@@ -79,15 +79,16 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 		const matching = this.section("Matching notes", true);
 		const list = matching.body.createDiv({ cls: "x-clipper-update-list" });
 
-		let submit!: ButtonComponent;
-		new Setting(this.contentEl)
-			.addButton((button) => button.setButtonText("Cancel").onClick(() => this.close()))
-			.addButton((button) => (submit = button).setCta().onClick(() => {
-				const chosen = this.matching();
-				if (!chosen.length) return;
-				this.chosen = { notes: chosen, media: { ...this.media } };
-				this.close();
-			}));
+		// The buttons sit in the dialog's footer, after its scrolling content, like
+		// Obsidian's own dialogs.
+		const buttons = this.modalEl.createDiv({ cls: "modal-button-container" });
+		new ButtonComponent(buttons).setButtonText("Cancel").onClick(() => this.close());
+		const submit = new ButtonComponent(buttons).setCta().onClick(() => {
+			const chosen = this.matching();
+			if (!chosen.length) return;
+			this.chosen = { notes: chosen, media: { ...this.media } };
+			this.close();
+		});
 
 		this.refresh = () => {
 			const kept = kinds.filter((kind) => !this.media[kind]);

@@ -177,6 +177,7 @@ test('the update dialog: caution, filters added line by line, media, then the ma
 	assert.match(find('x-clipper-update-details')[2].text, /^@carol · saved .*2026$/);
 	quotedGroup().open = true; quotedGroup().events.toggle();
 	// Native buttons; the primary one is not destructive.
+	assert.equal(modal.modalEl.querySelectorAll('.modal-button-container').length, 1); assert.equal(find('modal-button-container').length, 0, 'the buttons are in the footer, not the scrolling content');
 	assert.deepEqual(buttons.map(b => b.label), ['Cancel', 'Update 3 notes']); assert.equal(submit.warning, undefined);
 	// Media toggles have no descriptions.
 	assert.deepEqual(h.widgets.filter(w => w.kind === 'toggle').map(w => w.setting), ['Download images again', 'Download videos again', 'Download covers again']);
