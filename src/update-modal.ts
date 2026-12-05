@@ -1,5 +1,5 @@
 import { Menu, Modal, Setting, setIcon } from "obsidian";
-import type { App } from "obsidian";
+import type { App, ButtonComponent } from "obsidian";
 import { TagSuggest, WordSuggest } from "./tag-suggest";
 import { bareHandle, isActive, matchesAll, REFETCH_ALL } from "./update-filter";
 import type { Condition, ConditionKind, NoteFacts, UpdateMedia } from "./update-filter";
@@ -41,6 +41,8 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 	private readonly conditions: Condition[] = [];
 	private readonly media: UpdateMedia = { ...REFETCH_ALL };
 	private readonly refresh: () => void;
+	// Whether the quoted posts' notes are shown in the list (kept across refreshes).
+	private quotedOpen = false;
 
 	// `downloads`: which kinds of media the settings download (others get no toggle).
 	constructor(app: App, private readonly notes: T[], private readonly downloads: UpdateMedia, private readonly resolve: (choice: UpdateChoice<T> | null) => void) {
@@ -68,17 +70,17 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 		}
 
 		const matching = this.section("Matching notes", true);
-		const list = matching.body.createEl("ul", { cls: "x-clipper-update-list" });
+		const list = matching.body.createDiv({ cls: "x-clipper-update-list" });
 
-		const buttons = this.contentEl.createDiv({ cls: "modal-button-container" });
-		buttons.createEl("button", { text: "Cancel", attr: { type: "button" } }).addEventListener("click", () => this.close());
-		const submit = buttons.createEl("button", { cls: "mod-warning", attr: { type: "button" } });
-		submit.addEventListener("click", () => {
-			const chosen = this.matching();
-			if (!chosen.length) return;
-			this.chosen = { notes: chosen, media: { ...this.media } };
-			this.close();
-		});
+		let submit!: ButtonComponent;
+		new Setting(this.contentEl)
+			.addButton((button) => button.setButtonText("Cancel").onClick(() => this.close()))
+			.addButton((button) => (submit = button).setCta().onClick(() => {
+				const chosen = this.matching();
+				if (!chosen.length) return;
+				this.chosen = { notes: chosen, media: { ...this.media } };
+				this.close();
+			}));
 
 		this.refresh = () => {
 			const active = this.conditions.filter(isActive).length;
@@ -88,8 +90,8 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 			const matched = this.matching();
 			matching.note.setText(`${plural(matched.length, "note")} / ${notes.length}`);
 			this.renderList(list, matched);
-			submit.setText(matched.length ? `Update ${plural(matched.length, "note")}` : "No notes match");
-			submit.disabled = !matched.length;
+			submit.setButtonText(matched.length ? `Update ${plural(matched.length, "note")}` : "No notes match");
+			submit.setDisabled(!matched.length);
 		};
 		this.refresh();
 	}
@@ -182,19 +184,35 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 		this.refresh();
 	}
 
-	// The matching notes, each with its author, saved date and folder; the first 100.
+	// The matching notes, each with its author and saved date: the clipped ones,
+	// then the quoted posts' notes in a collapsible group; the first 100 of each.
 	private renderList(list: HTMLElement, matched: T[]): void {
-		const LIMIT = 100;
 		list.empty();
-		if (!matched.length) { list.createEl("li", { cls: "x-clipper-update-empty", text: "No saved post matches these filters." }); return; }
+		if (!matched.length) { list.createDiv({ cls: "x-clipper-update-empty", text: "No saved post matches these filters." }); return; }
+		const own = matched.filter((note) => !note.facts.quoted);
+		const quoted = matched.filter((note) => note.facts.quoted);
+		if (own.length) this.renderNotes(list.createEl("ul"), own);
+		if (!quoted.length) return;
+		const group = list.createEl("details", { cls: "x-clipper-update-quoted" });
+		group.open = this.quotedOpen;
+		group.addEventListener("toggle", () => { this.quotedOpen = group.open; });
+		const summary = group.createEl("summary");
+		setIcon(summary.createSpan({ cls: "x-clipper-update-chevron" }), "chevron-right");
+		summary.createSpan({ cls: "x-clipper-update-title", text: "Quoted posts' notes" });
+		summary.createSpan({ cls: "x-clipper-update-summary", text: plural(quoted.length, "note") });
+		this.renderNotes(group.createEl("ul"), quoted);
+	}
+
+	private renderNotes(list: HTMLElement, notes: T[]): void {
+		const LIMIT = 100;
 		const date = (time: number): string => new Date(time).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
-		for (const note of matched.slice(0, LIMIT)) {
+		for (const note of notes.slice(0, LIMIT)) {
 			const item = list.createEl("li");
 			item.createSpan({ cls: "x-clipper-update-name", text: note.label });
-			const details = [note.facts.author ? `@${note.facts.author.replace(/^[@＠]/, "")}` : "", note.facts.saved !== undefined ? `saved ${date(note.facts.saved)}` : "", note.facts.quoted ? "quoted" : ""].filter(Boolean);
+			const details = [note.facts.author ? `@${note.facts.author.replace(/^[@＠]/, "")}` : "", note.facts.saved !== undefined ? `saved ${date(note.facts.saved)}` : ""].filter(Boolean);
 			if (details.length) item.createSpan({ cls: "x-clipper-update-details", text: details.join(" · ") });
 		}
-		if (matched.length > LIMIT) list.createEl("li", { cls: "x-clipper-update-empty", text: `and ${matched.length - LIMIT} more` });
+		if (notes.length > LIMIT) list.createEl("li", { cls: "x-clipper-update-empty", text: `and ${notes.length - LIMIT} more` });
 	}
 
 	onClose(): void { this.resolve(this.chosen); }

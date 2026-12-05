@@ -155,10 +155,13 @@ test('the update dialog: caution, filters added line by line, media, then the ma
 	const all = el => [el, ...el.children.flatMap(all)];
 	const sections = find('x-clipper-update-section');
 	const summary = i => find('x-clipper-update-summary')[i].text;
-	const titles = () => find('x-clipper-update-title').map(el => el.text);
-	const buttons = find('modal-button-container')[0].children;
+	const titles = () => sections.map(section => find('x-clipper-update-title', section)[0].text);
+	const buttons = h.widgets.filter(w => w.kind === 'button');
 	const submit = buttons[1];
+	submit.text = undefined; Object.defineProperty(submit, 'text', { get() { return this.label; } });
+	submit.events = { click: () => submit.click() };
 	const listed = () => find('x-clipper-update-name').map(el => el.text);
+	const quotedGroup = () => find('x-clipper-update-quoted')[0];
 	// Caution (closed, with what is kept and lost), Filters, Media (closed), Matching notes last, then the buttons.
 	assert.deepEqual(titles(), ['Caution', 'Filters', 'Media', 'Matching notes']);
 	assert.deepEqual(sections.map(s => s.open), [false, true, false, true]);
@@ -166,9 +169,15 @@ test('the update dialog: caution, filters added line by line, media, then the ma
 	assert.equal(summary(0), 'Slow, many requests');
 	assert(all(sections[0]).some(el => /Kept: the note's tags and the links to it\. Lost: your own edits/.test(el.text)));
 	assert.equal(summary(1), 'None: all posts'); assert.equal(summary(3), '3 notes / 3');
-	assert.deepEqual(listed(), ['Quoted original', 'Art post', 'Tools post']);
-	assert.match(find('x-clipper-update-details')[0].text, /^@carol · saved .*2026 · quoted$/);
-	assert.deepEqual(buttons.map(b => b.text), ['Cancel', 'Update 3 notes']); assert(submit.classes.has('mod-warning'));
+	// Quoted posts' notes come last, in a closed group of their own.
+	assert.deepEqual(listed(), ['Art post', 'Tools post', 'Quoted original']);
+	assert.equal(quotedGroup().open, false);
+	assert.deepEqual(all(quotedGroup()).filter(el => el.classes?.has('x-clipper-update-name')).map(el => el.text), ['Quoted original']);
+	assert.equal(find('x-clipper-update-summary', quotedGroup())[0].text, '1 note');
+	assert.match(find('x-clipper-update-details')[2].text, /^@carol · saved .*2026$/);
+	quotedGroup().open = true; quotedGroup().events.toggle();
+	// Native buttons; the primary one is not destructive.
+	assert.deepEqual(buttons.map(b => b.label), ['Cancel', 'Update 3 notes']); assert.equal(submit.warning, undefined);
 	// Media toggles have no descriptions.
 	assert.deepEqual(h.widgets.filter(w => w.kind === 'toggle').map(w => w.setting), ['Download images again', 'Download videos again', 'Download covers again']);
 	// Add a filter: a menu of filters; each adds a line.
@@ -204,7 +213,9 @@ test('the update dialog: caution, filters added line by line, media, then the ma
 	const quoted = add('Quoted posts\' notes'); assert.deepEqual(listed(), ['Art post']);
 	const select = all(quoted).find(el => el.tag === 'select'); select.value = 'only'; select.events.change(); assert.deepEqual(listed(), ['Quoted original']);
 	find('x-clipper-filter-add')[0].events.click({}); assert(!h.menus.at(-1).items.some(i => i.title === 'Quoted posts\' notes'));
+	assert.equal(quotedGroup().open, true, 'the group stays open while filtering');
 	select.value = 'out'; select.events.change();
+	assert.equal(quotedGroup(), undefined);
 	// Media: off keeps the existing files.
 	await h.widgets.find(w => w.setting === 'Download videos again').input(false);
 	assert.equal(summary(2), 'Keeps the existing videos');
@@ -224,7 +235,7 @@ test('the update dialog: caution, filters added line by line, media, then the ma
 	assert.equal(big.contentEl.querySelectorAll('.x-clipper-update-name').length, 100);
 	assert.equal(big.contentEl.querySelectorAll('.x-clipper-update-empty')[0].text, 'and 30 more');
 	// Cancel resolves with null.
-	big.contentEl.querySelectorAll('.modal-button-container')[0].children[0].events.click(); big.close();
+	h.widgets.filter(w => w.kind === 'button')[0].click();
 	assert.equal(result, null);
 	// The authors of saved posts are suggested in the Author field.
 	const input = { value: '@b', selectionStart: 2, setSelectionRange(start) { this.selectionStart = start; } };

@@ -138,7 +138,7 @@ Third post
 ### Update saved posts
 
 - **Command "Update saved posts":** fetches saved posts again and rewrites their notes with the current template and settings, like **Update** in the clip dialog. Notes keep their tags and the links to them; your edits are lost. A post that cannot be fetched leaves its note unchanged and is listed in the final notice.
-- **Dialog:** collapsible sections, each with a chevron and a one-line summary, then the buttons. The button shows the count ("Update 12 notes") and is disabled when nothing matches.
+- **Dialog:** collapsible sections, each with a chevron and a one-line summary, then Obsidian's own **Cancel** and **Update** buttons. **Update** is the main (accent) button, shows the count ("Update 12 notes") and is disabled when nothing matches.
 - **Caution** (closed, "Slow, many requests"): what is rewritten, what is kept (tags, links to the note) and lost (your edits), and that many notes take long and make many requests. You can stop at any time.
 - **Filters** (open): **Add a filter** opens a menu and adds a line; each line has a remove button. No filter updates all posts; a note must match every line, and an empty line does not filter.
   - **Saved date** / **Posted date:** **From** and/or **Until** a date and time. Saved uses `date_saved`, else the file's creation time; posted uses `date_posted`. A note without the date is left out.
@@ -147,7 +147,8 @@ Third post
   - **Property:** notes with a property; a value field appears to match notes whose property contains it (e.g. `author_handle` containing `alice`).
   - **Quoted posts' notes:** left out or only these (offered when there are some, once).
 - **Media** (closed): **Download images again**, **Download videos again** and **Download covers again** (video thumbnails and link previews), each on by default and shown only when the settings download them. Off, a note keeps the files it already has (media it never had stays a link, per the media settings), and linked pages are not read for covers.
-- **Matching notes** (open, last): "12 notes / 140", then the list, updated as you type, each with its author, saved date and "quoted" for quoted posts' notes. The list scrolls and shows the first 100.
+- **Matching notes** (open, last): "12 notes / 140", then the list, updated as you type, each with its author and saved date. Quoted posts' notes come last, in a closed **Quoted posts' notes** group with their count. The list scrolls and shows the first 100 of each.
+- **Quoted posts' notes** are rewritten in place and stay in the `quoted` folder: an update never turns one into a full clip. That only happens when the same post is clipped, or when its clipped note is updated while both exist.
 - **Progress:** one note after the other, quoted posts' notes first (so the notes quoting them get their new covers), in a progress dialog with **Stop** (after the current note) and **Continue in background**.
 
   ```text
@@ -166,6 +167,7 @@ Third post
   │ ⌄ Matching notes     12 notes / 140           │
   │   Some post title    @alice · saved Jan 2     │
   │   Another post       @alice · saved Jan 9     │
+  │   › Quoted posts' notes          2 notes      │
   │                  [Cancel] [Update 12 notes]   │
   └───────────────────────────────────────────────┘
   ```

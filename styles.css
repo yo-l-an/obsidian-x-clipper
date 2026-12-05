@@ -804,24 +804,47 @@ video[data-x-clipper-sized="true"] {
   height: var(--icon-s);
 }
 
-/* The matching notes: a scrolling list, right above the buttons. */
+/* The matching notes: a scrolling list, right above the buttons; quoted posts'
+   notes last, in a collapsible group. */
 .x-clipper-update .x-clipper-update-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
   max-height: 14em;
   overflow-y: auto;
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--radius-m);
 }
-.x-clipper-update .x-clipper-update-list li {
+.x-clipper-update .x-clipper-update-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.x-clipper-update .x-clipper-update-list li,
+.x-clipper-update .x-clipper-update-list > .x-clipper-update-empty {
   display: flex;
   flex-direction: column;
   gap: 2px;
   padding: var(--size-4-2) var(--size-4-3);
 }
-.x-clipper-update .x-clipper-update-list li + li {
+.x-clipper-update .x-clipper-update-list li + li,
+.x-clipper-update .x-clipper-update-quoted li {
   border-top: 1px solid var(--background-modifier-border);
+}
+.x-clipper-update .x-clipper-update-list > ul + .x-clipper-update-quoted {
+  border-top: 1px solid var(--background-modifier-border);
+}
+.x-clipper-update .x-clipper-update-quoted > summary {
+  list-style: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  padding: var(--size-4-2) var(--size-4-3);
+  background: var(--background-secondary);
+}
+.x-clipper-update .x-clipper-update-quoted > summary::-webkit-details-marker {
+  display: none;
+}
+.x-clipper-update .x-clipper-update-quoted .x-clipper-update-title {
+  font-size: var(--font-ui-small);
 }
 .x-clipper-update .x-clipper-update-name {
   overflow: hidden;
@@ -832,7 +855,4 @@ video[data-x-clipper-sized="true"] {
 .x-clipper-update .x-clipper-update-empty {
   color: var(--text-muted);
   font-size: var(--font-ui-small);
-}
-.x-clipper-update .modal-button-container {
-  margin-top: var(--size-4-3);
 }
