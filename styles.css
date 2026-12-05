@@ -691,60 +691,148 @@ video[data-x-clipper-sized="true"] {
   color: var(--text-warning);
 }
 
-/* Update saved posts: collapsible sections with a one-line summary. */
+/* Update saved posts: collapsible sections (chevron, title, one-line summary). */
 .x-clipper-update .x-clipper-update-section {
   border-top: 1px solid var(--background-modifier-border);
-  padding: var(--size-4-2) 0;
 }
 .x-clipper-update .x-clipper-update-section > summary {
+  list-style: none;
   cursor: pointer;
-  font-weight: var(--font-semibold);
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
+  align-items: center;
   gap: var(--size-4-2);
+  padding: var(--size-4-3) 0;
+}
+.x-clipper-update .x-clipper-update-section > summary::-webkit-details-marker {
+  display: none;
+}
+.x-clipper-update .x-clipper-update-chevron {
+  display: flex;
+  color: var(--text-muted);
+  transition: transform 120ms ease-out;
+}
+.x-clipper-update .x-clipper-update-chevron svg {
+  width: var(--icon-s);
+  height: var(--icon-s);
+}
+.x-clipper-update details[open] > summary .x-clipper-update-chevron {
+  transform: rotate(90deg);
+}
+.x-clipper-update .x-clipper-update-title {
+  font-weight: var(--font-semibold);
 }
 .x-clipper-update .x-clipper-update-summary {
+  margin-inline-start: auto;
   color: var(--text-muted);
   font-size: var(--font-ui-small);
-  font-weight: var(--font-normal);
+  text-align: end;
 }
-.x-clipper-update .x-clipper-update-section .setting-item:first-child {
+.x-clipper-update .x-clipper-update-body {
+  padding-bottom: var(--size-4-3);
+}
+.x-clipper-update .x-clipper-update-body > p {
+  margin: 0 0 var(--size-4-2);
+  font-size: var(--font-ui-small);
+}
+.x-clipper-update .x-clipper-update-caution > summary .x-clipper-update-title,
+.x-clipper-update .x-clipper-update-caution > summary .x-clipper-update-chevron {
+  color: var(--text-warning);
+}
+.x-clipper-update .x-clipper-update-body .setting-item {
   border-top: none;
+  padding: var(--size-4-1) 0;
 }
-.x-clipper-update .x-clipper-update-footer {
-  border-top: 1px solid var(--background-modifier-border);
-  padding-top: var(--size-4-2);
+
+/* Filter lines: name and remove button, then the fields. */
+.x-clipper-update .x-clipper-filters {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
 }
-.x-clipper-update .x-clipper-update-footer .setting-item {
-  border-top: none;
-  padding-top: 0;
+.x-clipper-update .x-clipper-filters:not(:empty) {
+  margin-bottom: var(--size-4-2);
 }
+.x-clipper-update .x-clipper-filter {
+  padding: var(--size-4-2) var(--size-4-3);
+  border-radius: var(--radius-m);
+  background: var(--background-secondary);
+}
+.x-clipper-update .x-clipper-filter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+  color: var(--text-muted);
+}
+.x-clipper-update .x-clipper-filter-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+  margin-top: var(--size-4-1);
+}
+.x-clipper-update .x-clipper-filter-fields > input,
+.x-clipper-update .x-clipper-filter-fields > select {
+  flex: 1 1 10em;
+  min-width: 0;
+}
+.x-clipper-update .x-clipper-filter-bound {
+  flex: 1 1 12em;
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+.x-clipper-update .x-clipper-filter-bound > span {
+  min-width: 3.25em;
+}
+.x-clipper-update .x-clipper-filter-bound input {
+  flex: 1;
+  min-width: 0;
+}
+.x-clipper-update .x-clipper-filter-add {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--size-4-1);
+}
+.x-clipper-update .x-clipper-filter-add-icon {
+  display: flex;
+}
+.x-clipper-update .x-clipper-filter-add-icon svg {
+  width: var(--icon-s);
+  height: var(--icon-s);
+}
+
+/* The matching notes: a scrolling list, right above the buttons. */
 .x-clipper-update .x-clipper-update-list {
   list-style: none;
   margin: 0;
   padding: 0;
-  max-height: 12em;
+  max-height: 14em;
   overflow-y: auto;
   border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-s);
+  border-radius: var(--radius-m);
 }
 .x-clipper-update .x-clipper-update-list li {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 var(--size-4-2);
-  padding: var(--size-2-2) var(--size-4-2);
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--size-4-2) var(--size-4-3);
 }
 .x-clipper-update .x-clipper-update-list li + li {
   border-top: 1px solid var(--background-modifier-border);
 }
 .x-clipper-update .x-clipper-update-name {
-  min-width: 0;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .x-clipper-update .x-clipper-update-details,
 .x-clipper-update .x-clipper-update-empty {
   color: var(--text-muted);
   font-size: var(--font-ui-small);
+}
+.x-clipper-update .modal-button-container {
+  margin-top: var(--size-4-3);
 }

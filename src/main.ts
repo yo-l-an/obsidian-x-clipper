@@ -4,8 +4,10 @@ import { X_ICON_ID, X_ICON_SVG, normalizeSettings, normalizeFolder, normalizeTag
 import type { XClipperSettings } from "./constants";
 import { XClipperSettingTab } from "./settings-tab";
 import { recentNoteTags } from "./tag-suggest";
-import { ClipPostModal, ExistingPostModal, ShareTagsModal, ShortLinkModal, UpdateSavedPostsModal } from "./modal";
-import type { ClipRequest, ShortLinkChoice, UpdateChoice } from "./modal";
+import { ClipPostModal, ExistingPostModal, ShareTagsModal, ShortLinkModal } from "./modal";
+import { UpdateSavedPostsModal } from "./update-modal";
+import type { UpdateChoice } from "./update-modal";
+import type { ClipRequest, ShortLinkChoice } from "./modal";
 import { expandShortLinks, findShortLinks } from "./short-links";
 import { fetchLinkPreview } from "./link-cover";
 import { parsePostUrl, postUrlError, fetchPostData, fetchThreadIds } from "./post-source";
@@ -569,11 +571,11 @@ export default class XClipperPlugin extends Plugin {
 	}
 
 	// Shows the caution, filters and media choice; resolves with them, or null.
-	askToUpdateSavedPosts(folder: string, notes: SavedNote[]): Promise<UpdateChoice<SavedNote> | null> {
+	askToUpdateSavedPosts(notes: SavedNote[]): Promise<UpdateChoice<SavedNote> | null> {
 		const { downloadImages, downloadVideos, skippedMediaMode } = this.settings;
 		// Covers are downloaded with images; without them, a cover still shows as a URL (unless omitted).
 		const downloads: UpdateMedia = { images: downloadImages, videos: downloadVideos, covers: downloadImages || skippedMediaMode !== "omit" };
-		return new Promise((resolve) => new UpdateSavedPostsModal(this.app, folder, notes, downloads, resolve).open());
+		return new Promise((resolve) => new UpdateSavedPostsModal(this.app, notes, downloads, resolve).open());
 	}
 
 	// The notes of saved posts directly in `folder`, by path: each one's post link
@@ -606,7 +608,7 @@ export default class XClipperPlugin extends Plugin {
 		const folder = normalizeFolder(this.settings.postsFolder);
 		const saved = [...await this.savedNotes(quotedFolder(folder), true), ...await this.savedNotes(folder, false)];
 		if (!saved.length) { new Notice(`No saved posts found in ${folder ? `“${folder}”` : "the vault root"}.`); return; }
-		const choice = await this.askToUpdateSavedPosts(folder, saved);
+		const choice = await this.askToUpdateSavedPosts(saved);
 		const notes = choice?.notes ?? [];
 		if (this.updatingSavedPosts || !notes.length) return;
 		this.updatingSavedPosts = true;

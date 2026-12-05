@@ -7,7 +7,7 @@ const esbuild = require('esbuild');
 const moment = require(require.resolve('moment', { paths: [path.dirname(require.resolve('obsidian/package.json'))] }));
 const yaml = require(require.resolve('js-yaml', { paths: [path.dirname(require.resolve('eslint/package.json'))] }));
 const bundle = esbuild.buildSync({
-	stdin: { contents: 'export * from "./src/constants"; export * from "./src/article"; export * from "./src/protocol"; export * from "./src/post-source"; export * from "./src/media"; export * from "./src/media-size"; export * from "./src/note-template"; export * from "./src/template-editor"; export { default as Plugin } from "./src/main"; export { ClipPostModal, ExistingPostModal, ShareTagsModal, ShortLinkModal, UpdateSavedPostsModal, liftAboveKeyboard } from "./src/modal"; export * from "./src/short-links"; export * from "./src/progress"; export * from "./src/tag-suggest"; export * from "./src/link-cover"; export * from "./src/update-filter"; export { XClipperSettingTab } from "./src/settings-tab";', resolveDir: path.resolve(__dirname, '..') },
+	stdin: { contents: 'export * from "./src/constants"; export * from "./src/article"; export * from "./src/protocol"; export * from "./src/post-source"; export * from "./src/media"; export * from "./src/media-size"; export * from "./src/note-template"; export * from "./src/template-editor"; export { default as Plugin } from "./src/main"; export { ClipPostModal, ExistingPostModal, ShareTagsModal, ShortLinkModal, liftAboveKeyboard } from "./src/modal"; export { UpdateSavedPostsModal } from "./src/update-modal"; export * from "./src/short-links"; export * from "./src/progress"; export * from "./src/tag-suggest"; export * from "./src/link-cover"; export * from "./src/update-filter"; export { XClipperSettingTab } from "./src/settings-tab";', resolveDir: path.resolve(__dirname, '..') },
 	bundle: true, write: false, format: 'cjs', platform: 'node', external: ['obsidian'],
 }).outputFiles[0].text;
 
@@ -21,7 +21,7 @@ function harness() {
 		}
 		createDiv(options = {}) { return this.createEl('div', options); }
 		createSpan(options = {}) { return this.createEl('span', options); }
-		createEl(tag, options = {}) { const el = new Element(); el.parent = this; el.tag = tag; el.text = options.text || ''; for (const c of (options.cls || '').split(' ')) if (c) el.classes.add(c); this.children.push(el); return el; }
+		createEl(tag, options = {}) { const el = new Element(); el.parent = this; el.tag = tag; el.text = options.text || ''; Object.assign(el.attributes, options.attr || {}); if (options.attr?.type) el.type = options.attr.type; for (const c of (options.cls || '').split(' ')) if (c) el.classes.add(c); this.children.push(el); return el; }
 		setText(text) { this.text = text; } appendText(text) { this.text = (this.text ?? '') + text; }
 		setAttribute(key, value) { this.attributes[key] = value; }
 		removeAttribute(key) { delete this.attributes[key]; }
@@ -119,11 +119,14 @@ function harness() {
 		trashFile: async file => { operations.push(['trash', file.path]); files.delete(file.path); file.parent.children = file.parent.children.filter(f => f !== file); } };
 	const app = { vault, metadataCache, fileManager, workspace: { getLeaf: () => ({ openFile: async file => { operations.push(['open', file.path]); if (app.failOpen) throw Error('open failed'); } }) } };
 	let request = async () => { throw Error('unexpected network'); };
+	const menus = [];
 	const clipboard = { readText: async () => '', writeText: async text => { operations.push(['clipboard', text]); } };
 	class BasePlugin { constructor() { this.app = app; } async loadData() { return this.savedData; } async saveData(value) { if (this.failSettings) throw Error('settings failed'); this.savedData = value; } }
 	const mock = { Plugin: BasePlugin, PluginSettingTab: class { constructor(app, plugin) { this.app = app; this.plugin = plugin; this.containerEl = new Element(); } }, Modal, Component, ItemView, Platform: { isDesktopApp: true }, MarkdownRenderer: { render: async (app, markdown, target, path, owner) => { renderCalls.push({ markdown, path, owner }); if (app.renderHook) await app.renderHook(markdown); target.createEl('div', { text: markdown }); } }, Setting, TextComponent: Text, TextAreaComponent: Text, DropdownComponent: Dropdown, ButtonComponent: Button, TFolder, TFile,
 		AbstractInputSuggest: class { constructor(app, inputEl) { this.app = app; this.inputEl = inputEl; this.closed = 0; } open() {} close() { this.closed++; } },
 		parseFrontMatterTags: fm => { const tags = fm?.tags; return tags ? [].concat(tags).flatMap(tag => String(tag).split(/[\s,]+/)).filter(Boolean).map(tag => tag.startsWith('#') ? tag : `#${tag}`) : null; },
+		Menu: class { constructor() { this.items = []; menus.push(this); } addItem(callback) { const item = { setTitle(title) { this.title = title; return this; }, setIcon(icon) { this.icon = icon; return this; }, onClick(fn) { this.click = fn; return this; } }; callback(item); this.items.push(item); return this; } showAtMouseEvent() { this.shown = true; } },
+		setIcon: (el, icon) => { el.icon = icon; },
 		getAllTags: cache => { const tags = cache.frontmatter?.tags; return tags ? [].concat(tags).map(tag => `#${tag}`) : null; },
 		Notice: class { constructor(message) { notices.push(message); this.messageEl = new Element(); } hide() { this.hidden = true; } }, addIcon() {}, normalizePath: path => path.replace(/\\/g, '/').replace(/\/+/g, '/'),
 		parseYaml: value => yaml.load(value), stringifyYaml: value => yaml.dump(value, { lineWidth: -1 }), requestUrl: options => request(options), moment,
@@ -133,7 +136,7 @@ function harness() {
 	// Re-clipping a saved post asks to update or skip; tests skip unless they answer.
 	const askToUpdateExisting = module.exports.Plugin.prototype.askToUpdateExisting;
 	module.exports.Plugin.prototype.askToUpdateExisting = async function () { return false; };
-	return { ...module.exports, askToUpdateExisting, app, vault, files, operations, notices, widgets, headings, clipboard, TFile, TFolder, Element, mock, renderCalls, insert, frontmatter, setRequest: fn => { request = fn; } };
+	return { ...module.exports, askToUpdateExisting, menus, app, vault, files, operations, notices, widgets, headings, clipboard, TFile, TFolder, Element, mock, renderCalls, insert, frontmatter, setRequest: fn => { request = fn; } };
 }
 function plain(value) { return JSON.parse(JSON.stringify(value)); }
 function post(overrides = {}) { return { id: '123456789', url: 'https://x.com/alice/status/123456789', authorName: 'Alice', authorScreenName: 'alice', authorUrl: 'https://x.com/alice', text: 'A post about #tools', media: [], ...overrides }; }

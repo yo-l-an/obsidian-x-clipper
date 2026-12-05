@@ -138,34 +138,34 @@ Third post
 ### Update saved posts
 
 - **Command "Update saved posts":** fetches saved posts again and rewrites their notes with the current template and settings, like **Update** in the clip dialog. Notes keep their tags and the links to them; your edits are lost. A post that cannot be fetched leaves its note unchanged and is listed in the final notice.
-- **Caution first:** the dialog warns that it takes a long time and makes many requests. Below it, two collapsible sections, each with a one-line summary, and a live count on the button.
-- **Posts** (open): filters, all optional and combined.
-  - **Date:** any date, or saved or posted **From** and/or **Until** a date and time (the range shows once a date is chosen). Saved uses `date_saved`, else the file's creation time; posted uses `date_posted`. A note without the date is left out of a range.
+- **Dialog:** collapsible sections, each with a chevron and a one-line summary, then the buttons. The button shows the count ("Update 12 notes") and is disabled when nothing matches.
+- **Caution** (closed, "Slow, many requests"): what is rewritten, what is kept (tags, links to the note) and lost (your edits), and that many notes take long and make many requests. You can stop at any time.
+- **Filters** (open): **Add a filter** opens a menu and adds a line; each line has a remove button. No filter updates all posts; a note must match every line, and an empty line does not filter.
+  - **Saved date** / **Posted date:** **From** and/or **Until** a date and time. Saved uses `date_saved`, else the file's creation time; posted uses `date_posted`. A note without the date is left out.
   - **Tags:** any of these tags, nested tags included, with tag suggestions.
   - **Author:** posts by any of these @handles (`author_handle`, else the handle in `post_url`), with the saved posts' authors suggested.
   - **Property:** notes with a property; a value field appears to match notes whose property contains it (e.g. `author_handle` containing `alice`).
-  - **Quoted posts' notes:** include the notes in the `quoted` folder or not (shown when there are some).
-- **Matching notes** (open): the notes the filters match, updated as you type, each with its author, saved date and "quoted" for quoted posts' notes. The list scrolls and shows the first 100.
+  - **Quoted posts' notes:** left out or only these (offered when there are some, once).
 - **Media** (closed): **Download images again**, **Download videos again** and **Download covers again** (video thumbnails and link previews), each on by default and shown only when the settings download them. Off, a note keeps the files it already has (media it never had stays a link, per the media settings), and linked pages are not read for covers.
+- **Matching notes** (open, last): "12 notes / 140", then the list, updated as you type, each with its author, saved date and "quoted" for quoted posts' notes. The list scrolls and shows the first 100.
 - **Progress:** one note after the other, quoted posts' notes first (so the notes quoting them get their new covers), in a progress dialog with **Stop** (after the current note) and **Continue in background**.
 
   ```text
   ┌ Update saved posts ───────────────────────────┐
-  │ ⚠ Caution: long, many requests; choose only   │
-  │   the posts you need. You can stop any time.  │
-  │ ▾ Posts   Filtered by saved date, author      │
-  │   Date       [Saved ▾]                        │
-  │   From       [                ]               │
-  │   Until      [2026-01-31 23:59]               │
-  │   Tags       [#reading        ]               │
-  │   Author     [@alice          ]               │
-  │   Property   [author_handle] [contains…]      │
-  │   Quoted posts' notes                  [on]   │
-  │ ▾ Matching notes   12 notes                   │
+  │ › Caution            Slow, many requests      │
+  │ ⌄ Filters            2 filters                │
+  │   ┌ Saved date                            ✕ ┐ │
+  │   │ From  [                ]                │ │
+  │   │ Until [2026-01-31 23:59]                │ │
+  │   └─────────────────────────────────────────┘ │
+  │   ┌ Author                                ✕ ┐ │
+  │   │ [@alice                               ] │ │
+  │   └─────────────────────────────────────────┘ │
+  │   [+ Add a filter]                            │
+  │ › Media              Keeps the existing videos│
+  │ ⌄ Matching notes     12 notes / 140           │
   │   Some post title    @alice · saved Jan 2     │
   │   Another post       @alice · saved Jan 9     │
-  │ ▸ Media   Keeps the existing videos; …        │
-  │ 12 of 140 saved posts in "X Posts" match.     │
   │                  [Cancel] [Update 12 notes]   │
   └───────────────────────────────────────────────┘
   ```
