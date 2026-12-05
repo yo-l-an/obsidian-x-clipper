@@ -73,7 +73,7 @@ function addTagField(app: App, container: HTMLElement, initial: string, recent: 
 			button.setAttribute("aria-pressed", String(active));
 		}
 	};
-	new Setting(container).setName("Tags").setDesc("Space-separated tags, for example #tools #art/rigging").addText((input) => {
+	new Setting(container).setName("Tags").addText((input) => {
 		field = input;
 		noAutofill(input.inputEl);
 		input.setValue(tags).setPlaceholder("#tools #art/rigging").onChange((value) => { tags = value; sync(); });
