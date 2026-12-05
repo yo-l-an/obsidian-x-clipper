@@ -71,7 +71,7 @@ test('date properties are assigned the Date & time type when Obsidian supports i
 	assert.deepEqual(plain(calls), [['date_saved', 'datetime']]);
 	assert.deepEqual(plain(h.dateProperties(h.compileTemplates(h.normalizeSettings({ templateMode: 'custom', noteTemplate: 'x', frontmatterTemplate: 'saved: "[date_saved]"\nlabel: "on [date_saved]"\nposted: "{{date_posted}}"' })))), ['saved', 'posted']);
 	delete h.app.metadataTypeManager; await plugin.clipPost('https://x.com/alice/status/8', false, '');
-	assert.deepEqual([...h.files.keys()].filter(path => path.endsWith('.md')).sort(), ['X Posts/Hello 1.md', 'X Posts/Hello.md']);
+	assert.deepEqual([...h.files.keys()].filter(path => path.endsWith('.md')).sort(), ['Saved/X/Hello 1.md', 'Saved/X/Hello.md']);
 });
 
 test('profile links use the permanent user ID when the API provides it, else the handle', () => {

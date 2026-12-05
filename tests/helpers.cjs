@@ -7,7 +7,7 @@ const esbuild = require('esbuild');
 const moment = require(require.resolve('moment', { paths: [path.dirname(require.resolve('obsidian/package.json'))] }));
 const yaml = require(require.resolve('js-yaml', { paths: [path.dirname(require.resolve('eslint/package.json'))] }));
 const bundle = esbuild.buildSync({
-	stdin: { contents: 'export * from "./src/constants"; export * from "./src/article"; export * from "./src/protocol"; export * from "./src/post-source"; export * from "./src/media"; export * from "./src/media-size"; export * from "./src/note-template"; export * from "./src/template-editor"; export { default as Plugin } from "./src/main"; export { ClipPostModal, ExistingPostModal, ShareTagsModal, ShortLinkModal, liftAboveKeyboard } from "./src/modal"; export { UpdateSavedPostsModal } from "./src/update-modal"; export * from "./src/short-links"; export * from "./src/progress"; export * from "./src/tag-suggest"; export * from "./src/link-cover"; export * from "./src/update-filter"; export { XClipperSettingTab } from "./src/settings-tab"; export * from "./src/tabs";', resolveDir: path.resolve(__dirname, '..') },
+	stdin: { contents: 'export * from "./src/constants"; export * from "./src/article"; export * from "./src/protocol"; export * from "./src/post-source"; export * from "./src/media"; export * from "./src/media-size"; export * from "./src/note-template"; export * from "./src/template-editor"; export { default as Plugin } from "./src/main"; export { ClipPostModal, ExistingPostModal, ShareTagsModal, ShortLinkModal, liftAboveKeyboard } from "./src/modal"; export { UpdateSavedPostsModal } from "./src/update-modal"; export * from "./src/short-links"; export * from "./src/progress"; export * from "./src/tag-suggest"; export * from "./src/link-cover"; export * from "./src/update-filter"; export { XClipperSettingTab } from "./src/settings-tab"; export * from "./src/tabs"; export * from "./src/folder-suggest";', resolveDir: path.resolve(__dirname, '..') },
 	bundle: true, write: false, format: 'cjs', platform: 'node', external: ['obsidian'],
 }).outputFiles[0].text;
 
@@ -75,6 +75,7 @@ function harness() {
 	const vault = {
 		getAbstractFileByPath: path => files.get(path),
 		getMarkdownFiles: () => [...files.values()].filter(f => f instanceof TFile && f.extension === 'md'),
+		getAllLoadedFiles: () => [...files.values()],
 		cachedRead: async file => file.content,
 		createFolder: async path => { operations.push(['mkdir', path]); if (files.has(path)) throw Error('exists'); return insert(new TFolder(path)); },
 		create: async (path, content) => { operations.push(['note', path]); if (vault.failNote) throw Error('disk full'); if (files.has(path)) throw Error('exists'); return insert(new TFile(path, content)); },

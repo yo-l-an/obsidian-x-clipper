@@ -32,20 +32,20 @@ test('a thread is saved in one note from any of its posts, with a dot between po
 	await plugin.clipPost('https://x.com/alice/status/2', false, '', true);
 	assert.equal(notes(h).filter(f => !f.path.includes('quoted/')).length, 1);
 	const file = notes(h).find(f => !f.path.includes('quoted/'));
-	assert.equal(file.path, 'X Posts/Thread start one.md');
+	assert.equal(file.path, 'Saved/X/Thread start one.md');
 	const fm = h.frontmatter(file.content);
 	assert.equal(fm.post_url, 'https://x.com/alice/status/1'); assert.equal(fm.thread_count, 3); assert.equal(fm.image_count, 2);
 	assert.equal(notes(h).filter(f => f.path.includes('quoted/')).length, 1);
 	assert.deepEqual(plain(fm.tags), ['one', 'two']);
-	assert.equal(fm.cover, '[[X Posts/attachments/post_1_image_1.jpg]]');
+	assert.equal(fm.cover, '[[Saved/X/attachments/post_1_image_1.jpg]]');
 	const body = file.content.slice(file.content.indexOf('\n---\n') + 5);
 	assert.equal(body.split('\n').filter(line => line.startsWith('> [!x-clipper-author]')).length, 1, 'one author header');
-	const order = ['Thread start', 'post_1_image_1.jpg', h.THREAD_SEPARATOR, 'Second part', 'post_2_image_1.jpg', h.THREAD_SEPARATOR, 'Last part', '![[X Posts/quoted/Quoted]]'];
+	const order = ['Thread start', 'post_1_image_1.jpg', h.THREAD_SEPARATOR, 'Second part', 'post_2_image_1.jpg', h.THREAD_SEPARATOR, 'Last part', '![[Saved/X/quoted/Quoted]]'];
 	let at = -1; for (const part of order) { const next = body.indexOf(part, at + 1); assert(next > at, part); at = next; }
 	// The reply's quoted post has its own note, with its media in quoted/attachments.
-	const quoted = h.files.get('X Posts/quoted/Quoted.md');
-	assert(quoted && quoted.content.includes('![[X Posts/quoted/attachments/post_9_image_1.jpg]]'));
-	assert(!body.includes('[!x-clipper-quote]')); assert(![...h.files.keys()].some(p => p.startsWith('X Posts/attachments/post_3_')));
+	const quoted = h.files.get('Saved/X/quoted/Quoted.md');
+	assert(quoted && quoted.content.includes('![[Saved/X/quoted/attachments/post_9_image_1.jpg]]'));
+	assert(!body.includes('[!x-clipper-quote]')); assert(![...h.files.keys()].some(p => p.startsWith('Saved/X/attachments/post_3_')));
 	assert.equal(h.notices.at(-1), 'Thread of 3 posts saved. Media: 2 downloaded.');
 	// Clipping another post of the same thread finds the same note.
 	await plugin.clipPost('https://x.com/alice/status/3', false, '', true);

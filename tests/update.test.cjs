@@ -47,7 +47,7 @@ test('Update saved posts rewrites every saved note in place, quoted posts first,
 	for (const file of notes(h)) assert.match(file.content, /v2/, file.path);
 	assert(!main.content.includes('MY EDIT'));
 	assert.deepEqual(plain(h.frontmatter(main.content).tags), ['mine']);
-	assert(main.content.includes('![[X Posts/quoted/'), 'still embeds the quoted note');
+	assert(main.content.includes('![[Saved/X/quoted/'), 'still embeds the quoted note');
 	assert.equal(h.notices.at(-1), 'Updated 3 of 3 saved posts.');
 	// The last typed tags are left alone.
 	assert.deepEqual(plain(plugin.settings.lastManualTags), ['other']);
@@ -70,7 +70,7 @@ test('Update saved posts: confirmation, missing posts, nothing to update', async
 	// No saved posts.
 	h = harness(); plugin = new h.Plugin();
 	await plugin.updateSavedPosts();
-	assert.equal(h.notices.at(-1), 'No saved posts found in “X Posts”.');
+	assert.equal(h.notices.at(-1), 'No saved posts found in “Saved/X”.');
 });
 
 test('Update saved posts runs behind a progress dialog that can stop after the current note', async () => {
@@ -102,14 +102,14 @@ test('Update saved posts runs behind a progress dialog that can stop after the c
 
 test('saved notes: found by post_url or file name, threads recognized', async () => {
 	const h = harness(), plugin = new h.Plugin();
-	h.files.set('X Posts', new h.TFolder('X Posts')); h.files.get('X Posts').parent = h.files.get('/');
+	h.files.set('Saved/X', new h.TFolder('Saved/X')); h.files.get('Saved/X').parent = h.files.get('/');
 	const add = (path, content) => h.insert(new h.TFile(path, content));
-	add('X Posts/a.md', '---\npost_url: https://x.com/alice/status/1\nthread_count: 3\n---\nText');
-	add('X Posts/Some post (2).md', 'No properties');
-	add('X Posts/c.md', '---\npost_url: https://x.com/carol/status/3\n---\n<div class="x-clipper-thread-separator">·</div>');
-	add('X Posts/notes.md', 'A note of my own');
-	add('X Posts/d.md', '---\npost_url: https://x.com/dave/status/4\nauthor_handle: "@Dave_X"\n---\nText');
-	assert.deepEqual(plain((await plugin.savedNotes('X Posts', false)).map(n => [n.file.name, n.url, n.thread, n.facts.author])), [
+	add('Saved/X/a.md', '---\npost_url: https://x.com/alice/status/1\nthread_count: 3\n---\nText');
+	add('Saved/X/Some post (2).md', 'No properties');
+	add('Saved/X/c.md', '---\npost_url: https://x.com/carol/status/3\n---\n<div class="x-clipper-thread-separator">·</div>');
+	add('Saved/X/notes.md', 'A note of my own');
+	add('Saved/X/d.md', '---\npost_url: https://x.com/dave/status/4\nauthor_handle: "@Dave_X"\n---\nText');
+	assert.deepEqual(plain((await plugin.savedNotes('Saved/X', false)).map(n => [n.file.name, n.url, n.thread, n.facts.author])), [
 		['a.md', 'https://x.com/alice/status/1', true, 'alice'], ['c.md', 'https://x.com/carol/status/3', true, 'carol'], ['d.md', 'https://x.com/dave/status/4', false, '@Dave_X'], ['Some post (2).md', 'https://x.com/i/status/2', false, null],
 	]);
 });
@@ -263,7 +263,7 @@ test('Update saved posts updates only the notes the filters chose', async () => 
 test('Update saved posts can keep the existing media files instead of downloading them again', async () => {
 	const { h, plugin, state } = await saved();
 	const main = notes(h).find(f => f.content.includes('My take'));
-	const image = 'X Posts/attachments/post_42_image_1.jpg';
+	const image = 'Saved/X/attachments/post_42_image_1.jpg';
 	assert(main.content.includes(`![[${image}]]`)); assert.equal(h.frontmatter(main.content).cover, `[[${image}]]`);
 	state.version = 'v2';
 	const downloads = []; const request = h.mock.requestUrl;

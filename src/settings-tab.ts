@@ -1,6 +1,7 @@
 import { App, Notice, PluginSettingTab, Setting, moment } from "obsidian";
 import type XClipperPlugin from "./main";
-import { DEFAULT_DATE_FORMAT, normalizeFolder } from "./constants";
+import { DEFAULT_DATE_FORMAT, DEFAULT_SETTINGS, normalizeFolder } from "./constants";
+import { FolderSuggest } from "./folder-suggest";
 import { formatSavedDate, languageName } from "./note-template";
 import type { SkippedMediaMode } from "./constants";
 import { errorMessage } from "./types";
@@ -20,14 +21,16 @@ export class XClipperSettingTab extends PluginSettingTab {
 		const { containerEl } = this;
 		containerEl.empty();
 		let folder = this.plugin.settings.postsFolder;
-		new Setting(containerEl).setName("Posts folder").setDesc("Vault-relative folder. Leave empty to save in the vault root.").addText((text) => {
-			text.setValue(folder).setPlaceholder("X Posts").onChange((value) => { folder = value; });
-			text.inputEl.addEventListener("blur", () => {
+		new Setting(containerEl).setName("Posts folder").setDesc("Vault-relative folder, subfolders separated by /, e.g. Saved/X. Missing folders are created. Leave empty to save in the vault root.").addText((text) => {
+			const save = (): void => {
 				try {
 					const normalized = normalizeFolder(folder);
 					if (normalized !== this.plugin.settings.postsFolder) { this.plugin.settings.postsFolder = normalized; void this.persist(); }
 				} catch (error) { new Notice(errorMessage(error)); text.setValue(this.plugin.settings.postsFolder); }
-			});
+			};
+			text.setValue(folder).setPlaceholder(DEFAULT_SETTINGS.postsFolder).onChange((value) => { folder = value; });
+			text.inputEl.addEventListener("blur", save);
+			new FolderSuggest(this.app, text.inputEl, (value) => { folder = value; save(); });
 		});
 		const toggles = (items: ReadonlyArray<readonly ["copyPathToClipboard" | "openAfterSave" | "downloadImages" | "downloadVideos", string]>): void => {
 			for (const [key, name] of items) {

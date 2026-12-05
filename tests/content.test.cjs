@@ -32,10 +32,10 @@ test('quoted post media and polls are kept, outside the main media list', () => 
 	const p2 = h.normalizePostResponse({ tweet: { id: '42', text: 'x', quote: { url: 'https://x.com/carol/status/40', author: { screen_name: 'carol' }, media: { all: [{ type: 'video', url: 'https://video.twimg.com/q.mp4' }] } } } }, 'fx', ref);
 	assert.deepEqual(plain(p2.media.map(m => [m.kind, m.index, !!m.quoted])), [['video', 1, true]]);
 	assert.equal(p.poll.totalVotes, 40); assert.equal(p.poll.endsAt.toISOString(), '2026-01-01T00:00:00.000Z');
-	const quotedMedia = [{ ...p2.media[0], status: 'downloaded', localPath: 'X Posts/attachments/q.mp4' }];
+	const quotedMedia = [{ ...p2.media[0], status: 'downloaded', localPath: 'Saved/X/attachments/q.mp4' }];
 	const settings = h.normalizeSettings({ templateMode: 'custom', frontmatterTemplate: '', noteTemplate: '[media]|[video_count]\n[quote_block]\n[poll_block]' });
 	const output = h.renderNote(note({ ...p2, poll: p.poll }, { media: quotedMedia }), settings);
-	assert(output.startsWith('|0\n> [!x-clipper-quote] [View post](<https://x.com/carol/status/40>)\n> > [!x-clipper-author]\n> > **[@carol](<https://x.com/carol>)**\n>\n> ![[X Posts/attachments/q.mp4]]\n'), output);
+	assert(output.startsWith('|0\n> [!x-clipper-quote] [View post](<https://x.com/carol/status/40>)\n> > [!x-clipper-author]\n> > **[@carol](<https://x.com/carol>)**\n>\n> ![[Saved/X/attachments/q.mp4]]\n'), output);
 	assert(output.includes('**Poll** · 40 votes\n- Yes — 75%\n- No \\[x\\] — 25%'));
 });
 

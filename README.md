@@ -45,7 +45,7 @@ video_count: 1        # left out when 0
 thread_count: 3       # threads only
 quoted_post_url: https://x.com/carol/status/40
 reply_to: https://x.com/bob/status/41
-cover: "[[X Posts/attachments/post_42_image_1.jpg]]"
+cover: "[[Saved/X/attachments/post_42_image_1.jpg]]"
 ```
 
 - **Cover:** the `cover` property is the article cover, else the first image, else a video's thumbnail, else the preview image of the link the post shares, else the quoted post's cover. Use it as the image of a Bases card view.
@@ -53,7 +53,7 @@ cover: "[[X Posts/attachments/post_42_image_1.jpg]]"
 - **Callouts:** the author header and quote card are `x-clipper-author` and `x-clipper-quote` callouts (`x-author` and `x-quote` before), so they never clash with other plugins or CSS snippets. Notes saved before keep the old names and lose the styling until updated (for example by clipping them again with **Update**).
 - **Dates:** saved and posted dates use a [Moment.js format](https://momentjs.com/docs/#/displaying/format/) of your choice, default `YYYY-MM-DD HH:mm`.
 - **Note title:** the default note title is the post text, shortened to 80 characters, with line breaks turned into spaces.
-- **Folder:** the default folder is `X Posts`.
+- **Folder:** the default folder is `Saved/X` (an `X` folder inside a `Saved` folder). Any vault-relative path with subfolders works; missing folders are created when saving. The setting suggests the vault's folders as you type.
 - **Tags:** tags from hashtags are optional and off by default.
 
 ### Content and media
@@ -85,12 +85,13 @@ cover: "[[X Posts/attachments/post_42_image_1.jpg]]"
 - Clipping a post that was only quoted upgrades it: links move to the full clip and the quoted copy goes to the trash.
 
 ```text
-X Posts/
-├── My take.md              ← embeds ![[X Posts/quoted/The original]]
-├── attachments/
-└── quoted/
-    ├── The original.md
-    └── attachments/
+Saved/
+└── X/
+    ├── My take.md          ← embeds ![[Saved/X/quoted/The original]]
+    ├── attachments/
+    └── quoted/
+        ├── The original.md
+        └── attachments/
 ```
 
 ### Threads
@@ -284,7 +285,7 @@ After the folder and after-save options, settings are grouped under **Media**, *
 
 | Setting | Default | Behavior |
 |---|---|---|
-| Posts folder | X Posts | Vault-relative folder; empty means the vault root. Saved when the field loses focus. |
+| Posts folder | Saved/X | Vault-relative folder, subfolders separated by `/`; missing folders are created. Empty means the vault root. Suggests existing folders as you type. Saved when the field loses focus or a suggestion is picked. |
 | Copy note link to clipboard | On | Copies a link including the vault-relative path. Failure does not fail the saved note. |
 | Open saved note after saving | On | Also configurable for each clip. |
 | Clip whole threads | On | Default for the dialog's **Clip whole thread** toggle: save the author's whole thread in one note. |
@@ -461,7 +462,7 @@ Existing `[images]`, `[videos]` and kind-specific overrides remain supported for
 
 The combined placeholder also accepts common options such as `size=480`, plus `image_size`, `video_size`, `image_square` and `video_square`. Kind-specific orientation rules override common orientation rules, which override generic size fallbacks. Options apply only to that placeholder, so `[images size=200]` elsewhere can use a different size. Legacy `{{images landscape=640 portrait=x640}}` notation also works.
 
-Local files remain ordinary Obsidian embeds with a width suffix, for example `![[X Posts/attachments/post_123_image_1.jpg|640]]`. Keep X Clipper enabled for the video-width correction in Reading view and Live Preview, including popout windows. Remote images can be sized; remote videos and failed-download URLs remain links. Skip/omit rules and download settings are unchanged, and plain `[media]` retains its previous behavior. Changes apply to newly generated notes; existing notes are not rewritten.
+Local files remain ordinary Obsidian embeds with a width suffix, for example `![[Saved/X/attachments/post_123_image_1.jpg|640]]`. Keep X Clipper enabled for the video-width correction in Reading view and Live Preview, including popout windows. Remote images can be sized; remote videos and failed-download URLs remain links. Skip/omit rules and download settings are unchanged, and plain `[media]` retains its previous behavior. Changes apply to newly generated notes; existing notes are not rewritten.
 
 The editor uses one preview note with generic landscape and portrait cards. They show requested widths and known aspect ratios without loading media; the Markdown source view shows the generated embeds. The variable help contains copyable shared-sizing examples.
 

@@ -702,7 +702,7 @@ export function previewData(settings: XClipperSettings, variant = "media"): Note
 			authorAvatarUrl: "https://pbs.twimg.com/profile_images/1/example_400x400.jpg", postedAt: new Date("2025-12-31T09:30:00.000Z"), likes: 1234, reposts: 56, replies: 7, views: 89012, lang: "en",
 			...(variant === "media" ? { quoteUrl: "https://x.com/someone/status/987654321", quoteAuthorName: "Someone", quoteAuthorScreenName: "someone", quoteAuthorAvatarUrl: "https://pbs.twimg.com/profile_images/2/someone_400x400.jpg", quoteText: "The quoted post." } : {}) },
 		media: media.map((item) => (item.kind === "image" ? settings.downloadImages : settings.downloadVideos)
-			? { ...item, status: "downloaded", localPath: `X Posts/attachments/example.${item.kind === "image" ? "jpg" : "mp4"}` }
+			? { ...item, status: "downloaded", localPath: `Saved/X/attachments/example.${item.kind === "image" ? "jpg" : "mp4"}` }
 			: { ...item, status: "skipped" }),
 		manualTags: variant === "quotes" ? [] : ["bookmarks"], autoTags: variant === "quotes" ? [] : ["tools"], savedAt: new Date("2026-01-01T12:00:00.000Z"),
 	};

@@ -15,9 +15,9 @@ for (const images of [true, false]) for (const videos of [true, false]) for (con
 		const result = await h.downloadMedia(post({ media: sourceMedia }), settings, h.vault, path => plugin.ensureFolderExists(path, folders), { request: async url => { calls.push(url); return response(url.includes('.mp4') ? 'video/mp4' : 'image/jpeg'); } });
 		assert.equal(calls.length, Number(images) + Number(videos));
 		assert.equal(result.createdFiles.length, calls.length);
-		assert.equal(folders.length, calls.length ? 2 : 0);
+		assert.equal(folders.length, calls.length ? 3 : 0, 'Saved, Saved/X and attachments');
 		const output = h.renderNote(note(post({ media: sourceMedia }), { media: result.items }), settings);
-		assert.equal(output.includes('![[X Posts/attachments/post_'), images || videos);
+		assert.equal(output.includes('![[Saved/X/attachments/post_'), images || videos);
 		if (!images) { assert.equal(output.includes('https://pbs.twimg.com'), mode !== 'omit'); assert.equal(output.includes('![Image'), mode === 'remote'); }
 		if (!videos) { assert.equal(output.includes('https://video.twimg.com'), mode !== 'omit'); assert(!output.includes('![Video')); }
 		for (const item of result.items) if (item.status === 'skipped') assert.equal(item.localPath, undefined);
@@ -58,8 +58,8 @@ test('different posts sharing the same author and preview never overwrite; repea
 
 test('legacy notes are found by canonical ID without downloads or replacement', async () => {
 	const h = harness(), plugin = new h.Plugin();
-	await plugin.ensureFolderExists('X Posts', []);
-	const old = await h.vault.create('X Posts/Old custom filename.md', '---\npost_url: "https://twitter.com/alice/status/123456789"\n---\nMy content');
+	await plugin.ensureFolderExists('Saved/X', []);
+	const old = await h.vault.create('Saved/X/Old custom filename.md', '---\npost_url: "https://twitter.com/alice/status/123456789"\n---\nMy content');
 	api(h, post({ media: sourceMedia }));
 	await plugin.clipPost(post().url, false, '');
 	assert.equal(notes(h).length, 1); assert(old.content.endsWith('My content')); assert(!h.operations.some(op => op[0] === 'binary'));
@@ -81,30 +81,30 @@ test('fully disabled media saves a note without media requests, binaries or atta
 	let mediaCalls = 0;
 	h.setRequest(async ({ url }) => { if (!url.includes('api.fxtwitter')) { mediaCalls++; throw Error('should not download'); } return { status: 200, json: { tweet: { text: 'hello', media: { photos: [{ url: sourceMedia[0].sourceUrl }], videos: [{ url: sourceMedia[1].sourceUrl }] } } } }; });
 	await plugin.clipPost(post().url, false, '#tag');
-	assert.equal(mediaCalls, 0); assert.equal(notes(h).length, 1); assert(!h.files.has('X Posts/attachments')); assert(!notes(h)[0].content.includes('![['));
+	assert.equal(mediaCalls, 0); assert.equal(notes(h).length, 1); assert(!h.files.has('Saved/X/attachments')); assert(!notes(h)[0].content.includes('![['));
 });
 
 test('failed note writes clean up only newly created media and folders', async () => {
 	const h = harness(), plugin = new h.Plugin();
-	await plugin.ensureFolderExists('X Posts/attachments', []);
-	const existing = await h.vault.createBinary('X Posts/attachments/keep.jpg', new ArrayBuffer(1));
+	await plugin.ensureFolderExists('Saved/X/attachments', []);
+	const existing = await h.vault.createBinary('Saved/X/attachments/keep.jpg', new ArrayBuffer(1));
 	api(h, post({ media: sourceMedia })); h.vault.failNote = true;
 	await assert.rejects(plugin.clipPost(post().url, false, ''), /disk full/);
-	assert.equal(h.files.get(existing.path), existing); assert.equal(h.files.size, 4); assert.equal(notes(h).length, 0);
+	assert.equal(h.files.get(existing.path), existing); assert.equal(h.files.size, 5); assert.equal(notes(h).length, 0);
 	h.vault.failNote = false; await plugin.clipPost(post().url, false, ''); assert.equal(notes(h).length, 1);
 });
 
 test('all failed binary writes leave text note and remove newly created empty attachments', async () => {
 	const h = harness(), plugin = new h.Plugin(); api(h, post({ media: sourceMedia })); h.vault.failBinary = true;
 	await plugin.clipPost(post().url, false, '');
-	assert.equal(notes(h).length, 1); assert(!h.files.has('X Posts/attachments')); assert(!notes(h)[0].content.includes('![[')); assert(notes(h)[0].content.includes('download failed'));
+	assert.equal(notes(h).length, 1); assert(!h.files.has('Saved/X/attachments')); assert(!notes(h)[0].content.includes('![[')); assert(notes(h)[0].content.includes('download failed'));
 });
 
 test('a file occupying the posts folder fails before media requests', async () => {
-	const h = harness(), plugin = new h.Plugin(); const blocker = h.insert(new h.TFile('X Posts', 'do not delete'));
+	const h = harness(), plugin = new h.Plugin(); await plugin.ensureFolderExists('Saved', []); const blocker = h.insert(new h.TFile('Saved/X', 'do not delete'));
 	api(h, post({ media: sourceMedia }));
 	await assert.rejects(plugin.clipPost(post().url, false, ''), /file already occupies/);
-	assert.equal(h.files.get('X Posts'), blocker); assert(!h.operations.some(op => op[0] === 'binary'));
+	assert.equal(h.files.get('Saved/X'), blocker); assert(!h.operations.some(op => op[0] === 'binary'));
 });
 
 test('invalid saved templates fall back without overwriting their source', async () => {
@@ -121,12 +121,12 @@ test('a settings snapshot keeps media policy stable while the request is pending
 	const save = plugin.clipPost(post().url, false, '');
 	await assert.rejects(plugin.clipPost(post().url, false, ''), /already/);
 	plugin.settings.downloadImages = true; release(); await save;
-	assert.equal(calls, 1); assert(!h.files.has('X Posts/attachments'));
+	assert.equal(calls, 1); assert(!h.files.has('Saved/X/attachments'));
 });
 
 test('existing media filenames are never overwritten', async () => {
-	const h = harness(), plugin = new h.Plugin(); await plugin.ensureFolderExists('X Posts/attachments', []);
-	const old = await h.vault.createBinary('X Posts/attachments/post_123456789_image_1.jpg', new ArrayBuffer(99));
+	const h = harness(), plugin = new h.Plugin(); await plugin.ensureFolderExists('Saved/X/attachments', []);
+	const old = await h.vault.createBinary('Saved/X/attachments/post_123456789_image_1.jpg', new ArrayBuffer(99));
 	api(h, post({ media: [sourceMedia[0]] })); await plugin.clipPost(post().url, false, '');
 	assert.equal(old.content.byteLength, 99); assert.equal(h.files.get(old.path), old);
 	assert(notes(h)[0].content.includes('post_123456789_image_1_1.jpg'));
@@ -171,17 +171,17 @@ test('a quoted post is saved as its own note in "quoted" and embedded in the cli
 	const h = harness(), plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; quoteApi(h);
 	await plugin.clipPost('https://x.com/alice/status/42', false, '#mine');
 	const all = notes(h); assert.equal(all.length, 2);
-	const quotedNote = all.find(f => f.parent.path === 'X Posts/quoted'), main = all.find(f => f.parent.path === 'X Posts');
+	const quotedNote = all.find(f => f.parent.path === 'Saved/X/quoted'), main = all.find(f => f.parent.path === 'Saved/X');
 	assert(quotedNote && main);
 	assert(main.content.includes(`![[${quotedNote.path.slice(0, -3)}]]`), main.content);
 	assert(!main.content.includes('[!x-clipper-quote]') && !main.content.includes('q.jpg'));
-	assert(quotedNote.content.includes('The original') && quotedNote.content.includes('![[X Posts/quoted/attachments/post_40_image_1.jpg]]'), quotedNote.content);
+	assert(quotedNote.content.includes('The original') && quotedNote.content.includes('![[Saved/X/quoted/attachments/post_40_image_1.jpg]]'), quotedNote.content);
 	assert(!quotedNote.content.includes('mine'), 'manual tags belong to the clipped post');
 	const binaries = h.operations.filter(op => op[0] === 'binary').map(op => op[1]);
-	assert.deepEqual(plain(binaries.sort()), ['X Posts/attachments/post_42_image_1.jpg', 'X Posts/quoted/attachments/post_40_image_1.jpg']);
+	assert.deepEqual(plain(binaries.sort()), ['Saved/X/attachments/post_42_image_1.jpg', 'Saved/X/quoted/attachments/post_40_image_1.jpg']);
 	// Another post quoting the same post reuses its note.
 	await plugin.clipPost('https://x.com/bob/status/43', false, '');
-	assert.equal(notes(h).length, 3); assert.equal(notes(h).filter(f => f.parent.path === 'X Posts/quoted').length, 1);
+	assert.equal(notes(h).length, 3); assert.equal(notes(h).filter(f => f.parent.path === 'Saved/X/quoted').length, 1);
 	assert(notes(h).find(f => f.content.includes('Also this')).content.includes(`![[${quotedNote.path.slice(0, -3)}]]`));
 });
 
@@ -191,9 +191,9 @@ test('quoted notes can be turned off, and a failed quoted fetch keeps the quote 
 		if (mode === 'off') plugin.settings.saveQuotedPosts = false;
 		quoteApi(h, { failQuoted: mode === 'fail' });
 		await plugin.clipPost('https://x.com/alice/status/42', false, '');
-		assert.equal(notes(h).length, 1); assert(!h.files.has('X Posts/quoted'));
+		assert.equal(notes(h).length, 1); assert(!h.files.has('Saved/X/quoted'));
 		const content = notes(h)[0].content;
-		assert(content.includes('> [!x-clipper-quote]') && content.includes('![[X Posts/attachments/post_42_image_2.jpg]]'), content);
+		assert(content.includes('> [!x-clipper-quote]') && content.includes('![[Saved/X/attachments/post_42_image_2.jpg]]'), content);
 		assert.equal(h.notices.some(n => n.includes('Could not fetch the quoted post')), mode === 'fail');
 	}
 });
@@ -201,14 +201,14 @@ test('quoted notes can be turned off, and a failed quoted fetch keeps the quote 
 test('clipping a post that was only quoted upgrades it: links move to the clip, the quoted copy is removed', async () => {
 	const h = harness(), plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; quoteApi(h);
 	await plugin.clipPost('https://x.com/alice/status/42', false, '');
-	const quoted = notes(h).find(f => f.parent.path === 'X Posts/quoted');
+	const quoted = notes(h).find(f => f.parent.path === 'Saved/X/quoted');
 	const mine = await h.vault.create('My notes.md', `---\nsee: "[[${quoted.name.slice(0, -3)}]]"\n---\nRead [[${quoted.name.slice(0, -3)}|this]] and ![[${quoted.path.slice(0, -3)}#^b]]`);
 	h.notices.length = 0;
 	await plugin.clipPost('https://x.com/carol/status/40', false, '#keep');
 	assert(h.notices.some(n => n.includes('upgraded to a full clip')), h.notices.join('\n'));
-	assert(!h.files.has(quoted.path) && !h.files.has('X Posts/quoted/attachments/post_40_image_1.jpg'));
+	assert(!h.files.has(quoted.path) && !h.files.has('Saved/X/quoted/attachments/post_40_image_1.jpg'));
 	const clip = notes(h).find(f => f.content.includes('\npost_url: https://x.com/carol/status/40'));
-	assert(clip.content.includes('keep') && h.files.has('X Posts/attachments/post_40_image_1.jpg'));
+	assert(clip.content.includes('keep') && h.files.has('Saved/X/attachments/post_40_image_1.jpg'));
 	const target = clip.path.slice(0, -3);
 	assert(notes(h).find(f => f.content.includes('My take')).content.includes(`![[${target}]]`));
 	assert.equal(mine.content, `---\nsee: "[[${target}]]"\n---\nRead [[${target}|this]] and ![[${target}#^b]]`);
@@ -218,54 +218,54 @@ test('clipping a post that was only quoted upgrades it: links move to the clip, 
 	await plugin.clipPost('https://x.com/bob/status/43', false, '');
 	assert(!seen.some(url => /status\/40/.test(url)), seen.join('\n')); assert(!h.notices.some(n => /quoted|upgrade/i.test(n)), h.notices.join('\n'));
 	assert(notes(h).find(f => f.content.includes('Also this')).content.includes(`![[${target}]]`));
-	assert(!notes(h).some(f => f.parent.path === 'X Posts/quoted'));
+	assert(!notes(h).some(f => f.parent.path === 'Saved/X/quoted'));
 });
 
 test('a post both clipped and quoted (older notes) is merged into the clip when quoted again or clipped again', async () => {
 	for (const via of ['quote', 'clip']) {
 		const h = harness(), plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; quoteApi(h);
-		await plugin.ensureFolderExists('X Posts/quoted/attachments', []);
-		const clip = await h.vault.create('X Posts/The original.md', '---\npost_url: "https://x.com/carol/status/40"\n---\nFull clip');
-		const media = await h.vault.createBinary('X Posts/quoted/attachments/post_40_image_1.jpg', new ArrayBuffer(1));
-		const quoted = await h.vault.create('X Posts/quoted/The original.md', '---\npost_url: "https://x.com/carol/status/40"\n---\n![[X Posts/quoted/attachments/post_40_image_1.jpg]]');
-		const old = await h.vault.create('Old.md', '![[X Posts/quoted/The original]]');
+		await plugin.ensureFolderExists('Saved/X/quoted/attachments', []);
+		const clip = await h.vault.create('Saved/X/The original.md', '---\npost_url: "https://x.com/carol/status/40"\n---\nFull clip');
+		const media = await h.vault.createBinary('Saved/X/quoted/attachments/post_40_image_1.jpg', new ArrayBuffer(1));
+		const quoted = await h.vault.create('Saved/X/quoted/The original.md', '---\npost_url: "https://x.com/carol/status/40"\n---\n![[Saved/X/quoted/attachments/post_40_image_1.jpg]]');
+		const old = await h.vault.create('Old.md', '![[Saved/X/quoted/The original]]');
 		await plugin.clipPost(via === 'quote' ? 'https://x.com/bob/status/43' : 'https://x.com/carol/status/40', false, '');
 		assert(!h.files.has(quoted.path) && !h.files.has(media.path));
-		assert.equal(old.content, '![[X Posts/The original]]'); assert.equal(h.files.get(clip.path), clip); assert(clip.content.endsWith('Full clip'));
+		assert.equal(old.content, '![[Saved/X/The original]]'); assert.equal(h.files.get(clip.path), clip); assert(clip.content.endsWith('Full clip'));
 		assert(h.notices.some(n => /replaced by the clipped note|upgraded to a full clip/.test(n)));
-		if (via === 'quote') assert(notes(h).find(f => f.content.includes('Also this')).content.includes('![[X Posts/The original]]'));
+		if (via === 'quote') assert(notes(h).find(f => f.content.includes('Also this')).content.includes('![[Saved/X/The original]]'));
 	}
 });
 
 test('quoted attachments still used elsewhere are kept when the quoted copy is removed', async () => {
 	const h = harness(), plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; quoteApi(h);
 	await plugin.clipPost('https://x.com/alice/status/42', false, '');
-	await h.vault.create('Gallery.md', '![[X Posts/quoted/attachments/post_40_image_1.jpg]]');
+	await h.vault.create('Gallery.md', '![[Saved/X/quoted/attachments/post_40_image_1.jpg]]');
 	await plugin.clipPost('https://x.com/carol/status/40', false, '');
-	assert(!notes(h).some(f => f.parent.path === 'X Posts/quoted'));
+	assert(!notes(h).some(f => f.parent.path === 'Saved/X/quoted'));
 	// Links to the quoted copy's image move to the clip's copy, then the old file goes.
-	assert.equal(h.files.get('Gallery.md').content, '![[X Posts/attachments/post_40_image_1.jpg]]');
-	assert(!h.files.has('X Posts/quoted/attachments/post_40_image_1.jpg'));
+	assert.equal(h.files.get('Gallery.md').content, '![[Saved/X/attachments/post_40_image_1.jpg]]');
+	assert(!h.files.has('Saved/X/quoted/attachments/post_40_image_1.jpg'));
 	const take = notes(h).find(f => f.path.includes('My take'));
-	assert.equal(h.frontmatter(take.content).cover, '[[X Posts/attachments/post_42_image_1.jpg]]');
+	assert.equal(h.frontmatter(take.content).cover, '[[Saved/X/attachments/post_42_image_1.jpg]]');
 	// Without a copy in the clip (images not downloaded), the quoted file is kept.
 	const h2 = harness(), plugin2 = new h2.Plugin(); plugin2.settings.copyPathToClipboard = false; quoteApi(h2);
 	await plugin2.clipPost('https://x.com/alice/status/42', false, '');
-	await h2.vault.create('Gallery.md', '![[X Posts/quoted/attachments/post_40_image_1.jpg]]');
+	await h2.vault.create('Gallery.md', '![[Saved/X/quoted/attachments/post_40_image_1.jpg]]');
 	plugin2.settings.downloadImages = false;
 	await plugin2.clipPost('https://x.com/carol/status/40', false, '');
-	assert(h2.files.has('X Posts/quoted/attachments/post_40_image_1.jpg'));
-	assert.equal(h2.files.get('Gallery.md').content, '![[X Posts/quoted/attachments/post_40_image_1.jpg]]');
+	assert(h2.files.has('Saved/X/quoted/attachments/post_40_image_1.jpg'));
+	assert.equal(h2.files.get('Gallery.md').content, '![[Saved/X/quoted/attachments/post_40_image_1.jpg]]');
 });
 
 test('the cover property: article cover, else first image, else the quoted post\'s image', async () => {
 	const h = harness(), plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; quoteApi(h);
 	await plugin.clipPost('https://x.com/bob/status/43', false, '');
 	const also = notes(h).find(f => f.path.includes('Also this'));
-	assert.equal(h.frontmatter(also.content).cover, '[[X Posts/quoted/attachments/post_40_image_1.jpg]]');
+	assert.equal(h.frontmatter(also.content).cover, '[[Saved/X/quoted/attachments/post_40_image_1.jpg]]');
 	const settings = h.normalizeSettings({});
 	const p = post({ media: [{ kind: 'image', sourceUrl: 'https://pbs.twimg.com/media/a.jpg', index: 1 }, { kind: 'image', sourceUrl: 'https://pbs.twimg.com/media/c.jpg', index: 2, cover: true }] });
-	assert.equal(h.noteCover({ post: p, media: [{ ...p.media[0], status: 'downloaded', localPath: 'X Posts/attachments/a.jpg' }, { ...p.media[1], status: 'skipped' }] }, settings), 'https://pbs.twimg.com/media/c.jpg');
+	assert.equal(h.noteCover({ post: p, media: [{ ...p.media[0], status: 'downloaded', localPath: 'Saved/X/attachments/a.jpg' }, { ...p.media[1], status: 'skipped' }] }, settings), 'https://pbs.twimg.com/media/c.jpg');
 	assert.equal(h.noteCover({ post: p, media: [{ ...p.media[0], status: 'skipped' }] }, { ...settings, skippedMediaMode: 'omit' }), null);
 	const video = post({ media: [{ kind: 'video', sourceUrl: 'https://video.twimg.com/v.mp4', index: 1 }] });
 	assert.equal(h.noteCover({ post: video, media: [{ ...video.media[0], status: 'downloaded', localPath: 'v.mp4' }] }, settings), null);
@@ -294,7 +294,7 @@ test('in a batch, posts that quote each other or the same post share one note', 
 		const failed = await plugin.clipPosts(order.map(id => `https://x.com/x/status/${id}`), false, '');
 		assert.deepEqual(plain(failed), []);
 		const mdFiles = [...h.files.keys()].filter(p => p.endsWith('.md'));
-		assert.equal(mdFiles.filter(p => p.startsWith('X Posts/quoted/')).length, 0, order.join());
+		assert.equal(mdFiles.filter(p => p.startsWith('Saved/X/quoted/')).length, 0, order.join());
 		const byId = id => mdFiles.find(p => new RegExp(`\npost_url: .*status/${id}\\b`).test(h.files.get(p).content));
 		const original = byId('40');
 		for (const id of ['42', '43']) {
@@ -309,7 +309,7 @@ test('re-clipping a saved post can update it in place: same file, media overwrit
 	api(h, post({ text: 'First version', media: sourceMedia }));
 	await plugin.clipPost(post().url, false, '#one');
 	const file = notes(h)[0], path = file.path; file.content += '\nMY EDIT';
-	assert.equal(path, 'X Posts/First version.md');
+	assert.equal(path, 'Saved/X/First version.md');
 	assert.deepEqual(plain(h.frontmatter(file.content).tags), ['one']);
 	// Skipping keeps the note as it is.
 	await plugin.clipPost(post().url, false, '#two');
@@ -318,26 +318,26 @@ test('re-clipping a saved post can update it in place: same file, media overwrit
 	let asked = 0; plugin.askToUpdateExisting = async (saved, inBatch) => { asked++; assert.equal(saved.map(f => f.path).join(), file.path); assert(!inBatch); return true; };
 	api(h, post({ text: 'Second version', media: [sourceMedia[0]] }));
 	const binaries = h.operations.filter(op => op[0] === 'binary').length;
-	await h.vault.create('Reading list.md', 'See [[X Posts/First version]]');
+	await h.vault.create('Reading list.md', 'See [[Saved/X/First version]]');
 	await plugin.clipPost(post().url, false, '#two');
 	// The note gets the new post text as its name, and links follow it.
-	assert.equal(asked, 1); assert.equal(notes(h).length, 2); assert.equal(file.path, 'X Posts/Second version.md');
-	assert.equal(h.files.get('X Posts/Second version.md'), file); assert(!h.files.has(path));
-	assert.equal(h.files.get('Reading list.md').content, 'See [[X Posts/Second version]]');
+	assert.equal(asked, 1); assert.equal(notes(h).length, 2); assert.equal(file.path, 'Saved/X/Second version.md');
+	assert.equal(h.files.get('Saved/X/Second version.md'), file); assert(!h.files.has(path));
+	assert.equal(h.files.get('Reading list.md').content, 'See [[Saved/X/Second version]]');
 	assert(file.content.includes('Second version') && !file.content.includes('MY EDIT'));
 	assert.deepEqual(plain(h.frontmatter(file.content).tags), ['one', 'two']);
 	assert.equal(h.operations.filter(op => op[0] === 'binary').length, binaries, 'no new media files');
-	assert(h.operations.some(op => op[0] === 'modifyBinary' && op[1] === 'X Posts/attachments/post_123456789_image_1.jpg'));
-	assert(!h.files.has('X Posts/attachments/post_123456789_video_2.mp4'));
-	assert(file.content.includes('![[X Posts/attachments/post_123456789_image_1.jpg]]'));
+	assert(h.operations.some(op => op[0] === 'modifyBinary' && op[1] === 'Saved/X/attachments/post_123456789_image_1.jpg'));
+	assert(!h.files.has('Saved/X/attachments/post_123456789_video_2.mp4'));
+	assert(file.content.includes('![[Saved/X/attachments/post_123456789_image_1.jpg]]'));
 	assert.match(h.notices.find(n => n.startsWith('Post updated')), /^Post updated\./);
 	// Updating again with the same name keeps it; a name taken by another note gets a number.
 	await plugin.clipPost(post().url, false, '');
-	assert.equal(file.path, 'X Posts/Second version.md');
-	await h.vault.create('X Posts/Third version.md', 'someone else');
+	assert.equal(file.path, 'Saved/X/Second version.md');
+	await h.vault.create('Saved/X/Third version.md', 'someone else');
 	api(h, post({ text: 'Third version', media: [sourceMedia[0]] }));
 	await plugin.clipPost(post().url, false, '');
-	assert.equal(file.path, 'X Posts/Third version 1.md');
+	assert.equal(file.path, 'Saved/X/Third version 1.md');
 });
 
 test('in a batch, one answer updates or skips every saved post', async () => {
@@ -380,7 +380,7 @@ test('a post with only a video gets its thumbnail as cover, downloaded with the 
 	let h = harness(), plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; setup(h, [video]);
 	await plugin.clipPost('https://x.com/alice/status/77', false, '');
 	let fm = h.frontmatter(notes(h)[0].content);
-	assert.equal(fm.cover, '[[X Posts/attachments/post_77_video_1_thumb.jpg]]'); assert.equal(fm.image_count, undefined); assert.equal(fm.video_count, 1);
+	assert.equal(fm.cover, '[[Saved/X/attachments/post_77_video_1_thumb.jpg]]'); assert.equal(fm.image_count, undefined); assert.equal(fm.video_count, 1);
 	assert(!notes(h)[0].content.includes('_thumb.jpg]]\n'), 'the thumbnail is not shown in the note body');
 	assert(!notes(h)[0].content.slice(notes(h)[0].content.indexOf('\n---\n')).includes('_thumb'));
 	// Images not downloaded: the thumbnail URL, or nothing with "omit".
@@ -392,7 +392,7 @@ test('a post with only a video gets its thumbnail as cover, downloaded with the 
 	h = harness(); plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; setup(h, [video, { type: 'photo', url: 'https://pbs.twimg.com/media/p.jpg' }]);
 	await plugin.clipPost('https://x.com/alice/status/77', false, '');
 	fm = h.frontmatter(notes(h)[0].content);
-	assert.equal(fm.cover, '[[X Posts/attachments/post_77_image_2.jpg]]'); assert(![...h.files.keys()].some(p => p.includes('_thumb')));
+	assert.equal(fm.cover, '[[Saved/X/attachments/post_77_image_2.jpg]]'); assert(![...h.files.keys()].some(p => p.includes('_thumb')));
 	const settings = { ...h.normalizeSettings({}), downloadImages: false, skippedMediaMode: 'omit' };
 	assert.equal(h.noteCover({ post: { media: [] }, media: [{ kind: 'video', sourceUrl: 'v', index: 1, status: 'skipped', thumbnailUrl: 't' }] }, settings), null);
 });
@@ -408,12 +408,12 @@ test('a quoted video\'s thumbnail is the cover when the post has no media of its
 	let h = harness(), plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; setup(h);
 	await plugin.clipPost('https://x.com/alice/status/79', false, '');
 	const clip = notes(h).find(f => !f.path.includes('quoted/')), copy = notes(h).find(f => f.path.includes('quoted/'));
-	assert.equal(h.frontmatter(copy.content).cover, '[[X Posts/quoted/attachments/post_78_video_1_thumb.jpg]]');
-	assert.equal(h.frontmatter(clip.content).cover, '[[X Posts/quoted/attachments/post_78_video_1_thumb.jpg]]');
+	assert.equal(h.frontmatter(copy.content).cover, '[[Saved/X/quoted/attachments/post_78_video_1_thumb.jpg]]');
+	assert.equal(h.frontmatter(clip.content).cover, '[[Saved/X/quoted/attachments/post_78_video_1_thumb.jpg]]');
 	// A quote kept as a card: the thumbnail is downloaded with the clip's media.
 	h = harness(); plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; plugin.settings.saveQuotedPosts = false; setup(h);
 	await plugin.clipPost('https://x.com/alice/status/79', false, '');
-	assert.equal(h.frontmatter(notes(h)[0].content).cover, '[[X Posts/attachments/post_79_video_1_thumb.jpg]]');
+	assert.equal(h.frontmatter(notes(h)[0].content).cover, '[[Saved/X/attachments/post_79_video_1_thumb.jpg]]');
 });
 
 test('videos are downloaded part by part and appended, so a large file is never held in memory whole', async () => {
@@ -439,7 +439,7 @@ test('videos are downloaded part by part and appended, so a large file is never 
 	const broken = ranged(true);
 	const failed = await h.downloadMedia(post({ id: '43', media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), { request: broken.request });
 	assert.equal(failed.items[0].status, 'failed'); assert.equal(failed.createdFiles.length, 0);
-	assert(!h.files.has('X Posts/attachments/post_43_video_1.mp4'));
+	assert(!h.files.has('Saved/X/attachments/post_43_video_1.mp4'));
 	// A server that ignores the range sends the whole file, saved as is.
 	const whole = await h.downloadMedia(post({ id: '44', media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), { request: async () => ({ status: 200, headers: { 'Content-Type': 'video/mp4' }, arrayBuffer: new ArrayBuffer(4) }) });
 	assert.equal(whole.items[0].status, 'downloaded');
@@ -484,8 +484,8 @@ test('a link preview\'s image is the cover when the post has no image or video',
 	let h = harness(), plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; setup(h);
 	await plugin.clipPost('https://x.com/alice/status/80', false, '');
 	const note = notes(h)[0].content;
-	assert.equal(h.frontmatter(note).cover, '[[X Posts/attachments/post_80_preview.jpg]]');
-	assert(h.files.has('X Posts/attachments/post_80_preview.jpg'));
+	assert.equal(h.frontmatter(note).cover, '[[Saved/X/attachments/post_80_preview.jpg]]');
+	assert(h.files.has('Saved/X/attachments/post_80_preview.jpg'));
 	assert(!note.slice(note.indexOf('\n---\n')).includes('_preview'), 'the preview is not shown in the note body');
 	// Images not downloaded: the image URL, or nothing with "omit".
 	h = harness(); plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; plugin.settings.downloadImages = false; setup(h);
@@ -503,7 +503,7 @@ test('a link preview\'s image is the cover when the post has no image or video',
 	h = harness(); plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false;
 	setup(h, { media: { all: [{ type: 'video', url: 'https://video.twimg.com/v.mp4', thumbnail_url: 'https://pbs.twimg.com/amplify_video_thumb/1/img/t.jpg' }] } });
 	await plugin.clipPost('https://x.com/alice/status/80', false, '');
-	assert.equal(h.frontmatter(notes(h)[0].content).cover, '[[X Posts/attachments/post_80_video_1_thumb.jpg]]');
+	assert.equal(h.frontmatter(notes(h)[0].content).cover, '[[Saved/X/attachments/post_80_video_1_thumb.jpg]]');
 	assert(![...h.files.keys()].some(p => p.includes('_preview')));
 	// The preview is parsed from FxTwitter's card; an image off X's servers is ignored.
 	const ref = { screenName: 'alice', statusId: '80' };
@@ -530,9 +530,9 @@ test('without an image from X, the link preview is read from the linked page', a
 		return { h, cover: h.frontmatter(notes(h)[0].content).cover };
 	};
 	let { h, cover } = await clip();
-	assert.equal(cover, '[[X Posts/attachments/post_81_preview.png]]');
+	assert.equal(cover, '[[Saved/X/attachments/post_81_preview.png]]');
 	assert(requested.includes('https://example.com/img/cover.png?a=1&b=2'), requested.join());
-	assert(h.files.has('X Posts/attachments/post_81_preview.png'));
+	assert(h.files.has('Saved/X/attachments/post_81_preview.png'));
 	// Images not downloaded: the image's URL.
 	({ cover } = await clip((s) => { s.downloadImages = false; }));
 	assert.equal(cover, 'https://example.com/img/cover.png?a=1&b=2');

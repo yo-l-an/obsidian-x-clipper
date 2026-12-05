@@ -271,16 +271,16 @@ test('the clip dialog fields opt out of password managers and autofill', () => {
 test('recent tags: the last typed, then the latest saved posts\' tags, then the stored history', async () => {
 	const h = harness(), plugin = new h.Plugin(); await plugin.loadSettings();
 	const note = (path, frontmatter) => h.insert(new h.TFile(path, `---\n${frontmatter}\n---\nText`));
-	h.files.set('X Posts', new h.TFolder('X Posts')); h.files.get('X Posts').parent = h.files.get('/');
-	h.files.set('X Posts/quoted', new h.TFolder('X Posts/quoted'));
+	h.files.set('Saved/X', new h.TFolder('Saved/X')); h.files.get('Saved/X').parent = h.files.get('/');
+	h.files.set('Saved/X/quoted', new h.TFolder('Saved/X/quoted'));
 	// Created in this order; date_saved, when there, says which is newest.
-	note('X Posts/a.md', 'date_saved: 2026-01-05T10:00:00\ntags: [newest]');
-	note('X Posts/b.md', 'tags: [art, tools]');
-	note('X Posts/c.md', 'date_saved: 2026-01-01T10:00:00\ntags: oldest');
-	note('X Posts/d.md', 'date_saved: 2026-01-03T10:00:00\ntags: [middle, Art]');
-	note('X Posts/e.md', 'date_saved: 2026-01-02T10:00:00\ntags: [older]');
-	note('X Posts/f.md', 'date_saved: 2026-01-04T10:00:00\ntags: [second]');
-	note('X Posts/quoted/q.md', 'tags: [quoted]');
+	note('Saved/X/a.md', 'date_saved: 2026-01-05T10:00:00\ntags: [newest]');
+	note('Saved/X/b.md', 'tags: [art, tools]');
+	note('Saved/X/c.md', 'date_saved: 2026-01-01T10:00:00\ntags: oldest');
+	note('Saved/X/d.md', 'date_saved: 2026-01-03T10:00:00\ntags: [middle, Art]');
+	note('Saved/X/e.md', 'date_saved: 2026-01-02T10:00:00\ntags: [older]');
+	note('Saved/X/f.md', 'date_saved: 2026-01-04T10:00:00\ntags: [second]');
+	note('Saved/X/quoted/q.md', 'tags: [quoted]');
 	note('elsewhere.md', 'tags: [outside]');
 	// Settings reset: the 5 latest notes alone (b.md has no date_saved: its file is the newest).
 	assert.deepEqual(plain(plugin.recentTags()), ['art', 'tools', 'newest', 'second', 'middle', 'older']);
@@ -327,4 +327,17 @@ test('the clip and share dialogs share one tag field: same placeholder, Enter su
 	const field = enter(); share.close();
 	assert.equal(shared, '');
 	assert.notEqual(field, clipTags);
+});
+
+test('posts folder: Saved/X by default, subfolders allowed, with folder suggestions', async () => {
+	const h = harness(), plugin = new h.Plugin();
+	assert.equal(h.normalizeSettings({}).postsFolder, 'Saved/X');
+	assert.equal(h.normalizeSettings({ postsFolder: ' Archive/Social/X/ ' }).postsFolder, 'Archive/Social/X');
+	for (const path of ['Saved', 'Saved/X', 'Archive', 'Archive/Old X']) await plugin.ensureFolderExists(path, []);
+	const input = { value: '' }, picked = [];
+	const suggest = new h.FolderSuggest(h.app, input, value => picked.push(value));
+	assert.deepEqual(plain(suggest.getSuggestions('sa')), ['Saved', 'Saved/X'], 'the root is not offered');
+	assert.deepEqual(plain(suggest.getSuggestions('x')), ['Archive/Old X', 'Saved/X'], 'containing the typed text');
+	suggest.selectSuggestion('Saved/X');
+	assert.deepEqual([input.value, picked], ['Saved/X', ['Saved/X']]);
 });
