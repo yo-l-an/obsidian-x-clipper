@@ -12,7 +12,7 @@ import { expandShortLinks, findShortLinks } from "./short-links";
 import { fetchLinkPreview } from "./link-cover";
 import { registerTabs } from "./tabs";
 import { parsePostUrl, postUrlError, fetchPostData, fetchThreadIds } from "./post-source";
-import { capitalize, noteError, plainReason } from "./errors";
+import { capitalize, isPostNotFound, noteError, plainReason } from "./errors";
 import type { PostRequest } from "./post-source";
 import { attachmentsFolder, downloadMedia, downloadStill, existingFile } from "./media";
 import type { DownloadOptions, ObserveVideo } from "./media";
@@ -25,7 +25,7 @@ import type { NoteData, PostData, PostReference, ThreadPost } from "./types";
 import { TEMPLATE_EDITOR_VIEW, TemplateEditorModal, TemplateEditorView } from "./template-editor";
 import { registerMediaSizing } from "./media-size";
 import { parseProtocolClip } from "./protocol";
-import { propertyTime } from "./update-filter";
+import { propertyTime, UNAVAILABLE_PROPERTY } from "./update-filter";
 import type { NoteFacts, UpdateMedia } from "./update-filter";
 
 // Thrown when a post is already being saved; a batch uses it to recognize two
@@ -647,7 +647,7 @@ export default class XClipperPlugin extends Plugin {
 				} catch (error) {
 					const reason = capitalize(plainReason(error));
 					failed.push({ note, error: reason });
-					await this.recordUpdateError(note.file, reason);
+					await this.recordUpdateError(note.file, reason, isPostNotFound(error));
 				}
 			}
 		} finally {
@@ -680,7 +680,9 @@ export default class XClipperPlugin extends Plugin {
 	// says when and why (replacing an earlier update's error), e.g. "Update on
 	// 2026-12-06 failed: post not found on X (deleted, private or wrong link)".
 	// The next successful update rewrites the note, and with it the property.
-	private async recordUpdateError(file: TFile, reason: string): Promise<void> {
+	// `gone`: X no longer has the post, so the note also gets post_unavailable,
+	// which leaves it out of the next updates by default.
+	private async recordUpdateError(file: TFile, reason: string, gone: boolean): Promise<void> {
 		if (this.app.vault.getAbstractFileByPath(file.path) !== file) return;
 		const entry = `Update on ${moment().format("YYYY-MM-DD")} failed: ${reason.charAt(0).toLowerCase()}${reason.slice(1)}`;
 		try {
@@ -689,6 +691,7 @@ export default class XClipperPlugin extends Plugin {
 				const kept = (Array.isArray(current) ? current : typeof current === "string" ? [current] : [])
 					.filter((item): item is string => typeof item === "string" && !/^Update on .* failed:/.test(item));
 				frontmatter[ERRORS_PROPERTY] = [...kept, entry];
+				if (gone) frontmatter[UNAVAILABLE_PROPERTY] = true;
 			});
 		} catch { /* The final notice still lists the failure. */ }
 	}
@@ -734,7 +737,7 @@ export default class XClipperPlugin extends Plugin {
 		for (const [index, id] of ids.entries()) {
 			if (id === requested.id) { posts.push(requested); continue; }
 			try { posts.push(await this.fetchPost({ screenName: requested.authorScreenName, statusId: id }, request)); }
-			catch (error) { throw new Error(`Could not fetch post ${index + 1} of ${ids.length} of the thread. ${errorMessage(error)}`); }
+			catch (error) { throw new Error(`Thread post ${index + 1} of ${ids.length} not loaded: ${plainReason(error)}`); }
 		}
 		return { posts };
 	}

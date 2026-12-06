@@ -14,7 +14,9 @@ export type Condition =
 	// Notes with this property; with a value, notes whose property contains it.
 	| { kind: "property"; name: string; value: string }
 	// Quoted posts' notes (in the "quoted" folder) left out, or only them.
-	| { kind: "quoted"; only: boolean };
+	| { kind: "quoted"; only: boolean }
+	// Notes whose post is gone from X (post_unavailable) left out, or only them.
+	| { kind: "unavailable"; only: boolean };
 export type ConditionKind = Condition["kind"];
 
 // What a condition looks at in a note.
@@ -84,7 +86,16 @@ export function isActive(condition: Condition): boolean {
 		case "author": return condition.authors.some((author) => bareHandle(author));
 		case "property": return Boolean(condition.name.trim());
 		case "quoted": return true;
+		case "unavailable": return true;
 	}
+}
+
+// Set by a failed update when X no longer has the post (deleted, or private).
+export const UNAVAILABLE_PROPERTY = "post_unavailable";
+export function isUnavailable(note: NoteFacts): boolean {
+	const key = Object.keys(note.properties).find((name) => name.toLowerCase() === UNAVAILABLE_PROPERTY);
+	const value = key === undefined ? undefined : note.properties[key];
+	return value === true || (typeof value === "string" && value.trim().toLowerCase() === "true");
 }
 
 export function matchesCondition(note: NoteFacts, condition: Condition): boolean {
@@ -112,6 +123,7 @@ export function matchesCondition(note: NoteFacts, condition: Condition): boolean
 			return !value || propertyText(note.properties[key]).toLowerCase().includes(value);
 		}
 		case "quoted": return note.quoted === condition.only;
+		case "unavailable": return isUnavailable(note) === condition.only;
 	}
 }
 

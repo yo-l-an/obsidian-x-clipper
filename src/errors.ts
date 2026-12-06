@@ -16,15 +16,21 @@ function statusReason(status: number, what: "post" | "file"): string {
 	return `X's service answered with error ${status}`;
 }
 
+// X answered that the post does not exist (deleted, from a private or
+// suspended account, or a wrong link): not a passing problem.
+export function isPostNotFound(error: unknown): boolean {
+	return /^(?:(?:Post|Thread) API returned|API error) (?:404|410)\b/.test(errorMessage(error));
+}
+
 // An error in plain words, short and without technical terms, e.g. "no
 // connection" or "no longer on X". Unknown errors keep their own first sentence.
 export function plainReason(error: unknown): string {
 	const message = errorMessage(error).replace(/\s+/g, " ").trim();
 	if (!message) return "something went wrong";
 	if (isNetworkError(message) || /^Timed out$/i.test(message)) return "no connection";
-	const status = message.match(/(?:Post|Thread) API returned (\d{3})|API error (\d{3})/);
+	const status = message.match(/^(?:Post|Thread) API returned (\d{3})|^API error (\d{3})/);
 	if (status) return statusReason(Number(status[1] ?? status[2]), "post");
-	const file = message.match(/Media server returned (\d{3})/);
+	const file = message.match(/^Media server returned (\d{3})/);
 	if (file) return statusReason(Number(file[1]), "file");
 	if (/Download canceled/i.test(message)) return "canceled";
 	if (/wrong part of the video/i.test(message)) return "the download was interrupted";
@@ -35,7 +41,7 @@ export function plainReason(error: unknown): string {
 	if (/thread does not contain this post/i.test(message)) return "the thread did not include this post";
 	// Anything else, e.g. from the vault: its first sentence, kept short.
 	const first = message.split(/\.\s/)[0].replace(/\.$/, "");
-	return first.length > 90 ? `${first.slice(0, 87)}…` : first;
+	return first.length > 120 ? `${first.slice(0, 117)}…` : first;
 }
 
 // "Image 2 not downloaded: no longer on X": what went wrong (capitalized), then why.

@@ -4,7 +4,7 @@ import type { App } from "obsidian";
 import { TagSuggest, WordSuggest } from "./tag-suggest";
 import { collapsibleSection } from "./section";
 import { ValueSuggest } from "./value-suggest";
-import { bareHandle, hasProperty, matchesAll, propertyNames, propertyValues, REFETCH_ALL } from "./update-filter";
+import { bareHandle, hasProperty, isUnavailable, matchesAll, propertyNames, propertyValues, REFETCH_ALL } from "./update-filter";
 import { ERRORS_PROPERTY } from "./note-template";
 import type { Condition, ConditionKind, NoteFacts, UpdateMedia } from "./update-filter";
 
@@ -24,6 +24,8 @@ function savedAuthors(notes: ReadonlyArray<{ facts: NoteFacts }>): string[] {
 	return [...counts.values()].sort((a, b) => b.count - a.count || a.handle.localeCompare(b.handle)).map((entry) => entry.handle);
 }
 
+const UNAVAILABLE_TITLE = "Unavailable posts";
+
 // The filters offered by "Add a filter", in its menu's order.
 // "Posts with errors" is a shortcut for a property filter on the errors
 // property, offered when some notes have it.
@@ -35,6 +37,7 @@ const FILTERS: ReadonlyArray<{ title: string; icon: string; kind: ConditionKind;
 	{ title: "Author", icon: "at-sign", kind: "author", make: () => ({ kind: "author", authors: [] }) },
 	{ title: "Property", icon: "list", kind: "property", make: () => ({ kind: "property", name: "", value: "" }) },
 	{ title: "Quoted posts' notes", icon: "quote", kind: "quoted", make: () => ({ kind: "quoted", only: false }) },
+	{ title: UNAVAILABLE_TITLE, icon: "ban", kind: "unavailable", make: () => ({ kind: "unavailable", only: false }) },
 ];
 
 // Chooses which saved posts "Update saved posts" rewrites, and what it downloads
@@ -60,7 +63,7 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 		const caution = this.section("Caution", false, "x-clipper-update-caution");
 		caution.note.setText("Slow, many requests");
 		caution.body.createEl("p", { cls: "setting-item-description", text: "Each chosen post is fetched again and its note rewritten with the current template and settings: text, properties, media and file name." });
-		caution.body.createEl("p", { cls: "setting-item-description", text: "Kept: the note's tags and the links to it. Lost: your own edits to the note. A post that cannot be fetched (deleted, private) leaves its note unchanged." });
+		caution.body.createEl("p", { cls: "setting-item-description", text: "Kept: the note's tags and the links to it. Lost: your own edits to the note. A post that cannot be fetched leaves its note unchanged, but for its errors property; a post gone from X (deleted, private) is marked post_unavailable and left out of the next updates." });
 		caution.body.createEl("p", { cls: "setting-item-description", text: "Many notes take a long time and many requests, which can get limited: filter to the posts you need. You can stop at any time." });
 
 		// "Add a filter" sits in the header (shown while the section is open); a
@@ -106,6 +109,8 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 			submit.setDisabled(!matched.length);
 		};
 		this.refresh();
+		// Posts gone from X cannot be updated: left out unless that filter is changed or removed.
+		if (notes.some((note) => isUnavailable(note.facts))) this.addFilter(lines, { kind: "unavailable", only: false }, UNAVAILABLE_TITLE);
 	}
 
 	private matching(): T[] { return this.notes.filter((note) => matchesAll(note.facts, this.conditions)); }
@@ -120,10 +125,12 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 	private filterMenu(lines: HTMLElement): Menu {
 		const menu = new Menu();
 		const quoted = this.notes.some((note) => note.facts.quoted) && !this.conditions.some((condition) => condition.kind === "quoted");
+		const unavailable = this.notes.some((note) => isUnavailable(note.facts)) && !this.conditions.some((condition) => condition.kind === "unavailable");
 		const errors = this.notes.some((note) => hasProperty(note.facts, ERRORS_PROPERTY))
 			&& !this.conditions.some((condition) => condition.kind === "property" && condition.name.trim().toLowerCase() === ERRORS_PROPERTY);
 		for (const filter of FILTERS) {
 			if (filter.kind === "quoted" && !quoted) continue;
+			if (filter.kind === "unavailable" && !unavailable) continue;
 			if (filter.errors && !errors) continue;
 			menu.addItem((item) => item.setTitle(filter.title).setIcon(filter.icon).onClick(() => this.addFilter(lines, filter.make(), filter.title)));
 		}
@@ -192,10 +199,12 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 				new ValueSuggest(this.app, value, () => propertyValues(facts, condition.name), setValue);
 				break;
 			}
-			case "quoted": {
+			case "quoted":
+			case "unavailable": {
 				const select = fields.createEl("select", { cls: "dropdown" });
 				select.createEl("option", { text: "Left out", attr: { value: "out" } });
 				select.createEl("option", { text: "Only these", attr: { value: "only" } });
+				select.value = condition.only ? "only" : "out";
 				select.addEventListener("change", () => { condition.only = select.value === "only"; this.refresh(); });
 				break;
 			}

@@ -72,6 +72,7 @@ test('Update saved posts: confirmation, missing posts, nothing to update', async
 	// The note says so in its errors property, and is otherwise unchanged.
 	const errors = h.frontmatter(bob.content).errors;
 	assert.equal(errors.length, 1); assert.match(errors[0], /^Update on \d{4}-\d{2}-\d{2} failed: post not found on X \(deleted, private or wrong link\)$/);
+	assert.equal(h.frontmatter(bob.content).post_unavailable, true, 'the post is gone from X');
 	assert.equal(bob.content.slice(bob.content.indexOf('\n---\n')), old.slice(old.indexOf('\n---\n')));
 	// Retry: the failed note again, without the dialog; once it is back, it is updated.
 	const retry = all(summary.messageEl).find(el => el.tag === 'button');
@@ -80,6 +81,7 @@ test('Update saved posts: confirmation, missing posts, nothing to update', async
 	for (let i = 0; i < 50 && !h.notices.at(-1).startsWith('Updated 1 of 1'); i++) await tick();
 	assert.equal(h.notices.at(-1), 'Updated 1 of 1 saved post.'); assert.notEqual(bob.content, old); assert(summary.hidden);
 	assert.equal('errors' in h.frontmatter(bob.content), false, 'a successful update clears the error');
+	assert.equal('post_unavailable' in h.frontmatter(bob.content), false, 'and the post is available again');
 	// No saved posts.
 	h = harness(); plugin = new h.Plugin();
 	await plugin.updateSavedPosts();
@@ -327,4 +329,31 @@ test('Update saved posts can keep the existing media files instead of downloadin
 	assert.equal(h.existingFile('A/post_1_image_10', files), 'A/post_1_image_10_1.png');
 	assert.equal(h.existingFile('A/post_1_video_1', files), undefined);
 	assert.equal(h.existingFile('A/post_1_video_1_thumb', files), 'A/post_1_video_1_thumb.jpg');
+});
+
+test('the update dialog leaves posts gone from X out by default, with a filter that can be changed or removed', () => {
+	const h = harness();
+	const facts = properties => ({ quoted: false, tags: [], saved: Date.UTC(2026, 0, 1), author: 'alice', properties });
+	const notes = [{ label: 'Fine', facts: facts({}) }, { label: 'Gone', facts: facts({ post_unavailable: true, errors: ['Update on 2026-12-06 failed: post not found on X'] }) }, { label: 'Text flag', facts: facts({ Post_Unavailable: 'true' }) }];
+	h.menus.length = 0;
+	const modal = new h.UpdateSavedPostsModal(h.app, notes, { images: true, videos: true, covers: true }, () => {});
+	const listed = () => modal.contentEl.querySelectorAll('.x-clipper-update-name').map(el => el.text);
+	const line = modal.contentEl.querySelectorAll('.x-clipper-filter')[0];
+	assert.equal(line.querySelectorAll('.x-clipper-filter-name')[0].text, 'Unavailable posts');
+	assert.deepEqual(listed(), ['Fine'], 'left out by default');
+	const all = el => [el, ...el.children.flatMap(all)];
+	const select = all(line).find(el => el.tag === 'select');
+	assert.equal(select.value, 'out');
+	select.value = 'only'; select.events.change(); assert.deepEqual(listed(), ['Gone', 'Text flag']);
+	line.querySelectorAll('.x-clipper-filter-remove')[0].events.click(); assert.deepEqual(listed(), ['Fine', 'Gone', 'Text flag']);
+	modal.contentEl.querySelectorAll('.x-clipper-filter-add')[0].events.click({ preventDefault() {}, stopPropagation() {} });
+	assert(h.menus.at(-1).items.some(i => i.title === 'Unavailable posts'), 'can be added again');
+	// No such notes: no filter, nothing offered.
+	h.menus.length = 0;
+	const plainModal = new h.UpdateSavedPostsModal(h.app, [notes[0]], { images: true, videos: true, covers: true }, () => {});
+	assert.equal(plainModal.contentEl.querySelectorAll('.x-clipper-filter').length, 0);
+	plainModal.contentEl.querySelectorAll('.x-clipper-filter-add')[0].events.click({ preventDefault() {}, stopPropagation() {} });
+	assert(!h.menus.at(-1).items.some(i => i.title === 'Unavailable posts'));
+	// Only the post itself being gone counts, not a post of its thread.
+	assert.deepEqual(['Post API returned 404', 'API error 410', 'Post API returned 403', 'Thread post 2 of 3 not loaded: post not found on X', 'Could not fetch. Post API returned 404'].map(h.isPostNotFound), [true, true, false, false, false]);
 });

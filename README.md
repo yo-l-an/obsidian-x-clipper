@@ -173,6 +173,7 @@ Second post of the thread, translated too.
   - **Author:** posts by any of these @handles (`author_handle`, else the handle in `post_url`), with the saved posts' authors suggested.
   - **Property:** notes with a property; a value field appears to match notes whose property contains it (e.g. `author_handle` containing `alice`). Both fields suggest from the saved notes, most frequent first: property names, then that property's values (list items one by one).
   - **Quoted posts' notes:** left out or only these (offered when there are some, once).
+  - **Unavailable posts:** notes marked `post_unavailable` (their post is gone from X), left out or only these. Added and set to **Left out** when the dialog opens if there are such notes; change it or remove it to include them.
   - **Posts with errors:** a shortcut for a **Property** filter on `errors` (offered when some notes have errors, once).
 - **Media** (closed): **Download images again**, **Download videos again** and **Download covers again** (video thumbnails and link previews), each on by default and shown only when the settings download them. Off, a note keeps the files it already has (media it never had stays a link, per the media settings), and linked pages are not read for covers.
 - **Matching notes** (open, last): "12 notes / 140", then the list, updated as you type, each with its author and saved date. Quoted posts' notes come last, in a closed **Quoted posts' notes** group with their count. The list scrolls and shows the first 100 of each.
@@ -321,6 +322,7 @@ The default note contains only the post, laid out like on X: **article cover and
 | post_url | Link to the post (also used to recognize already-saved posts) |
 | date_posted, date_saved | Date & time properties (local time) |
 | translated_from, translated_to | Language codes of the original post and of X's translation, for a translated post |
+| post_unavailable | `true` when **Update saved posts** found the post gone from X (deleted, or from a private or suspended account). Such notes are left out of the next updates by default. Removed when an update succeeds again. |
 | errors | What went wrong, when something did: one short line each, in plain words (see below). Added automatically, whatever the frontmatter template. |
 | image_count, video_count | Number of images and videos (of the whole thread for a thread); left out when there are none |
 | thread_count | Number of posts, for a thread |
@@ -341,7 +343,7 @@ errors:
   - "Update on 2026-12-06 failed: post not found on X (deleted, private or wrong link)"
 ```
 
-The property disappears when the note is saved again without problems. A failed update only adds its line (replacing an earlier update's) and leaves the rest of the note unchanged.
+The property disappears when the note is saved again without problems. A failed update only adds its line (replacing an earlier update's) and leaves the rest of the note unchanged. When the post itself is gone from X, the note also gets `post_unavailable: true`, so the next updates leave it out by default.
 
 Properties without a value are left out. X Clipper assigns the Date & time type to `date_posted` and `date_saved` (Obsidian keeps one type per property name for the whole vault, so a name first used with text values would otherwise stay Text). Engagement counts, language, community note and the other post data are still available as variables in the template editor. The title, Author, Posted, Saved and Original lines are still available as variables, and their labels can be changed, if you want them back in a custom template.
 
