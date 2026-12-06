@@ -4,6 +4,7 @@ import type { XClipperSettings } from "./constants";
 import { mediaUrl } from "./media";
 import { INLINE_MEDIA_MARKER } from "./article";
 import { profileUrl } from "./post-source";
+import { noteError } from "./errors";
 import type { MediaResult, NoteData, PostData, SourceMedia, ThreadPost } from "./types";
 import { isMediaVariable, mediaDisplayWidth, parseMediaSizeOptions } from "./media-size";
 import type { MediaSizeOptions } from "./media-size";
@@ -604,6 +605,23 @@ function renderThreadPost(part: ThreadPost, settings: XClipperSettings, labels: 
 	].filter(Boolean).join("\n\n");
 }
 
+// What went wrong while making the note, one short line each in plain words,
+// e.g. "Image 2 not downloaded: no longer on X", for the errors property that
+// every note with problems gets (whatever the template).
+export const ERRORS_PROPERTY = "errors";
+export function noteErrors(data: NoteData): string[] {
+	const failures = (media: readonly MediaResult[], post: string): string[] => media.filter((item) => item.status === "failed")
+		.map((item) => noteError(`${post}${item.quoted ? "quoted post's " : ""}${item.kind} ${item.index} not downloaded`, item.error ?? ""));
+	const translation = (post: PostData, label: string): string[] => post.translationIssue ? [`${label}: ${post.translationIssue}`] : [];
+	return [
+		...(data.issues ?? []),
+		...translation(data.post, "Translation unavailable"),
+		...failures(data.media, ""),
+		...(data.thread ?? []).flatMap((part, index) => [...translation(part.post, `Post ${index + 2} translation unavailable`), ...failures(part.media, `post ${index + 2}, `)]),
+		...(data.coverError ? [noteError("Cover image not downloaded", data.coverError)] : []),
+	];
+}
+
 export function renderNote(data: NoteData, settings: XClipperSettings, compiled = compileTemplates(settings)): string {
 	const { post } = data;
 	const tags = normalizeTags([...data.manualTags, ...data.autoTags]);
@@ -631,6 +649,9 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 		values.set(`${kind}_count`, count || null);
 	}
 	const frontmatter = frontmatterValues(compiled.frontmatter, values);
+	// Added whatever the template, so that notes with failed downloads can be found.
+	const errors = noteErrors(data);
+	if (errors.length) frontmatter[ERRORS_PROPERTY] = errors;
 	const body: Values = new Map([...values].map(([key, value]) => [key, typeof value === "string" ? escapeMarkdown(value) : value]));
 	for (const [key, count] of counts) body.set(key, count);
 	body.set("quote_note", values.get("quote_note") ?? null);

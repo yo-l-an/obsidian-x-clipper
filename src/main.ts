@@ -11,13 +11,14 @@ import type { ClipRequest, ShortLinkChoice } from "./modal";
 import { expandShortLinks, findShortLinks } from "./short-links";
 import { fetchLinkPreview } from "./link-cover";
 import { registerTabs } from "./tabs";
-import { parsePostUrl, postUrlError, fetchPostData, fetchThreadIds, isNetworkError, NO_CONNECTION } from "./post-source";
+import { parsePostUrl, postUrlError, fetchPostData, fetchThreadIds } from "./post-source";
+import { capitalize, noteError, plainReason } from "./errors";
 import type { PostRequest } from "./post-source";
 import { attachmentsFolder, downloadMedia, downloadStill, existingFile } from "./media";
 import type { DownloadOptions, ObserveVideo } from "./media";
 import { ClipProgressModal, ClipProgressPanel, downloadNotices } from "./progress";
 import type { ClipProgress } from "./progress";
-import { compileTemplates, coverSource, coverWantsLinkPreview, dateProperties, renderFileName, renderNote, previewData, noteCover, THREAD_SEPARATOR } from "./note-template";
+import { ERRORS_PROPERTY, compileTemplates, coverSource, coverWantsLinkPreview, dateProperties, renderFileName, renderNote, previewData, noteCover, THREAD_SEPARATOR } from "./note-template";
 import type { CompiledTemplates } from "./note-template";
 import { errorMessage } from "./types";
 import type { NoteData, PostData, PostReference, ThreadPost } from "./types";
@@ -46,8 +47,10 @@ type SavedNote = { file: TFile; label: string; url: string; thread: boolean; fac
 // For a thread, `post` is its first post and `thread` the rest, in order, each
 // with its own quoted post.
 type ThreadPart = { post: PostData; quote?: QuoteRef };
-type QuoteRef = { existing?: TFile; post?: PostData };
-type PreparedClip = { url: string; post: PostData; thread: ThreadPart[]; existing?: TFile; quote?: QuoteRef; manualTags: string[]; settings: XClipperSettings; compiled: CompiledTemplates };
+// `issue`: why the quoted post could not be loaded (it then stays a card).
+type QuoteRef = { existing?: TFile; post?: PostData; issue?: string };
+// `issues`: what went wrong while preparing it, for the errors property.
+type PreparedClip = { url: string; post: PostData; thread: ThreadPart[]; existing?: TFile; quote?: QuoteRef; manualTags: string[]; settings: XClipperSettings; compiled: CompiledTemplates; issues: string[] };
 
 // The media an update does not download again.
 function keptMedia(media: UpdateMedia | undefined): { images: boolean; videos: boolean } | undefined {
@@ -332,7 +335,7 @@ export default class XClipperPlugin extends Plugin {
 	// The quoted post's own note: an existing one, or the fully fetched post to save
 	// in the "quoted" folder. Undefined keeps the inline card. A clipped note wins
 	// over a quoted one; if both exist, the quoted one is upgraded to the clip.
-	private async findQuotedPost(post: PostData, settings: XClipperSettings): Promise<{ existing?: TFile; post?: PostData } | undefined> {
+	private async findQuotedPost(post: PostData, settings: XClipperSettings): Promise<QuoteRef | undefined> {
 		const reference = post.quoteUrl ? parsePostUrl(post.quoteUrl) : undefined;
 		if (!settings.saveQuotedPosts || !reference || reference.statusId === post.id) return undefined;
 		const clipped = await this.findExisting(reference.statusId, settings.postsFolder);
@@ -346,7 +349,7 @@ export default class XClipperPlugin extends Plugin {
 			return { post: await this.fetchPost(reference, (apiUrl) => requestUrl({ url: apiUrl, method: "GET", throw: false })) };
 		} catch (error) {
 			new Notice(`Could not fetch the quoted post; it is kept inside the note. ${errorMessage(error)}`);
-			return undefined;
+			return { issue: plainReason(error) };
 		}
 	}
 
@@ -455,7 +458,7 @@ export default class XClipperPlugin extends Plugin {
 		const folder = attachmentsFolder(settings);
 		if (keep) return existingFile(`${folder}/post_${data.post.id}_${source.name}`, options.replaceable);
 		try { return (await downloadStill(source.url, `${folder}/post_${data.post.id}_${source.name}`, this.app.vault, () => ensure(folder), options, createdFiles)).path; }
-		catch { return undefined; }
+		catch (error) { data.coverError = errorMessage(error); return undefined; }
 	}
 
 	// Saves the quoted post like a clip, with its media in "quoted/attachments".
@@ -641,7 +644,11 @@ export default class XClipperPlugin extends Plugin {
 					if (this.app.vault.getAbstractFileByPath(note.file.path) !== note.file) throw new Error("The note was deleted");
 					if (note.facts.quoted) await this.updateQuotedNote(note, templates, run, panel.report);
 					else await this.updateClippedNote(note, templates, run, panel.report);
-				} catch (error) { failed.push({ note, error: isNetworkError(error) ? NO_CONNECTION : errorMessage(error) }); }
+				} catch (error) {
+					const reason = capitalize(plainReason(error));
+					failed.push({ note, error: reason });
+					await this.recordUpdateError(note.file, reason);
+				}
 			}
 		} finally {
 			this.updatingSavedPosts = false;
@@ -667,6 +674,23 @@ export default class XClipperPlugin extends Plugin {
 			notice.hide();
 			void this.runSavedPostsUpdate(failed.map((item) => item.note), media);
 		});
+	}
+
+	// A failed update leaves the note unchanged but for its errors property, which
+	// says when and why (replacing an earlier update's error), e.g. "Update on
+	// 2026-12-06 failed: post not found on X (deleted, private or wrong link)".
+	// The next successful update rewrites the note, and with it the property.
+	private async recordUpdateError(file: TFile, reason: string): Promise<void> {
+		if (this.app.vault.getAbstractFileByPath(file.path) !== file) return;
+		const entry = `Update on ${moment().format("YYYY-MM-DD")} failed: ${reason.charAt(0).toLowerCase()}${reason.slice(1)}`;
+		try {
+			await this.app.fileManager.processFrontMatter(file, (frontmatter: Record<string, unknown>) => {
+				const current: unknown = frontmatter[ERRORS_PROPERTY];
+				const kept = (Array.isArray(current) ? current : typeof current === "string" ? [current] : [])
+					.filter((item): item is string => typeof item === "string" && !/^Update on .* failed:/.test(item));
+				frontmatter[ERRORS_PROPERTY] = [...kept, entry];
+			});
+		} catch { /* The final notice still lists the failure. */ }
 	}
 
 	private async updateClippedNote(note: SavedNote, templates: Templates, run: BatchState, report: ClipProgress): Promise<void> {
@@ -697,21 +721,22 @@ export default class XClipperPlugin extends Plugin {
 
 	// The author's thread around `requested`, oldest first. A post outside a thread
 	// (or a thread that cannot be listed) is clipped on its own.
-	private async fetchThread(requested: PostData, reference: PostReference, request: PostRequest): Promise<PostData[]> {
+	// `issue`: why the thread could not be listed.
+	private async fetchThread(requested: PostData, reference: PostReference, request: PostRequest): Promise<{ posts: PostData[]; issue?: string }> {
 		let ids: string[];
 		try { ids = await fetchThreadIds({ ...reference, statusId: requested.id }, request); }
 		catch (error) {
 			new Notice(`Could not get the thread; this post is saved on its own. ${errorMessage(error)}`);
-			return [requested];
+			return { posts: [requested], issue: noteError("Thread not loaded, only this post saved", error) };
 		}
-		if (ids.length < 2) return [requested];
+		if (ids.length < 2) return { posts: [requested] };
 		const posts: PostData[] = [];
 		for (const [index, id] of ids.entries()) {
 			if (id === requested.id) { posts.push(requested); continue; }
 			try { posts.push(await this.fetchPost({ screenName: requested.authorScreenName, statusId: id }, request)); }
 			catch (error) { throw new Error(`Could not fetch post ${index + 1} of ${ids.length} of the thread. ${errorMessage(error)}`); }
 		}
-		return posts;
+		return { posts };
 	}
 
 	// The settings and templates of a clip. An invalid saved template falls back to
@@ -752,7 +777,7 @@ export default class XClipperPlugin extends Plugin {
 			if (!run) new Notice("Fetching post data...");
 			const request = (apiUrl: string) => requestUrl({ url: apiUrl, method: "GET", throw: false });
 			const requested = await this.fetchPost(reference, request);
-			const posts = wantThread ? await this.fetchThread(requested, reference, request) : [requested];
+			const { posts, issue: threadIssue } = wantThread ? await this.fetchThread(requested, reference, request) : { posts: [requested], issue: undefined };
 			const post = posts[0];
 			const later = posts.slice(1);
 			if (post.id !== reference.statusId && this.inProgress.has(post.id)) throw new InProgressError(post.id);
@@ -775,7 +800,7 @@ export default class XClipperPlugin extends Plugin {
 			this.inProgress.delete(reference.statusId);
 			this.inProgress.add(post.id);
 			prepared = true;
-			return { url, post, thread, ...(existing ? { existing } : {}), quote, manualTags, settings, compiled };
+			return { url, post, thread, ...(existing ? { existing } : {}), quote, manualTags, settings, compiled, issues: threadIssue ? [threadIssue] : [] };
 		} finally {
 			if (!prepared) this.inProgress.delete(reference.statusId);
 		}
@@ -784,7 +809,9 @@ export default class XClipperPlugin extends Plugin {
 	// The note of a quoted post: one saved meanwhile (in a batch, or by an earlier
 	// post of the same thread), the one found when fetching, or a new one in
 	// "quoted". Without a note, the quote stays a card.
-	private async resolveQuote(quote: QuoteRef | undefined, settings: XClipperSettings, compiled: CompiledTemplates, folders: TFolder[], createdFiles: TFile[], observe?: ObserveVideo): Promise<{ note?: TFile; cover?: string }> {
+	// `issue`: what went wrong with the quoted post, in plain words.
+	private async resolveQuote(quote: QuoteRef | undefined, settings: XClipperSettings, compiled: CompiledTemplates, folders: TFolder[], createdFiles: TFile[], observe?: ObserveVideo): Promise<{ note?: TFile; cover?: string; issue?: string }> {
+		if (quote?.issue) return { issue: `quoted post not loaded, kept inside the note: ${quote.issue}` };
 		let note = quote?.existing;
 		let post = quote?.post;
 		if (post) {
@@ -798,7 +825,7 @@ export default class XClipperPlugin extends Plugin {
 				return { note: saved.file, cover: saved.cover };
 			} catch (error) {
 				new Notice(`Could not save the quoted post as a note; it is kept inside the note. ${errorMessage(error)}`);
-				return {};
+				return { issue: `quoted post not saved as its own note: ${plainReason(error)}` };
 			}
 		}
 		return note ? { note, cover: await this.existingCover(note) } : {};
@@ -834,7 +861,8 @@ export default class XClipperPlugin extends Plugin {
 			const keptTags = target ? this.noteTags(target) : [];
 			this.ensureDateTimeProperties(dateProperties(compiled));
 			await this.ensureFolderExists(settings.postsFolder, folders);
-			const { note: quoteNote, cover: quoteCover } = await this.resolveQuote(clip.quote, settings, compiled, folders, createdFiles, observe);
+			const { note: quoteNote, cover: quoteCover, issue: quoteIssue } = await this.resolveQuote(clip.quote, settings, compiled, folders, createdFiles, observe);
+			const issues = [...clip.issues, ...(quoteIssue ? [capitalize(quoteIssue)] : [])];
 			// With its own note, the quoted post's media lives there, not in this post's attachments.
 			const ownPost = quoteNote ? { ...post, media: post.media.filter((item) => !item.quoted) } : post;
 			const replaceable = new Set(previous.map((file) => file.path));
@@ -847,6 +875,7 @@ export default class XClipperPlugin extends Plugin {
 			const thread: ThreadPost[] = [];
 			for (const part of clip.thread) {
 				const quote = await this.resolveQuote(part.quote, settings, compiled, folders, createdFiles, observe);
+				if (quote.issue) issues.push(`Post ${thread.length + 2}, ${quote.issue}`);
 				const own = quote.note ? { ...part.post, media: part.post.media.filter((item) => !item.quoted) } : part.post;
 				const result = await downloadMedia(own, settings, this.app.vault, ensure, { replaceable, observe, keep });
 				createdFiles.push(...result.createdFiles);
@@ -855,7 +884,7 @@ export default class XClipperPlugin extends Plugin {
 			const allMedia = [...batch.items, ...thread.flatMap((part) => part.media)];
 			const autoTags = normalizeTags([post, ...clip.thread.map((part) => part.post)].flatMap((item) => postTags(item.text, settings)));
 			const savedAt = new Date();
-			const data: NoteData = { post, media: batch.items, manualTags: normalizeTags([...keptTags, ...manualTags]), autoTags, savedAt, quoteNote: quoteNote?.path, quoteCover, ...(thread.length ? { thread } : {}) };
+			const data: NoteData = { post, media: batch.items, manualTags: normalizeTags([...keptTags, ...manualTags]), autoTags, savedAt, quoteNote: quoteNote?.path, quoteCover, ...(thread.length ? { thread } : {}), ...(issues.length ? { issues } : {}) };
 			await this.prepareCover(data, settings, ensure, { replaceable }, createdFiles, run?.media ? !run.media.covers : false);
 			const content = renderNote(data, settings, compiled);
 			let file: TFile;

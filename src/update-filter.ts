@@ -53,6 +53,11 @@ function byCount(values: Iterable<string>): string[] {
 	return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([value]) => value);
 }
 
+// Whether a note has property `name` (any case).
+export function hasProperty(note: NoteFacts, name: string): boolean {
+	return Object.keys(note.properties).some((key) => key.toLowerCase() === name.toLowerCase());
+}
+
 // The property names of the saved notes, for suggestions.
 export function propertyNames(notes: readonly NoteFacts[]): string[] {
 	return byCount(notes.flatMap((note) => Object.keys(note.properties)));

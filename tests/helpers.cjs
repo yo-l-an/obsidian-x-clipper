@@ -7,7 +7,7 @@ const esbuild = require('esbuild');
 const moment = require(require.resolve('moment', { paths: [path.dirname(require.resolve('obsidian/package.json'))] }));
 const yaml = require(require.resolve('js-yaml', { paths: [path.dirname(require.resolve('eslint/package.json'))] }));
 const bundle = esbuild.buildSync({
-	stdin: { contents: 'export * from "./src/constants"; export * from "./src/article"; export * from "./src/protocol"; export * from "./src/post-source"; export * from "./src/media"; export * from "./src/media-size"; export * from "./src/note-template"; export * from "./src/template-editor"; export { default as Plugin } from "./src/main"; export { ClipPostModal, ExistingPostModal, ShareTagsModal, ShortLinkModal, liftAboveKeyboard } from "./src/modal"; export { UpdateSavedPostsModal } from "./src/update-modal"; export * from "./src/short-links"; export * from "./src/progress"; export * from "./src/tag-suggest"; export * from "./src/link-cover"; export * from "./src/update-filter"; export { XClipperSettingTab } from "./src/settings-tab"; export * from "./src/tabs"; export * from "./src/value-suggest";', resolveDir: path.resolve(__dirname, '..') },
+	stdin: { contents: 'export * from "./src/constants"; export * from "./src/article"; export * from "./src/protocol"; export * from "./src/post-source"; export * from "./src/media"; export * from "./src/media-size"; export * from "./src/note-template"; export * from "./src/template-editor"; export { default as Plugin } from "./src/main"; export { ClipPostModal, ExistingPostModal, ShareTagsModal, ShortLinkModal, liftAboveKeyboard } from "./src/modal"; export { UpdateSavedPostsModal } from "./src/update-modal"; export * from "./src/short-links"; export * from "./src/progress"; export * from "./src/tag-suggest"; export * from "./src/link-cover"; export * from "./src/update-filter"; export { XClipperSettingTab } from "./src/settings-tab"; export * from "./src/tabs"; export * from "./src/value-suggest"; export * from "./src/errors";', resolveDir: path.resolve(__dirname, '..') },
 	bundle: true, write: false, format: 'cjs', platform: 'node', external: ['obsidian'],
 }).outputFiles[0].text;
 
@@ -116,6 +116,11 @@ function harness() {
 			files.delete(file.path); file.parent.children = file.parent.children.filter(f => f !== file);
 			file.path = path; file.name = path.split('/').pop(); file.basename = file.name.replace(/\.md$/, ''); insert(file);
 			for (const other of files.values()) if (other instanceof TFile && typeof other.content === 'string') other.content = other.content.split(`[[${from}`).join(`[[${to}`);
+		},
+		processFrontMatter: async (file, fn) => {
+			operations.push(['frontmatter', file.path]);
+			const m = file.content.match(/^---\n([\s\S]*?)\n---\n?/), data = (m && yaml.load(m[1])) || {};
+			fn(data); file.content = `---\n${yaml.dump(data, { lineWidth: -1 })}---\n${m ? file.content.slice(m[0].length) : file.content}`;
 		},
 		trashFile: async file => { operations.push(['trash', file.path]); files.delete(file.path); file.parent.children = file.parent.children.filter(f => f !== file); } };
 	const app = { vault, metadataCache, fileManager, workspace: { getLeaf: () => ({ openFile: async file => { operations.push(['open', file.path]); if (app.failOpen) throw Error('open failed'); } }) } };

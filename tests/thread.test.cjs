@@ -62,6 +62,7 @@ test('without the toggle, or outside a thread, a post is saved alone; a thread f
 	h = harness(); plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false; api(h, { failThread: true });
 	await plugin.clipPost('https://x.com/alice/status/2', false, '', true);
 	assert(h.notices.some(n => /Could not get the thread/.test(n))); assert.equal(notes(h).length, 1);
+	assert.match(h.frontmatter(notes(h)[0].content).errors[0], /^Thread not loaded, only this post saved: /);
 });
 
 test('in a batch, two links of the same thread give one note; updating rewrites the thread', async () => {

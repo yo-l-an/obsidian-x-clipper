@@ -2,6 +2,7 @@ import { record } from "./constants";
 import { avatarUrl } from "./media";
 import { articleCoverUrl, articleMedia, articleTitle, articleToMarkdown, inlineMediaUrls } from "./article";
 import { webUrl } from "./link-cover";
+import { isNetworkError } from "./errors";
 import { errorMessage, type LinkPreview, type Poll, type PostData, type PostReference, type SourceMedia, type Translation } from "./types";
 
 const POST_HOSTS = new Set(["x.com", "www.x.com", "mobile.x.com", "m.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com", "m.twitter.com"]);
@@ -258,12 +259,7 @@ export function normalizePostResponse(value: unknown, provider: "fx" | "vx", ref
 const RATE_LIMIT_WAIT = 15000;
 export type PostRequest = (url: string) => Promise<{ status: number; json: unknown }>;
 
-// A request that never reached the server (no connection, a host that cannot be
-// looked up, a timeout), as Obsidian's request reports it on desktop and mobile.
-const NETWORK_ERROR = /UnknownHost|resolve host|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|ERR_NETWORK|ERR_CONNECTION|ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|SocketTimeout|ConnectException|timed out|Failed to fetch|Network ?Error|network connection was lost|offline/i;
-export function isNetworkError(error: unknown): boolean {
-	return NETWORK_ERROR.test(errorMessage(error));
-}
+export { isNetworkError } from "./errors";
 export const NO_CONNECTION = "No connection: X's post services could not be reached";
 
 // What to say when both services failed: no connection when neither could be
@@ -295,6 +291,8 @@ export async function fetchPostData(reference: PostReference, request: PostReque
 				const post = normalizePostResponse(response.json, provider, reference);
 				// A translation only when one was asked for.
 				if (!translate) delete post.translation;
+				// Only FxTwitter translates: with vxTwitter, say why there is none.
+				if (translate && provider === "vx") post.translationIssue = isNetworkError(errors.fx) ? "no connection" : "X's translation service did not answer";
 				return post;
 			} catch (error) {
 				errors[provider] = error;

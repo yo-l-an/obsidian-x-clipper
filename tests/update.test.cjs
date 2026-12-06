@@ -65,17 +65,21 @@ test('Update saved posts: confirmation, missing posts, nothing to update', async
 	plugin.answer = true; state.gone = ['43'];
 	const bob = notes(h).find(f => f.content.includes('Also this')), old = bob.content;
 	await plugin.updateSavedPosts();
-	assert.equal(bob.content, old);
 	assert.equal(h.notices.at(-1), 'Updated 2 of 3 saved posts. 1 left unchanged:');
 	const summary = h.noticeObjects.at(-1), all = el => [el, ...el.children.flatMap(all)];
 	const reasons = all(summary.messageEl).filter(el => el.tag === 'li').map(el => el.text);
-	assert.equal(reasons.length, 1); assert.match(reasons[0], /404: “Also this[^”]*”$/);
+	assert.equal(reasons.length, 1); assert.match(reasons[0], /^Post not found on X \(deleted, private or wrong link\): “Also this[^”]*”$/);
+	// The note says so in its errors property, and is otherwise unchanged.
+	const errors = h.frontmatter(bob.content).errors;
+	assert.equal(errors.length, 1); assert.match(errors[0], /^Update on \d{4}-\d{2}-\d{2} failed: post not found on X \(deleted, private or wrong link\)$/);
+	assert.equal(bob.content.slice(bob.content.indexOf('\n---\n')), old.slice(old.indexOf('\n---\n')));
 	// Retry: the failed note again, without the dialog; once it is back, it is updated.
 	const retry = all(summary.messageEl).find(el => el.tag === 'button');
 	assert.equal(retry.text, 'Retry 1 note');
 	state.gone = []; retry.events.click({ stopPropagation() {} });
 	for (let i = 0; i < 50 && !h.notices.at(-1).startsWith('Updated 1 of 1'); i++) await tick();
 	assert.equal(h.notices.at(-1), 'Updated 1 of 1 saved post.'); assert.notEqual(bob.content, old); assert(summary.hidden);
+	assert.equal('errors' in h.frontmatter(bob.content), false, 'a successful update clears the error');
 	// No saved posts.
 	h = harness(); plugin = new h.Plugin();
 	await plugin.updateSavedPosts();
@@ -265,6 +269,24 @@ test('the update dialog: caution, filters added line by line, media, then the ma
 	const suggest = new h.WordSuggest(h.app, input, () => ['carol', 'Bob', 'alice'], '@', /^[@＠]/, () => {});
 	assert.deepEqual(plain(suggest.getSuggestions()), ['Bob']);
 	suggest.selectSuggestion('Bob'); assert.equal(input.value, '@Bob ');
+});
+
+test('the update dialog: a shortcut adds a filter on the errors property, when some notes have errors', () => {
+	const h = harness();
+	const facts = properties => ({ quoted: false, tags: [], saved: Date.UTC(2026, 0, 1), author: 'alice', properties });
+	const notes = [{ label: 'Fine', facts: facts({ author_handle: 'alice' }) }, { label: 'Broken', facts: facts({ author_handle: 'alice', errors: ['Image 1: Request failed, status 403'] }) }];
+	const open = list => { h.menus.length = 0; return new h.UpdateSavedPostsModal(h.app, list, { images: true, videos: true, covers: true }, () => {}); };
+	const all = el => [el, ...el.children.flatMap(all)];
+	const menuOf = modal => { modal.contentEl.querySelectorAll('.x-clipper-filter-add')[0].events.click({ preventDefault() {}, stopPropagation() {} }); return h.menus.at(-1).items.map(i => i.title); };
+	assert(!menuOf(open([notes[0]])).includes('Posts with errors'), 'no notes with errors: not offered');
+	const modal = open(notes);
+	assert.equal(menuOf(modal)[0], 'Posts with errors');
+	h.menus.at(-1).items[0].click();
+	const line = modal.contentEl.querySelectorAll('.x-clipper-filter').at(-1);
+	const inputs = all(line).filter(el => el.tag === 'input');
+	assert.deepEqual([inputs[0].value, inputs[1].hidden], ['errors', false], 'a property filter on errors, value field shown');
+	assert.deepEqual(modal.contentEl.querySelectorAll('.x-clipper-update-name').map(el => el.text), ['Broken']);
+	assert(!menuOf(modal).includes('Posts with errors'), 'offered once');
 });
 
 test('Update saved posts updates only the notes the filters chose', async () => {

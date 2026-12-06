@@ -58,6 +58,9 @@ export interface PostData {
 	poll?: Poll;
 	/** X's translation of the text (FxTwitter, when a translation language is asked). */
 	translation?: Translation;
+	// Why X's translation could not be fetched when one was asked for, in plain
+	// words (for the errors property).
+	translationIssue?: string;
 }
 export interface Translation { text: string; /** Language of the original, e.g. "es". */ sourceLang?: string; targetLang?: string; }
 export interface MediaResult extends SourceMedia {
@@ -74,6 +77,12 @@ export interface NoteData {
 	quoteNote?: string;
 	// The quoted note's cover, used by [cover] when this post has no image of its own.
 	quoteCover?: string;
+	// Why the cover's still image (video thumbnail or link preview) could not be
+	// downloaded, for the errors property.
+	coverError?: string;
+	// Problems met while preparing the note, already in plain words with their
+	// context (e.g. the thread or the quoted post could not be loaded).
+	issues?: string[];
 	// The downloaded still image (video thumbnail or link preview) that [cover] uses.
 	coverPath?: string;
 	// The rest of the author's thread, after `post` (its first post), in order.
@@ -82,6 +91,10 @@ export interface NoteData {
 	autoTags: string[];
 	savedAt: Date;
 }
+// An error's message: also from errors made elsewhere (another window, the
+// mobile app's native side), which are not instances of this window's Error.
 export function errorMessage(error: unknown): string {
-	return error instanceof Error ? error.message : String(error);
+	if (error instanceof Error) return error.message;
+	const message = typeof error === "object" && error !== null ? (error as { message?: unknown }).message : undefined;
+	return typeof message === "string" ? message : String(error);
 }

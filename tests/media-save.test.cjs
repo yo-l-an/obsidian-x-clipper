@@ -195,6 +195,8 @@ test('quoted notes can be turned off, and a failed quoted fetch keeps the quote 
 		const content = notes(h)[0].content;
 		assert(content.includes('> [!x-clipper-quote]') && content.includes('![[Saved/X/attachments/post_42_image_2.jpg]]'), content);
 		assert.equal(h.notices.some(n => n.includes('Could not fetch the quoted post')), mode === 'fail');
+		const errors = h.frontmatter(content).errors;
+		if (mode === 'fail') { assert.equal(errors.length, 1); assert.match(errors[0], /^Quoted post not loaded, kept inside the note: /); } else assert.equal(errors, undefined);
 	}
 });
 
@@ -576,4 +578,29 @@ test('link preview pages: tags, links and hosts', async () => {
 	// A page that never answers gives no cover.
 	const preview = await h.fetchLinkPreview(post('https://example.com/slow'), () => new Promise(() => {}), 10);
 	assert.equal(preview, undefined);
+});
+
+test('failed downloads are listed in an errors property, whatever the template', async () => {
+	const h = harness(), plugin = new h.Plugin(); api(h, post({ media: sourceMedia })); h.vault.failBinary = true;
+	await plugin.clipPost(post().url, false, '');
+	const note = notes(h)[0], fm = h.frontmatter(note.content);
+	assert.deepEqual(plain(fm.errors), ['Image 1 not downloaded: disk full', 'Video 2 not downloaded: disk full']);
+	// Updated once the downloads work: the property is gone.
+	h.vault.failBinary = false; plugin.askToUpdateExisting = async () => true;
+	await plugin.clipPost(post().url, false, '');
+	assert.equal('errors' in h.frontmatter(notes(h)[0].content), false);
+	// Rendering: any template, even without properties; quoted, thread and cover failures, missing
+	// translations and earlier problems; errors in plain words.
+	const failed = (index, error, extra = {}) => ({ kind: 'image', sourceUrl: `https://pbs.twimg.com/media/${index}.jpg`, index, status: 'failed', error, ...extra });
+	const data = { post: post(), media: [failed(1, 'Request failed, status 403'), failed(2, 'x', { quoted: true }), { kind: 'image', sourceUrl: 'https://pbs.twimg.com/media/3.jpg', index: 3, status: 'downloaded', localPath: 'a.jpg' }],
+		thread: [{ post: post({ id: '7' }), media: [failed(1, 'Request Failed. UnknownHostException Unable to resolve host "pbs.twimg.com"')] }],
+		coverError: 'Not an image', issues: ['Thread not loaded, only this post saved: no connection'], manualTags: [], autoTags: [], savedAt: new Date('2026-01-01T12:00:00Z') };
+	data.post = { ...data.post, translationIssue: 'no connection' }; data.thread[0].post.translationIssue = "X's translation service did not answer";
+	data.media[1].error = 'Media server returned 404';
+	for (const frontmatterTemplate of ['', 'post_url: "[post_url]"', 'errors: "mine"']) {
+		const settings = h.normalizeSettings({ templateMode: 'custom', noteTemplate: 'Body', frontmatterTemplate });
+		assert.deepEqual(plain(h.frontmatter(h.renderNote(data, settings)).errors), ['Thread not loaded, only this post saved: no connection', 'Translation unavailable: no connection', 'Image 1 not downloaded: Request failed, status 403', "Quoted post's image 2 not downloaded: no longer on X",
+			"Post 2 translation unavailable: X's translation service did not answer", 'Post 2, image 1 not downloaded: no connection', 'Cover image not downloaded: X sent something that is not the file'], frontmatterTemplate);
+	}
+	assert.equal(h.renderNote({ ...data, post: post(), media: [], thread: [], coverError: undefined, issues: undefined }, h.normalizeSettings({ templateMode: 'custom', noteTemplate: 'Body', frontmatterTemplate: '' })), 'Body\n', 'no failures: no property');
 });

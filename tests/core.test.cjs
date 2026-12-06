@@ -37,6 +37,12 @@ test('transient requests retry once per provider', async () => {
 	await assert.rejects(h.fetchPostData({ screenName: 'a', statusId: '123' }, async url => { if (url.includes('fxtwitter')) return { status: 404, json: {} }; throw Error('net::ERR_NAME_NOT_RESOLVED'); }, async () => {}), /Post API returned 404/);
 	await assert.rejects(h.fetchPostData({ screenName: 'a', statusId: '123' }, async url => { if (url.includes('fxtwitter')) throw Error('Failed to fetch'); return { status: 404, json: {} }; }, async () => {}), /Post API returned 404/);
 	assert.equal(h.isNetworkError(Error('Post API returned 500')), false);
+	// Errors in plain words.
+	assert.deepEqual(['Request Failed. UnknownHostException Unable to resolve host "pbs.twimg.com"', 'Post API returned 404', 'Post API returned 403', 'Thread API returned 429', 'Post API returned 503', 'Media server returned 410', 'Unexpected media content type: text/html', 'Download canceled', 'Disk is full. Free some space.', ''].map(h.plainReason),
+		['no connection', 'post not found on X (deleted, private or wrong link)', 'post is private or protected', 'too many requests, try again later', "X's service had a problem, try again later", 'no longer on X', 'X sent something that is not the file', 'canceled', 'Disk is full', 'something went wrong']);
+	// FxTwitter unreachable, the post saved through vxTwitter: no translation, and why.
+	const viaVx = await h.fetchPostData({ screenName: 'a', statusId: '123' }, async url => { if (url.includes('fxtwitter')) throw Error('Failed to fetch'); return { status: 200, json: { tweetID: '123', text: 'Hola', user_name: 'A', user_screen_name: 'a' } }; }, async () => {}, 'en');
+	assert.deepEqual([viaVx.text, viaVx.translationIssue], ['Hola', 'no connection']);
 	// Rate limited: a longer wait before the second try.
 	const waited = [];
 	await assert.rejects(h.fetchPostData({ screenName: 'a', statusId: '123' }, async () => ({ status: 429, json: {} }), async ms => { waited.push(ms); }), /Post API returned 429/);

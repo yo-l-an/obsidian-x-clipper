@@ -119,7 +119,7 @@ Third post
 - **X's translation** of a post in another language, with setting **Translate posts** (on by default). It is X's own translation (Grok), fetched through FxTwitter. A post already in the translation language, or without one, is saved as before.
 - **One tab menu** at the top of the note, above the author: the translation ("Translated from Spanish") and the original. It switches every post of the note at once (a whole thread). The tab titles can be edited in the template editor.
 - **No extra space:** the two languages are plain note text, not a quote block. Each follows a title line, and an end marker (an HTML comment) closes them. In reading view and live preview, the plugin hides the titles, the marker and the language not shown, so the text sits where plain post text would. Source mode shows everything.
-- **Properties:** `translated_from` and `translated_to`, under `date_saved` (language codes, e.g. `es` and `en`).
+- **Properties:** `translated_from` and `translated_to`, under `date_saved` (language codes, e.g. `es` and `en`). When X's translation cannot be fetched, the note's `errors` property says so.
 - **The note is named after the language shown first** (the translation or the original, as chosen when clipping).
 - **Translation language:** Obsidian's language by default, or one chosen in the settings.
 - **Which tab first:** **Translation first** in the clip dialog (shown when translations are on), with its default in the settings.
@@ -173,11 +173,12 @@ Second post of the thread, translated too.
   - **Author:** posts by any of these @handles (`author_handle`, else the handle in `post_url`), with the saved posts' authors suggested.
   - **Property:** notes with a property; a value field appears to match notes whose property contains it (e.g. `author_handle` containing `alice`). Both fields suggest from the saved notes, most frequent first: property names, then that property's values (list items one by one).
   - **Quoted posts' notes:** left out or only these (offered when there are some, once).
+  - **Posts with errors:** a shortcut for a **Property** filter on `errors` (offered when some notes have errors, once).
 - **Media** (closed): **Download images again**, **Download videos again** and **Download covers again** (video thumbnails and link previews), each on by default and shown only when the settings download them. Off, a note keeps the files it already has (media it never had stays a link, per the media settings), and linked pages are not read for covers.
 - **Matching notes** (open, last): "12 notes / 140", then the list, updated as you type, each with its author and saved date. Quoted posts' notes come last, in a closed **Quoted posts' notes** group with their count. The list scrolls and shows the first 100 of each.
 - **Quoted posts' notes** are rewritten in place and stay in the `quoted` folder: an update never turns one into a full clip. That only happens when the same post is clipped, or when its clipped note is updated while both exist.
 - **Progress:** one note after the other, quoted posts' notes first (so the notes quoting them get their new covers), in a progress dialog with **Stop** (after the current note) and **Continue in background**.
-- **When posts fail:** the final notice groups them by reason (e.g. `Post API returned 404` for a deleted post) and has a **Retry** button that updates just those notes again, with the same media choices. With no connection, the reason says so instead of the phone's raw error. FxTwitter's error is reported, not that of vxTwitter (the fallback). A rate-limited request (HTTP 429) waits 15 seconds before its second try, instead of 2.
+- **When posts fail:** the note gets the failure in its `errors` property, and the final notice groups the failures by reason, in plain words (e.g. "Post not found on X" for a deleted post), and has a **Retry** button that updates just those notes again, with the same media choices. With no connection, the reason says so instead of the phone's raw error. FxTwitter's error is reported, not that of vxTwitter (the fallback). A rate-limited request (HTTP 429) waits 15 seconds before its second try, instead of 2.
 
   ```text
   ┌ Update saved posts ───────────────────────────┐
@@ -320,11 +321,27 @@ The default note contains only the post, laid out like on X: **article cover and
 | post_url | Link to the post (also used to recognize already-saved posts) |
 | date_posted, date_saved | Date & time properties (local time) |
 | translated_from, translated_to | Language codes of the original post and of X's translation, for a translated post |
+| errors | What went wrong, when something did: one short line each, in plain words (see below). Added automatically, whatever the frontmatter template. |
 | image_count, video_count | Number of images and videos (of the whole thread for a thread); left out when there are none |
 | thread_count | Number of posts, for a thread |
 | quoted_post_url | Link to the quoted post |
 | reply_to | Link to the replied-to post |
 | cover | Cover image: the X Article cover, else the post's first image, else its first video's thumbnail, else the preview image of the link it shares (with **Link previews as covers**), else the quoted post's cover (its image or video thumbnail). A link to the downloaded file, or the image URL when images are not downloaded (none with **Omit**). A video thumbnail or link preview image is downloaded (as `…_thumb.jpg` or `…_preview.jpg`, not shown in the note) only when it is the cover and images are downloaded. The preview image is X's link card image, else the linked page's `og:image` or `twitter:image` (an HTTPS image on a public host; the page has 15 seconds to answer, and an `http://` link is read over HTTPS first). Use it as the image property of a Bases card view. |
+
+**Errors property:** a note gets an `errors` list whenever something went wrong while making it, whatever the frontmatter template, so problem notes are easy to find (and to fix with **Update saved posts**, which has a **Posts with errors** filter). Each line says what and why, in plain words:
+
+```yaml
+errors:
+  - "Image 2 not downloaded: no longer on X"
+  - "Post 3, video 1 not downloaded: no connection"
+  - "Cover image not downloaded: X refused access"
+  - "Translation unavailable: X's translation service did not answer"
+  - "Thread not loaded, only this post saved: too many requests, try again later"
+  - "Quoted post not loaded, kept inside the note: post is private or protected"
+  - "Update on 2026-12-06 failed: post not found on X (deleted, private or wrong link)"
+```
+
+The property disappears when the note is saved again without problems. A failed update only adds its line (replacing an earlier update's) and leaves the rest of the note unchanged.
 
 Properties without a value are left out. X Clipper assigns the Date & time type to `date_posted` and `date_saved` (Obsidian keeps one type per property name for the whole vault, so a name first used with text values would otherwise stay Text). Engagement counts, language, community note and the other post data are still available as variables in the template editor. The title, Author, Posted, Saved and Original lines are still available as variables, and their labels can be changed, if you want them back in a custom template.
 

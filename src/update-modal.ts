@@ -4,7 +4,8 @@ import type { App } from "obsidian";
 import { TagSuggest, WordSuggest } from "./tag-suggest";
 import { collapsibleSection } from "./section";
 import { ValueSuggest } from "./value-suggest";
-import { bareHandle, matchesAll, propertyNames, propertyValues, REFETCH_ALL } from "./update-filter";
+import { bareHandle, hasProperty, matchesAll, propertyNames, propertyValues, REFETCH_ALL } from "./update-filter";
+import { ERRORS_PROPERTY } from "./note-template";
 import type { Condition, ConditionKind, NoteFacts, UpdateMedia } from "./update-filter";
 
 export interface UpdateChoice<T> { notes: T[]; media: UpdateMedia }
@@ -24,7 +25,10 @@ function savedAuthors(notes: ReadonlyArray<{ facts: NoteFacts }>): string[] {
 }
 
 // The filters offered by "Add a filter", in its menu's order.
-const FILTERS: ReadonlyArray<{ title: string; icon: string; kind: ConditionKind; make: () => Condition }> = [
+// "Posts with errors" is a shortcut for a property filter on the errors
+// property, offered when some notes have it.
+const FILTERS: ReadonlyArray<{ title: string; icon: string; kind: ConditionKind; make: () => Condition; errors?: boolean }> = [
+	{ title: "Posts with errors", icon: "alert-triangle", kind: "property", make: () => ({ kind: "property", name: ERRORS_PROPERTY, value: "" }), errors: true },
 	{ title: "Saved date", icon: "calendar-clock", kind: "date", make: () => ({ kind: "date", field: "saved" }) },
 	{ title: "Posted date", icon: "calendar", kind: "date", make: () => ({ kind: "date", field: "posted" }) },
 	{ title: "Tags", icon: "tags", kind: "tags", make: () => ({ kind: "tags", tags: [] }) },
@@ -111,12 +115,16 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 	}
 
 	// "Add a filter": every filter, but one quoted posts' filter at most, and only
-	// when there are quoted posts' notes.
+	// when there are quoted posts' notes; "Posts with errors" when some notes
+	// have errors and that filter is not there yet.
 	private filterMenu(lines: HTMLElement): Menu {
 		const menu = new Menu();
 		const quoted = this.notes.some((note) => note.facts.quoted) && !this.conditions.some((condition) => condition.kind === "quoted");
+		const errors = this.notes.some((note) => hasProperty(note.facts, ERRORS_PROPERTY))
+			&& !this.conditions.some((condition) => condition.kind === "property" && condition.name.trim().toLowerCase() === ERRORS_PROPERTY);
 		for (const filter of FILTERS) {
 			if (filter.kind === "quoted" && !quoted) continue;
+			if (filter.errors && !errors) continue;
 			menu.addItem((item) => item.setTitle(filter.title).setIcon(filter.icon).onClick(() => this.addFilter(lines, filter.make(), filter.title)));
 		}
 		return menu;
@@ -172,7 +180,9 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 			case "property": {
 				const name = input("Name, e.g. author_handle");
 				const value = input("Contains (optional)");
-				value.toggle(false);
+				name.value = condition.name;
+				value.value = condition.value;
+				value.toggle(Boolean(condition.name.trim()));
 				const setName = (text: string): void => { condition.name = text; value.toggle(Boolean(text.trim())); this.refresh(); };
 				const setValue = (text: string): void => { condition.value = text; this.refresh(); };
 				name.addEventListener("input", () => setName(name.value));
