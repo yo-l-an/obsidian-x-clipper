@@ -37,6 +37,10 @@ class InProgressError extends Error {
 // Totals of one batch, shown in its summary notice. `expand` keeps the answer to
 // the t.co question for the rest of the run; `updating` marks an update of the
 // saved posts (no tags are typed, so the tag history is left alone).
+// Updating saved posts: how many posts are fetched from X at the same time, and
+// how many notes ahead of the one being saved.
+const FETCH_WORKERS = 3;
+const FETCH_AHEAD = 6;
 type BatchState = { expanded: number; shortLinks: number; expand?: boolean; updating?: boolean; media?: UpdateMedia };
 type ShortLinkSlot = { clip: number; post: PostData; set: (post: PostData) => void };
 type Templates = { settings: XClipperSettings; compiled: CompiledTemplates };
@@ -62,6 +66,9 @@ export default class XClipperPlugin extends Plugin {
 	private settingsWrite: Promise<void> = Promise.resolve();
 	private readonly inProgress = new Set<string>();
 	private updatingSavedPosts = false;
+	// While saved posts are updated: what was fetched from X, by post ID, so that
+	// fetching ahead (in parallel) and saving (one note after the other) share it.
+	private fetched?: { posts: Map<string, Promise<PostData>>; threads: Map<string, Promise<string[]>> };
 	private templateModal?: TemplateEditorModal;
 	private openingEditor = false;
 
@@ -633,12 +640,14 @@ export default class XClipperPlugin extends Plugin {
 		const run: BatchState = { expanded: 0, shortLinks: 0, updating: true, media };
 		const failed: { note: SavedNote; error: string }[] = [];
 		let done = 0;
+		const ahead = this.fetchAhead(notes, () => stopped || done >= notes.length, () => done);
 		try {
 			const templates = this.clipSettings();
 			for (const [index, note] of notes.entries()) {
 				if (stopped) break;
 				panel.report({ type: "update", index: index + 1, count: notes.length });
 				done++;
+				ahead.moved();
 				try {
 					// A note deleted while the update runs is skipped.
 					if (this.app.vault.getAbstractFileByPath(note.file.path) !== note.file) throw new Error("The note was deleted");
@@ -652,6 +661,8 @@ export default class XClipperPlugin extends Plugin {
 			}
 		} finally {
 			this.updatingSavedPosts = false;
+			this.fetched = undefined;
+			ahead.moved();
 			progress.end();
 		}
 		const parts = [`Updated ${done - failed.length} of ${notes.length} saved ${notes.length === 1 ? "post" : "posts"}.`];
@@ -674,6 +685,27 @@ export default class XClipperPlugin extends Plugin {
 			notice.hide();
 			void this.runSavedPostsUpdate(failed.map((item) => item.note), media);
 		});
+	}
+
+	// Fetches what the next notes need from X while the current one is saved:
+	// FETCH_WORKERS posts at a time, at most FETCH_AHEAD notes ahead of the one
+	// being saved (`saving()`), until `over()`. Media and notes are still saved
+	// one after the other. Call `moved()` when the saved note changes.
+	private fetchAhead(notes: SavedNote[], over: () => boolean, saving: () => number): { moved: () => void } {
+		this.fetched = { posts: new Map(), threads: new Map() };
+		let next = 0;
+		let waiting: Array<() => void> = [];
+		const moved = (): void => { const wake = waiting; waiting = []; wake.forEach((resume) => resume()); };
+		const worker = async (): Promise<void> => {
+			while (!over() && next < notes.length) {
+				if (next >= saving() + FETCH_AHEAD) { await new Promise<void>((resume) => waiting.push(resume)); continue; }
+				const note = notes[next++];
+				// A failure is met again, and reported, when the note is saved.
+				try { await this.prefetchNote(note); } catch { /* See above. */ }
+			}
+		};
+		for (let count = 0; count < FETCH_WORKERS; count++) void worker();
+		return { moved };
 	}
 
 	// A failed update leaves the note unchanged but for its errors property, which
@@ -727,7 +759,7 @@ export default class XClipperPlugin extends Plugin {
 	// `issue`: why the thread could not be listed.
 	private async fetchThread(requested: PostData, reference: PostReference, request: PostRequest): Promise<{ posts: PostData[]; issue?: string }> {
 		let ids: string[];
-		try { ids = await fetchThreadIds({ ...reference, statusId: requested.id }, request); }
+		try { ids = await this.fetchThreadList({ ...reference, statusId: requested.id }, request); }
 		catch (error) {
 			new Notice(`Could not get the thread; this post is saved on its own. ${errorMessage(error)}`);
 			return { posts: [requested], issue: noteError("Thread not loaded, only this post saved", error) };
@@ -747,8 +779,39 @@ export default class XClipperPlugin extends Plugin {
 	// A post, with X's translation when translations are on: into the chosen
 	// language, else Obsidian's.
 	private fetchPost(reference: PostReference, request: PostRequest): Promise<PostData> {
+		const cached = this.fetched?.posts.get(reference.statusId);
+		if (cached) return cached;
 		const language = this.settings.translatePosts ? this.settings.translationLanguage || moment.locale() : undefined;
-		return fetchPostData(reference, request, undefined, language);
+		const post = fetchPostData(reference, request, undefined, language);
+		this.fetched?.posts.set(reference.statusId, post);
+		return post;
+	}
+
+	// The IDs of the thread around a post (see fetchThreadIds), fetched once per update.
+	private fetchThreadList(reference: PostReference, request: PostRequest): Promise<string[]> {
+		const cached = this.fetched?.threads.get(reference.statusId);
+		if (cached) return cached;
+		const ids = fetchThreadIds(reference, request);
+		this.fetched?.threads.set(reference.statusId, ids);
+		return ids;
+	}
+
+	// Fetches ahead what updating `note` will need from X: its post, its thread
+	// and its quoted post (unless that one has a note already). Nothing is written.
+	private async prefetchNote(note: SavedNote): Promise<void> {
+		const reference = parsePostUrl(note.url);
+		if (!reference) return;
+		const request = (apiUrl: string) => requestUrl({ url: apiUrl, method: "GET", throw: false });
+		const post = await this.fetchPost(reference, request);
+		if (note.thread) {
+			const ids = await this.fetchThreadList({ ...reference, statusId: post.id }, request);
+			for (const id of ids) await this.fetchPost({ screenName: post.authorScreenName, statusId: id }, request);
+		}
+		const quote = post.quoteUrl ? parsePostUrl(post.quoteUrl) : undefined;
+		if (!note.facts.quoted && this.settings.saveQuotedPosts && quote && quote.statusId !== post.id) {
+			const folder = normalizeFolder(this.settings.postsFolder);
+			if (!await this.findExisting(quote.statusId, folder) && !await this.findExisting(quote.statusId, quotedFolder(folder))) await this.fetchPost(quote, request);
+		}
 	}
 
 	// `choices`: what the clip dialog chose for these clips (e.g. which tab first).

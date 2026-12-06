@@ -357,3 +357,30 @@ test('the update dialog leaves posts gone from X out by default, with a filter t
 	// Only the post itself being gone counts, not a post of its thread.
 	assert.deepEqual(['Post API returned 404', 'API error 410', 'Post API returned 403', 'Thread post 2 of 3 not loaded: post not found on X', 'Could not fetch. Post API returned 404'].map(h.isPostNotFound), [true, true, false, false, false]);
 });
+
+test('Update saved posts fetches ahead in parallel, each post once, and still saves the notes one by one', async () => {
+	const h = harness(), plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false;
+	const ids = ['51', '52', '53', '54', '55', '56', '57', '58'];
+	let version = 'v1', inFlight = 0, most = 0;
+	const fetched = [];
+	h.setRequest(async ({ url }) => {
+		const id = url.match(/status\/(\d+)/)?.[1];
+		inFlight++; most = Math.max(most, inFlight);
+		await new Promise(resolve => setTimeout(resolve, 5));
+		inFlight--;
+		if (version === 'v2') fetched.push(id);
+		return { status: 200, json: { tweet: { id, url: `https://x.com/alice/status/${id}`, text: `Post ${id} ${version}`, author: { name: 'Alice', screen_name: 'alice' } } } };
+	});
+	for (const id of ids) await plugin.clipPost(`https://x.com/alice/status/${id}`, false, '');
+	assert.equal(most, 1, 'a single clip fetches one post at a time');
+	const writes = [];
+	const modify = h.vault.modify; h.vault.modify = async (file, content) => { writes.push(content.match(/Post (\d+)/)[1]); return modify(file, content); };
+	plugin.askToUpdateSavedPosts = async notes => ({ notes: [...notes].sort((a, b) => a.url.localeCompare(b.url)), media: { images: true, videos: true, covers: true } });
+	version = 'v2';
+	await plugin.updateSavedPosts();
+	assert.equal(h.notices.at(-1), 'Updated 8 of 8 saved posts.');
+	assert(most > 1 && most <= 3, `up to 3 posts fetched at once (${most})`);
+	assert.deepEqual([...fetched].sort(), ids, 'each post fetched once');
+	assert.deepEqual(writes, ids, 'notes saved one by one, in order');
+	assert(notes(h).every(file => file.content.includes(' v2')));
+});
