@@ -61,12 +61,6 @@ textarea.x-clipper-text {
   margin: 8px 0 12px 0;
 }
 
-.x-clipper-tag-suggest-label {
-  font-size: 0.85em;
-  color: var(--text-muted);
-  margin-bottom: 6px;
-}
-
 /* Three lines of tags at most: every button has the same height, so the lines
    after the third are hidden whole. Typing finds the others. */
 .x-clipper-tag-buttons {
