@@ -3,6 +3,26 @@ import type { Vault } from "obsidian";
 import type { XClipperSettings } from "./constants";
 import { errorMessage } from "./types";
 import { webUrl } from "./link-cover";
+import { INTERRUPTED, untilForeground, wentToBackground } from "./app-state";
+import { isNetworkError } from "./errors";
+
+// After a connection error while Obsidian was in the background (mobile), waits
+// until it is back and tries once more. Failing again for the same reason, the
+// error says it was interrupted rather than that there was no connection.
+export async function resumable<T>(task: () => Promise<T>, settle = RESUME_DELAY): Promise<T> {
+	const start = Date.now();
+	try { return await task(); }
+	catch (error) {
+		if (!isNetworkError(error) || !wentToBackground(start)) throw error;
+		await untilForeground();
+		// The connection takes a moment to come back.
+		await new Promise((resolve) => setTimeout(resolve, settle));
+		const again = Date.now();
+		try { return await task(); }
+		catch (retry) { throw isNetworkError(retry) && wentToBackground(again) ? new Error(INTERRUPTED) : retry; }
+	}
+}
+export const RESUME_DELAY = 1500;
 import type { MediaResult, PostData, SourceMedia } from "./types";
 
 export function mediaUrl(value: string): string {
@@ -56,8 +76,9 @@ export interface DownloadOptions {
 	replaceable?: ReadonlySet<string>;
 	observe?: ObserveVideo;
 	// Updating a note without downloading these again: an item reuses the file
-	// the note already has (among `replaceable`), or else is skipped.
-	keep?: { images?: boolean; videos?: boolean };
+	// the note already has (among `replaceable`), or else is skipped (downloaded
+	// with `missing`: only the files the note lacks are downloaded).
+	keep?: { images?: boolean; videos?: boolean; missing?: boolean };
 }
 // The file a note already has for `base` (as `base.ext` or `base_N.ext`).
 export function existingFile(base: string, files: ReadonlySet<string> | undefined): string | undefined {
@@ -124,7 +145,7 @@ export function attachmentsFolder(settings: XClipperSettings): string {
 export async function downloadStill(url: string, base: string, vault: Vault, ensureFolder: () => Promise<void>, options: DownloadOptions = {}, createdFiles: TFile[] = []): Promise<TFile> {
 	const source = webUrl(url);
 	if (!source) throw new Error("Image URL must use HTTPS on a public host");
-	const { ext, buffer } = await fetchMedia(options.request ?? defaultRequest, source, { kind: "image", sourceUrl: source, index: 0 });
+	const { ext, buffer } = await resumable(() => fetchMedia(options.request ?? defaultRequest, source, { kind: "image", sourceUrl: source, index: 0 }));
 	await ensureFolder();
 	return saveFile(vault, base, ext, buffer, options.replaceable, createdFiles);
 }
@@ -139,15 +160,17 @@ export async function downloadMedia(post: PostData, settings: XClipperSettings, 
 		const base = `${folder}/post_${post.id}_${item.kind}_${item.index}`;
 		if (item.kind === "image" ? options.keep?.images : options.keep?.videos) {
 			const kept = existingFile(base, replaceable);
-			items.push(kept ? { ...item, status: "downloaded", localPath: kept } : { ...item, status: "skipped" });
-			continue;
+			if (kept || !options.keep?.missing) {
+				items.push(kept ? { ...item, status: "downloaded", localPath: kept } : { ...item, status: "skipped" });
+				continue;
+			}
 		}
 		try {
 			const url = mediaUrl(item.sourceUrl);
 			let saved: TFile;
-			if (item.kind === "video") saved = await saveVideo(vault, url, post, item, base, () => ensureFolder(folder), createdFiles, options);
+			if (item.kind === "video") saved = await resumable(() => saveVideo(vault, url, post, item, base, () => ensureFolder(folder), createdFiles, options));
 			else {
-				const { ext, buffer } = await fetchMedia(request, url, item);
+				const { ext, buffer } = await resumable(() => fetchMedia(request, url, item));
 				await ensureFolder(folder);
 				saved = await saveFile(vault, base, ext, buffer, replaceable, createdFiles);
 			}

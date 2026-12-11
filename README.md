@@ -164,6 +164,7 @@ Second post of the thread, translated too.
 
 ### Update saved posts
 
+- **Command "Retry failed downloads":** for every saved note whose `errors` property lists a failed download, fetches the post again and downloads only the missing files; the files the note has are kept. Same progress dialog, final notice and **Retry** button as an update. The notice of a clip with failed downloads points to it.
 - **Command "Update saved posts":** fetches saved posts again and rewrites their notes with the current template and settings, like **Update** in the clip dialog. Notes keep their tags and the links to them; your edits are lost. A post that cannot be fetched leaves its note unchanged and is listed in the final notice.
 - **Dialog:** in the same style as **Clip post**: collapsible sections whose headers are setting rows (chevron and title, a one-line summary under it), Obsidian's own fields and toggles, then **Cancel** and **Update** side by side at the end. **Update** is the main (accent) button, shows the count ("Update 12 notes") and is disabled when nothing matches.
 - **Caution** (closed, "Slow, many requests"): what is rewritten, what is kept (tags, links to the note) and lost (your edits), and that many notes take long and make many requests. You can stop at any time.
@@ -278,6 +279,8 @@ Open `obsidian://x-clipper?url=<encoded post URL>` to clip a post from another a
 | `thread` | `true` or `false` to override **Clip whole threads**. |
 
 Example: `obsidian://x-clipper?url=https%3A%2F%2Fx.com%2Fuser%2Fstatus%2F123&tags=inbox`
+
+**Switching apps right after sharing (mobile):** leaving Obsidian cuts its connections, so a download in progress fails. X Clipper notices that Obsidian was in the background: the download waits until you come back to Obsidian and is tried again, so the note gets its media. If it fails again in the background, the note's `errors` property says "interrupted while Obsidian was in the background", not "no connection". For what is left (for example when Android closed Obsidian), run **Retry failed downloads**.
 
 ## Installation
 

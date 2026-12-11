@@ -604,3 +604,57 @@ test('failed downloads are listed in an errors property, whatever the template',
 	}
 	assert.equal(h.renderNote({ ...data, post: post(), media: [], thread: [], coverError: undefined, issues: undefined }, h.normalizeSettings({ templateMode: 'custom', noteTemplate: 'Body', frontmatterTemplate: '' })), 'Body\n', 'no failures: no property');
 });
+
+test('a download cut by switching apps waits for Obsidian to come back and tries again', async () => {
+	const h = harness();
+	const cut = () => Error('java.net.SocketException: Software caused connection abort');
+	// Cut while in the background: retried once back, and saved.
+	let calls = 0;
+	const back = h.resumable(async () => { calls++; if (calls === 1) { h.setInBackground(true); throw cut(); } return 'saved'; }, 0);
+	await new Promise(resolve => setTimeout(resolve, 5));
+	assert.equal(calls, 1, 'waits while in the background');
+	h.setInBackground(false);
+	assert.equal(await back, 'saved'); assert.equal(calls, 2);
+	// Cut again in the background: says so, in plain words.
+	calls = 0;
+	const twice = h.resumable(async () => { calls++; h.setInBackground(true); if (calls === 2) setTimeout(() => h.setInBackground(false), 1); throw cut(); }, 0);
+	setTimeout(() => h.setInBackground(false), 5);
+	await assert.rejects(twice, error => error.message === h.INTERRUPTED);
+	assert.equal(h.plainReason(h.INTERRUPTED), 'interrupted while Obsidian was in the background');
+	h.setInBackground(false);
+	await new Promise(resolve => setTimeout(resolve, 5));
+	// In the foreground: a connection error is not retried, and stays a connection error.
+	calls = 0;
+	await assert.rejects(h.resumable(async () => { calls++; throw cut(); }, 0), /Software caused/); assert.equal(calls, 1);
+	assert.equal(h.plainReason(cut()), 'no connection');
+	assert.equal(h.isNetworkError(Error('Download canceled')), false, 'a canceled download is not a lost connection');
+});
+
+test('Retry failed downloads fetches only the missing files of the notes that have failed downloads', async () => {
+	const h = harness(), plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false;
+	await plugin.retryFailedDownloads();
+	assert.equal(h.notices.at(-1), 'No saved post has failed downloads.');
+	const ids = { broken: '1001', fine: '1002' };
+	const fetched = [];
+	h.setRequest(async ({ url }) => {
+		const id = url.match(/status\/(\d+)/)?.[1];
+		if (/api\.(fx|vx)twitter/.test(url)) return { status: 200, json: { tweet: { id, url: `https://x.com/alice/status/${id}`, text: `Post ${id}`, author: { name: 'Alice', screen_name: 'alice' }, media: { all: [{ type: 'photo', url: `https://pbs.twimg.com/media/${id}_a.jpg` }, { type: 'photo', url: `https://pbs.twimg.com/media/${id}_b.jpg` }] } } } };
+		fetched.push(url);
+		if (url.includes(`${ids.broken}_b`) && h.cutSecond) throw Error('net::ERR_INTERNET_DISCONNECTED');
+		return { status: 200, headers: { 'Content-Type': 'image/jpeg' }, arrayBuffer: new ArrayBuffer(4) };
+	});
+	h.cutSecond = true;
+	await plugin.clipPost(`https://x.com/alice/status/${ids.broken}`, false, '');
+	await plugin.clipPost(`https://x.com/alice/status/${ids.fine}`, false, '');
+	assert(h.notices.some(n => /image 2: no connection\. Run “Retry failed downloads” to download it later\./.test(n)), h.notices.join('\n'));
+	const broken = notes(h).find(f => f.content.includes(`Post ${ids.broken}`));
+	assert.deepEqual(plain(h.frontmatter(broken.content).errors), ['Image 2 not downloaded: no connection']);
+	h.cutSecond = false; fetched.length = 0;
+	await plugin.retryFailedDownloads();
+	assert.equal(h.notices.at(-1), 'Updated 1 of 1 saved post.');
+	assert.equal(fetched.length, 1, 'only the missing file'); assert(fetched[0].includes(`/media/${ids.broken}_b`), fetched[0]);
+	assert.equal('errors' in h.frontmatter(broken.content), false);
+	assert(broken.content.includes(`post_${ids.broken}_image_1`) && broken.content.includes(`post_${ids.broken}_image_2`));
+	await plugin.retryFailedDownloads();
+	assert.equal(h.notices.at(-1), 'No saved post has failed downloads.');
+});

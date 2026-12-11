@@ -132,5 +132,7 @@ export function matchesAll(note: NoteFacts, conditions: readonly Condition[]): b
 }
 
 // What an update downloads again; off, a note keeps the files it already has.
-export interface UpdateMedia { images: boolean; videos: boolean; covers: boolean }
+// `missing`: keep every file the notes have and download only the missing ones
+// (Retry failed downloads); the three kinds are then ignored.
+export interface UpdateMedia { images: boolean; videos: boolean; covers: boolean; missing?: boolean }
 export const REFETCH_ALL: UpdateMedia = { images: true, videos: true, covers: true };

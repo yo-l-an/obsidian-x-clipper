@@ -2,7 +2,7 @@ import { errorMessage } from "./types";
 
 // A request that never reached the server (no connection, a host that cannot be
 // looked up, a timeout), as Obsidian's request reports it on desktop and mobile.
-const NETWORK_ERROR = /UnknownHost|resolve host|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|ERR_NETWORK|ERR_CONNECTION|ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|SocketTimeout|ConnectException|timed out|Failed to fetch|Network ?Error|network connection was lost|offline|^No connection/i;
+const NETWORK_ERROR = /UnknownHost|resolve host|ERR_NAME_NOT_RESOLVED|ERR_INTERNET_DISCONNECTED|ERR_NETWORK|ERR_CONNECTION|ENOTFOUND|EAI_AGAIN|ECONNRESET|ECONNREFUSED|ETIMEDOUT|SocketTimeout|ConnectException|timed out|Failed to fetch|Network ?Error|network connection was lost|No network|offline|^No connection|SocketException|Software caused connection abort|connection abort|Connection reset|SSLException|unexpected end of stream|stream was reset/i;
 export function isNetworkError(error: unknown): boolean {
 	return NETWORK_ERROR.test(errorMessage(error));
 }
@@ -27,6 +27,7 @@ export function isPostNotFound(error: unknown): boolean {
 export function plainReason(error: unknown): string {
 	const message = errorMessage(error).replace(/\s+/g, " ").trim();
 	if (!message) return "something went wrong";
+	if (/in the background/i.test(message)) return "interrupted while Obsidian was in the background";
 	if (isNetworkError(message) || /^Timed out$/i.test(message)) return "no connection";
 	const status = message.match(/^(?:Post|Thread) API returned (\d{3})|^API error (\d{3})/);
 	if (status) return statusReason(Number(status[1] ?? status[2]), "post");

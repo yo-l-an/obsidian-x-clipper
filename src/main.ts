@@ -11,6 +11,7 @@ import type { ClipRequest, ShortLinkChoice } from "./modal";
 import { expandShortLinks, findShortLinks } from "./short-links";
 import { fetchLinkPreview } from "./link-cover";
 import { registerTabs } from "./tabs";
+import { setInBackground, untilForeground } from "./app-state";
 import { parsePostUrl, postUrlError, fetchPostData, fetchThreadIds } from "./post-source";
 import { capitalize, isPostNotFound, noteError, plainReason } from "./errors";
 import type { PostRequest } from "./post-source";
@@ -57,8 +58,19 @@ type QuoteRef = { existing?: TFile; post?: PostData; issue?: string };
 type PreparedClip = { url: string; post: PostData; thread: ThreadPart[]; existing?: TFile; quote?: QuoteRef; manualTags: string[]; settings: XClipperSettings; compiled: CompiledTemplates; issues: string[] };
 
 // The media an update does not download again.
-function keptMedia(media: UpdateMedia | undefined): { images: boolean; videos: boolean } | undefined {
+function keptMedia(media: UpdateMedia | undefined): { images: boolean; videos: boolean; missing?: boolean } | undefined {
+	if (media?.missing) return { images: true, videos: true, missing: true };
 	return media ? { images: !media.images, videos: !media.videos } : undefined;
+}
+// Whether a saved note's errors property lists a failed download.
+function failedDownloads(facts: NoteFacts): boolean {
+	const key = Object.keys(facts.properties).find((name) => name.toLowerCase() === ERRORS_PROPERTY);
+	const value: unknown = key === undefined ? undefined : facts.properties[key];
+	return (Array.isArray(value) ? value : [value]).some((line) => typeof line === "string" && / not downloaded: /.test(line));
+}
+// Whether an update keeps the cover's still image the note already has.
+function keptCover(media: UpdateMedia | undefined): boolean {
+	return media ? media.missing === true || !media.covers : false;
 }
 
 export default class XClipperPlugin extends Plugin {
@@ -81,9 +93,32 @@ export default class XClipperPlugin extends Plugin {
 		this.addRibbonIcon(X_ICON_ID, "Clip post", () => this.openClipPostModal());
 		this.addCommand({ id: "clip-post", name: "Clip post", callback: () => this.openClipPostModal() });
 		this.addCommand({ id: "update-saved-posts", name: "Update saved posts", callback: () => { void this.updateSavedPosts(); } });
+		this.addCommand({ id: "retry-failed-downloads", name: "Retry failed downloads", callback: () => { void this.retryFailedDownloads(); } });
 		this.addCommand({ id: "edit-note-template", name: "Edit note template", callback: () => { void this.openTemplateEditor(); } });
+		this.watchBackground();
 		this.registerObsidianProtocolHandler("x-clipper", (params) => { void this.clipFromProtocol(params); });
 		this.addSettingTab(new XClipperSettingTab(this.app, this));
+	}
+
+	// On mobile, switching to another app cuts Obsidian's connections: downloads
+	// that fail meanwhile wait for it to come back and try again (see resumable).
+	// Android's WebView reports it as a visibility change; the app shell also
+	// sends "pause" and "resume".
+	private watchBackground(): void {
+		if (!Platform.isMobileApp || typeof document === "undefined") return;
+		const update = (): void => setInBackground(document.visibilityState === "hidden");
+		const pause = (): void => setInBackground(true);
+		const resume = (): void => setInBackground(false);
+		update();
+		document.addEventListener("visibilitychange", update);
+		document.addEventListener("pause", pause);
+		document.addEventListener("resume", resume);
+		this.register(() => {
+			document.removeEventListener("visibilitychange", update);
+			document.removeEventListener("pause", pause);
+			document.removeEventListener("resume", resume);
+			setInBackground(false);
+		});
 	}
 
 	async clipFromProtocol(params: Record<string, string | undefined>): Promise<void> {
@@ -450,20 +485,22 @@ export default class XClipperPlugin extends Plugin {
 	// failure, the cover uses its URL.
 	// `keep` (an update that does not download covers again) reuses the cover file
 	// the note already has, without reading linked pages.
-	private async prepareCover(data: NoteData, settings: XClipperSettings, ensure: (path: string) => Promise<void>, options: DownloadOptions, createdFiles: TFile[], keep = false): Promise<void> {
+	// `keep`: reuse the cover's still image the note has (`missing`: download it when it has none).
+	private async prepareCover(data: NoteData, settings: XClipperSettings, ensure: (path: string) => Promise<void>, options: DownloadOptions, createdFiles: TFile[], keep = false, missing = false): Promise<void> {
 		// Only looked up when the cover would show it (as a file or a URL).
 		const shown = settings.downloadImages || settings.skippedMediaMode !== "omit";
 		if (!keep && shown && !data.post.linkPreview?.imageUrl && coverWantsLinkPreview(data, settings)) {
 			const linkPreview = await fetchLinkPreview(data.post, (url) => requestUrl({ url, method: "GET", throw: false, headers: { Accept: "text/html,application/xhtml+xml" } }));
 			if (linkPreview) data.post = { ...data.post, linkPreview };
 		}
-		data.coverPath = await this.downloadCoverStill(data, settings, ensure, options, createdFiles, keep);
+		data.coverPath = await this.downloadCoverStill(data, settings, ensure, options, createdFiles, keep, missing);
 	}
-	private async downloadCoverStill(data: NoteData, settings: XClipperSettings, ensure: (path: string) => Promise<void>, options: DownloadOptions, createdFiles: TFile[], keep: boolean): Promise<string | undefined> {
+	private async downloadCoverStill(data: NoteData, settings: XClipperSettings, ensure: (path: string) => Promise<void>, options: DownloadOptions, createdFiles: TFile[], keep: boolean, missing: boolean): Promise<string | undefined> {
 		const source = coverSource(data, settings);
 		if (!settings.downloadImages || source?.from !== "still") return undefined;
 		const folder = attachmentsFolder(settings);
-		if (keep) return existingFile(`${folder}/post_${data.post.id}_${source.name}`, options.replaceable);
+		const kept = keep ? existingFile(`${folder}/post_${data.post.id}_${source.name}`, options.replaceable) : undefined;
+		if (kept || (keep && !missing)) return kept;
 		try { return (await downloadStill(source.url, `${folder}/post_${data.post.id}_${source.name}`, this.app.vault, () => ensure(folder), options, createdFiles)).path; }
 		catch (error) { data.coverError = errorMessage(error); return undefined; }
 	}
@@ -481,7 +518,7 @@ export default class XClipperPlugin extends Plugin {
 		try {
 			const savedAt = new Date();
 			const data: NoteData = { post, media: batch.items, manualTags: target ? this.noteTags(target) : [], autoTags: postTags(post.text, settings), savedAt };
-			await this.prepareCover(data, quotedSettings, (path) => this.ensureFolderExists(path, folders), { replaceable }, batch.createdFiles, media ? !media.covers : false);
+			await this.prepareCover(data, quotedSettings, (path) => this.ensureFolderExists(path, folders), { replaceable }, batch.createdFiles, keptCover(media), media?.missing);
 			const content = renderNote(data, quotedSettings, compiled);
 			let file: TFile;
 			if (target) {
@@ -630,12 +667,26 @@ export default class XClipperPlugin extends Plugin {
 
 	// Updates `notes`, then says how it went. Failures are grouped by reason, and
 	// a Retry button updates the notes that failed again.
+	// "Retry failed downloads": updates the saved notes whose errors property lists
+	// a failed download, keeping the files they have and downloading the missing
+	// ones (e.g. after switching apps while clipping on mobile).
+	async retryFailedDownloads(): Promise<void> {
+		if (this.updatingSavedPosts) { new Notice("The saved posts are already being updated."); return; }
+		const folder = normalizeFolder(this.settings.postsFolder);
+		const saved = [...await this.savedNotes(quotedFolder(folder), true), ...await this.savedNotes(folder, false)];
+		const failed = saved.filter((note) => failedDownloads(note.facts));
+		if (!failed.length) { new Notice("No saved post has failed downloads."); return; }
+		await this.runSavedPostsUpdate(failed, { images: true, videos: true, covers: true, missing: true });
+	}
+
 	private async runSavedPostsUpdate(notes: SavedNote[], media: UpdateMedia | undefined): Promise<void> {
 		if (this.updatingSavedPosts || !notes.length) return;
 		this.updatingSavedPosts = true;
 		let stopped = false;
 		const panel = new ClipProgressPanel(() => { stopped = true; });
-		const progress = new ClipProgressModal(this.app, panel, notes.length, `Updating ${notes.length} saved ${notes.length === 1 ? "post" : "posts"}`);
+		const progress = new ClipProgressModal(this.app, panel, notes.length, media?.missing
+			? `Downloading the missing media of ${notes.length} ${notes.length === 1 ? "note" : "notes"}`
+			: `Updating ${notes.length} saved ${notes.length === 1 ? "post" : "posts"}`);
 		progress.open();
 		const run: BatchState = { expanded: 0, shortLinks: 0, updating: true, media };
 		const failed: { note: SavedNote; error: string }[] = [];
@@ -782,7 +833,9 @@ export default class XClipperPlugin extends Plugin {
 		const cached = this.fetched?.posts.get(reference.statusId);
 		if (cached) return cached;
 		const language = this.settings.translatePosts ? this.settings.translationLanguage || moment.locale() : undefined;
-		const post = fetchPostData(reference, request, undefined, language);
+		// A retry waits until Obsidian is back in the foreground (mobile).
+		const wait = async (ms: number): Promise<void> => { await untilForeground(); await new Promise((resolve) => setTimeout(resolve, ms)); };
+		const post = fetchPostData(reference, request, wait, language);
 		this.fetched?.posts.set(reference.statusId, post);
 		return post;
 	}
@@ -951,7 +1004,7 @@ export default class XClipperPlugin extends Plugin {
 			const autoTags = normalizeTags([post, ...clip.thread.map((part) => part.post)].flatMap((item) => postTags(item.text, settings)));
 			const savedAt = new Date();
 			const data: NoteData = { post, media: batch.items, manualTags: normalizeTags([...keptTags, ...manualTags]), autoTags, savedAt, quoteNote: quoteNote?.path, quoteCover, ...(thread.length ? { thread } : {}), ...(issues.length ? { issues } : {}) };
-			await this.prepareCover(data, settings, ensure, { replaceable }, createdFiles, run?.media ? !run.media.covers : false);
+			await this.prepareCover(data, settings, ensure, { replaceable }, createdFiles, keptCover(run?.media), run?.media?.missing);
 			const content = renderNote(data, settings, compiled);
 			let file: TFile;
 			if (target) { await this.app.vault.modify(target, content); file = target; await this.renameNote(target, renderFileName(post, savedAt, settings, compiled)); }
@@ -964,8 +1017,8 @@ export default class XClipperPlugin extends Plugin {
 			// Only the media counts that are not zero, e.g. "Post saved. Media: 2 downloaded."
 			const media = (["downloaded", "skipped", "failed"] as const).filter((status) => count(status)).map((status) => `${count(status)} ${status}`);
 			if (!run) new Notice(`${what} ${target ? "updated" : "saved"}.${media.length ? ` Media: ${media.join(", ")}.` : ""}`);
-			const errors = allMedia.filter((item) => item.status === "failed").map((item) => `${item.kind} ${item.index}: ${item.error}`);
-			if (errors.length) new Notice(`Some media${run ? ` of ${post.url}` : ""} could not be saved. ${errors.join("; ")}`);
+			const errors = allMedia.filter((item) => item.status === "failed").map((item) => `${item.kind} ${item.index}: ${plainReason(item.error ?? "")}`);
+			if (errors.length) new Notice(`Some media${run ? ` of ${post.url}` : ""} could not be saved: ${errors.join("; ")}. Run “Retry failed downloads” to download ${errors.length === 1 ? "it" : "them"} later.`);
 			if (!run?.updating) {
 				try { await this.recordTagHistory(manualTags, autoTags); }
 				catch { new Notice("Note saved, but tag history could not be saved."); }
