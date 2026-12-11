@@ -34,7 +34,7 @@ test('a shared post asks for tags first, by default: Confirm, Cancel or close', 
 	// Confirm: the typed tags, with the link's own; the field starts empty, with the recent tags under it.
 	let shared = plugin.clipFromProtocol({ text: 'look https://x.com/alice/status/7', tags: 'inbox', thread: 'false' }); await tick();
 	assert.equal(field().value, ''); assert.equal(clips.length, 0);
-	assert(dialog.contentEl.querySelectorAll('.x-clipper-tag-btn').some(b => b.text === '#reading'));
+	assert(dialog.contentEl.querySelectorAll('.x-clipper-tag-btn').some(b => b.text === 'reading'));
 	assert(!h.widgets.some(w => w.setting === 'Post URLs' || w.setting === 'Clip whole thread'));
 	await field().input('#bad tag!'); await button('Confirm').click(); assert(!dialog.closed); assert.equal(clips.length, 0);
 	await field().input('#art'); await button('Confirm').click(); await shared;
