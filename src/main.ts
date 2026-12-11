@@ -3,7 +3,7 @@ import type { WorkspaceLeaf } from "obsidian";
 import { X_ICON_ID, X_ICON_SVG, normalizeSettings, normalizeFolder, normalizeTags, parseManualTags, postTags, record, isValidTag, quotedFolder } from "./constants";
 import type { XClipperSettings } from "./constants";
 import { XClipperSettingTab } from "./settings-tab";
-import { recentNoteTags } from "./tag-suggest";
+import { recentNoteTags, vaultTags } from "./tag-suggest";
 import { ClipPostModal, ExistingPostModal, ShareTagsModal, ShortLinkModal } from "./modal";
 import { UpdateSavedPostsModal } from "./update-modal";
 import type { UpdateChoice } from "./update-modal";
@@ -38,6 +38,8 @@ class InProgressError extends Error {
 // Totals of one batch, shown in its summary notice. `expand` keeps the answer to
 // the t.co question for the rest of the run; `updating` marks an update of the
 // saved posts (no tags are typed, so the tag history is left alone).
+// At most this many tags under the Tags field; the field shows three lines of them.
+const SUGGESTED_TAGS = 60;
 // Updating saved posts: how many posts are fetched from X at the same time, and
 // how many notes ahead of the one being saved.
 const FETCH_WORKERS = 3;
@@ -178,13 +180,16 @@ export default class XClipperPlugin extends Plugin {
 		await write;
 	}
 
-	// Tags offered under the Tags field: the last ones typed, then those of the
-	// latest saved posts (read from the notes, so they survive a settings reset),
-	// then the most used in the stored history.
+	// Tags offered under the Tags field (as many as fit in three lines): the last
+	// ones typed, then those of the latest saved posts (read from the notes, so
+	// they survive a settings reset), then the most used in the stored history,
+	// then the vault's tags, most used first.
 	recentTags(): string[] {
 		let fromNotes: string[] = [];
 		try { fromNotes = recentNoteTags(this.app, this.settings.postsFolder); } catch { /* The stored history still works. */ }
-		return normalizeTags([...this.settings.lastManualTags, ...fromNotes, ...this.getTopRecentTags()]).filter(isValidTag);
+		let fromVault: string[] = [];
+		try { fromVault = vaultTags(this.app); } catch { /* The other suggestions still work. */ }
+		return normalizeTags([...this.settings.lastManualTags, ...fromNotes, ...this.getTopRecentTags(), ...fromVault]).filter(isValidTag).slice(0, SUGGESTED_TAGS);
 	}
 
 	getTopRecentTags(maxTags = 20): string[] {

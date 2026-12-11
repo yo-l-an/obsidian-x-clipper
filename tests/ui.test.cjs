@@ -268,7 +268,7 @@ test('the clip dialog fields opt out of password managers and autofill', () => {
 	}
 });
 
-test('recent tags: the last typed, then the latest saved posts\' tags, then the stored history', async () => {
+test('recent tags: the last typed, then the latest saved posts\' tags, then the stored history, then the vault\'s most used', async () => {
 	const h = harness(), plugin = new h.Plugin(); await plugin.loadSettings();
 	const note = (path, frontmatter) => h.insert(new h.TFile(path, `---\n${frontmatter}\n---\nText`));
 	h.files.set('Saved/X', new h.TFolder('Saved/X')); h.files.get('Saved/X').parent = h.files.get('/');
@@ -282,12 +282,16 @@ test('recent tags: the last typed, then the latest saved posts\' tags, then the 
 	note('Saved/X/f.md', 'date_saved: 2026-01-04T10:00:00\ntags: [second]');
 	note('Saved/X/quoted/q.md', 'tags: [quoted]');
 	note('elsewhere.md', 'tags: [outside]');
-	// Settings reset: the 5 latest notes alone (b.md has no date_saved: its file is the newest).
-	assert.deepEqual(plain(plugin.recentTags()), ['art', 'tools', 'newest', 'second', 'middle', 'older']);
+	// Settings reset: the 5 latest notes (b.md has no date_saved: its file is the newest), then the vault's other tags.
+	assert.deepEqual(plain(plugin.recentTags()), ['art', 'tools', 'newest', 'second', 'middle', 'older', 'oldest', 'outside', 'quoted']);
 	// With a stored history: the last typed tags first, the most used ones last.
 	plugin.settings.lastManualTags = ['typed'];
 	plugin.settings.recentTagHistory = [{ manual: ['used'], auto: [], all: ['used'] }, { manual: ['used', 'tools'], auto: [], all: ['used', 'tools'] }];
-	assert.deepEqual(plain(plugin.recentTags()), ['typed', 'art', 'tools', 'newest', 'second', 'middle', 'older', 'used']);
+	assert.deepEqual(plain(plugin.recentTags()), ['typed', 'art', 'tools', 'newest', 'second', 'middle', 'older', 'used', 'oldest', 'outside', 'quoted']);
+	// The vault's tags, most used first, up to 60 in all.
+	for (let i = 0; i < 80; i++) note(`Saved/X/many-${i}.md`, `tags: [many${String(i).padStart(2, '0')}${i < 3 ? ', popular' : ''}]`);
+	const many = plugin.recentTags();
+	assert.equal(many.length, 60); assert(many.indexOf('popular') > many.indexOf('typed') && many.indexOf('popular') < many.indexOf('many00'), 'most used first');
 	// Without the notes, the stored history still works.
 	h.app.vault.getMarkdownFiles = () => { throw Error('not ready'); };
 	assert.deepEqual(plain(plugin.recentTags()), ['typed', 'used', 'tools']);

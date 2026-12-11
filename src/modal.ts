@@ -85,7 +85,7 @@ function addTagField(app: App, container: HTMLElement, initial: string, recent: 
 	});
 	if (recent.length) {
 		const suggestions = container.createDiv({ cls: "x-clipper-tag-suggest" });
-		suggestions.createEl("div", { text: "Recent tags:", cls: "x-clipper-tag-suggest-label" });
+		suggestions.createEl("div", { text: "Recent and most used tags:", cls: "x-clipper-tag-suggest-label" });
 		const row = suggestions.createDiv({ cls: "x-clipper-tag-buttons" });
 		for (const tag of recent) {
 			const button = row.createEl("button", { text: `#${tag}`, cls: "x-clipper-tag-btn", attr: { type: "button" } });

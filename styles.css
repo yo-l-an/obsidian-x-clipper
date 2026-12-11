@@ -67,17 +67,28 @@ textarea.x-clipper-text {
   margin-bottom: 6px;
 }
 
+/* Three lines of tags at most: every button has the same height, so the lines
+   after the third are hidden whole. Typing finds the others. */
 .x-clipper-tag-buttons {
+  --x-clipper-tag-height: 26px;
+  --x-clipper-tag-gap: 6px;
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: var(--x-clipper-tag-gap);
+  /* Room for the focus ring, which overflow would otherwise cut. */
+  padding: 2px;
+  max-height: calc(3 * var(--x-clipper-tag-height) + 2 * var(--x-clipper-tag-gap) + 4px);
+  overflow: hidden;
 }
 
 /* ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
    タグトグルボタン
    ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━ */
 .x-clipper-tag-btn {
-  padding: 4px 10px;
+  box-sizing: border-box;
+  height: var(--x-clipper-tag-height);
+  padding: 0 10px;
+  white-space: nowrap;
   border-radius: 12px;
   border: 1px solid var(--background-modifier-border);
   background: var(--background-secondary);

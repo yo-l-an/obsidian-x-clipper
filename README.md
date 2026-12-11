@@ -159,6 +159,7 @@ Second post of the thread, translated too.
 - **Tags** start empty each time. Under the field: the tags you typed last, then the tags of the 5 latest notes in the posts folder (newest first, by `date_saved`, else by file creation), then your most used tags. Read from the notes, the suggestions come back after a settings reset.
 - **Failed links** open the dialog again to retry, with the tags you chose.
 - **Same tag field as the share dialog** (placeholder `#tag #here`, suggestions, recent tags, Enter). **Tag suggestions:** while you type in **Tags**, the vault's existing tags are suggested, most used first. Picking one completes the word being typed.
+- **Tags under the field:** up to three lines of tag buttons (as many as fit): the tags you typed last, then those of your latest saved posts, then the most used in your clips, then the vault's tags, most used first. A button adds or removes its tag. The other tags are found by typing.
 - **Already saved posts:** you choose **Update** or **Skip**. Update rewrites the note, overwrites its media in place and renames it. It keeps the note's tags and the links to it.
 - **Shortcuts and autofill:** Ctrl/Cmd+Enter in the links, or Enter in **Tags** (as in the share dialog), clips. The link field grows with its content. Password managers are asked to ignore the fields.
 
@@ -224,7 +225,10 @@ Second post of the thread, translated too.
   ```text
   ┌ Add tags ─────────────────────────────┐
   │ Tags   [                            ] │
-  │ Recent tags: #reading #tools #art     │
+  │ Recent and most used tags:            │
+  │ #reading #tools #art #design #ai #ux  │
+  │ #books #video #code #news #web #music │
+  │ #ideas #later #fun #science #health   │
   │                   [Cancel] [Confirm]  │
   └───────────────────────────────────────┘
   ```
