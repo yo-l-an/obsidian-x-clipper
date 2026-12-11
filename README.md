@@ -283,7 +283,7 @@ Open `obsidian://x-clipper?url=<encoded post URL>` to clip a post from another a
 
 Example: `obsidian://x-clipper?url=https%3A%2F%2Fx.com%2Fuser%2Fstatus%2F123&tags=inbox`
 
-**Switching apps right after sharing (mobile):** leaving Obsidian cuts its connections, so a download in progress fails. X Clipper notices that Obsidian was in the background: the download waits until you come back to Obsidian and is tried again, so the note gets its media. If it fails again in the background, the note's `errors` property says "interrupted while Obsidian was in the background", not "no connection". For what is left (for example when Android closed Obsidian), run **Retry failed downloads**.
+**Switching apps right after sharing (mobile):** leaving Obsidian cuts its connections, so a download in progress fails. X Clipper notices that Obsidian was in the background: the download waits until you come back to Obsidian and is tried again, so the note gets its media. If it fails again in the background, the note's `errors` property says "interrupted while Obsidian was in the background", not "no connection". For what is left (for example when Android closed Obsidian), run **Retry failed downloads**. A clip that went on while Obsidian was in the background doesn't open its note when it ends, even with "Open note after saving" on: you stay where you are, and a notice "Saved “…”" offers an **Open** button.
 
 ## Installation
 

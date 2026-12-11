@@ -658,3 +658,16 @@ test('Retry failed downloads fetches only the missing files of the notes that ha
 	await plugin.retryFailedDownloads();
 	assert.equal(h.notices.at(-1), 'No saved post has failed downloads.');
 });
+
+test('a clip that went through the background does not open its note, a notice offers it instead', async () => {
+	const h = harness(), plugin = new h.Plugin();
+	api(h, post({ text: 'Background' }));
+	h.setInBackground(true);
+	try { await plugin.clipPost(post().url, true, ''); } finally { h.setInBackground(false); }
+	assert(!h.operations.some(op => op[0] === 'open'));
+	const notice = h.noticeObjects.find(n => n.messageEl.querySelectorAll('.x-clipper-update-retry').length);
+	assert(notice);
+	notice.messageEl.querySelectorAll('.x-clipper-update-retry')[0].events.click({ stopPropagation() {} });
+	await new Promise(resolve => setTimeout(resolve, 0));
+	assert(notice.hidden); assert(h.operations.some(op => op[0] === 'open'));
+});

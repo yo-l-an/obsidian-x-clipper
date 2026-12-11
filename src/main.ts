@@ -11,7 +11,7 @@ import type { ClipRequest, ShortLinkChoice } from "./modal";
 import { expandShortLinks, findShortLinks } from "./short-links";
 import { fetchLinkPreview } from "./link-cover";
 import { registerTabs } from "./tabs";
-import { setInBackground, untilForeground } from "./app-state";
+import { setInBackground, untilForeground, wentToBackground } from "./app-state";
 import { parsePostUrl, postUrlError, fetchPostData, fetchThreadIds } from "./post-source";
 import { capitalize, isPostNotFound, noteError, plainReason } from "./errors";
 import type { PostRequest } from "./post-source";
@@ -311,14 +311,24 @@ export default class XClipperPlugin extends Plugin {
 	}
 
 	// With several notes, every link is copied (one per line) and the last note is opened.
-	private async afterSave(files: TFile[], settings: XClipperSettings, shouldOpen: boolean): Promise<void> {
+	// A clip that went on while Obsidian was in the background (the user switched
+	// apps) doesn't open it: the user stays where they are, and a notice offers it.
+	private async afterSave(files: TFile[], settings: XClipperSettings, shouldOpen: boolean, started = Date.now()): Promise<void> {
 		const file = files.at(-1);
 		if (!file) return;
 		if (settings.copyPathToClipboard) {
 			try { await navigator.clipboard.writeText(files.map((item) => `[[${item.path.slice(0, -3)}]]`).join("\n")); }
 			catch { new Notice(`${files.length > 1 ? "Notes" : "Note"} saved, but ${files.length > 1 ? "their links" : "its link"} could not be copied to the clipboard.`); }
 		}
-		if (shouldOpen) {
+		if (shouldOpen && wentToBackground(started)) {
+			const notice = new Notice(`Saved “${file.basename}”.`, 10000);
+			const open = notice.messageEl.createEl("button", { cls: "mod-cta x-clipper-update-retry", text: "Open" });
+			open.addEventListener("click", (event) => {
+				event.stopPropagation();
+				notice.hide();
+				void this.app.workspace.getLeaf().openFile(file).catch(() => new Notice("The note could not be opened."));
+			});
+		} else if (shouldOpen) {
 			try { await this.app.workspace.getLeaf().openFile(file); }
 			catch { new Notice("Note saved, but it could not be opened."); }
 		}
@@ -558,6 +568,7 @@ export default class XClipperPlugin extends Plugin {
 	// `translationFirst`: the clip dialog's choice; the setting otherwise.
 	async clipPosts(urls: string[], shouldOpen: boolean, tags: string, progress?: ClipProgress, thread = false, translationFirst?: boolean): Promise<string[]> {
 		if (urls.length === 1) { await this.clipPost(urls[0], shouldOpen, tags, thread, progress, translationFirst); return []; }
+		const started = Date.now();
 		const templates = translationFirst === undefined ? undefined : this.clipSettings({ translationFirst });
 		const report = progress ?? downloadNotices();
 		parseManualTags(tags);
@@ -605,24 +616,25 @@ export default class XClipperPlugin extends Plugin {
 		if (run.shortLinks) parts.push(`Expanded ${run.expanded} of ${run.shortLinks} t.co ${run.shortLinks === 1 ? "link" : "links"}.`);
 		if (failed.length) parts.push(`${failed.length} failed: ${failed.map((item) => `${item.url} (${item.error})`).join("; ")}`);
 		new Notice(parts.join(" "), failed.length ? 0 : undefined);
-		await this.afterSave(files, { ...this.settings, postsFolder: normalizeFolder(this.settings.postsFolder) }, shouldOpen);
+		await this.afterSave(files, { ...this.settings, postsFolder: normalizeFolder(this.settings.postsFolder) }, shouldOpen, started);
 		const order = new Map(urls.map((url, index) => [url, index]));
 		return failed.map((item) => item.url).sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
 	}
 
 	async clipPost(url: string, shouldOpen: boolean, tags: string, thread = false, progress?: ClipProgress, translationFirst?: boolean): Promise<void> {
+		const started = Date.now();
 		const report = progress ?? downloadNotices();
 		report({ type: "fetch", index: 1, count: 1 });
 		const result = await this.prepareClip(url, tags, undefined, thread, translationFirst === undefined ? undefined : this.clipSettings({ translationFirst }));
 		try {
 			if (result.existing && !await this.askToUpdateExisting([result.existing])) {
 				new Notice("This post is already saved. The existing note was kept unchanged.");
-				await this.afterSave([result.existing], result.settings, shouldOpen);
+				await this.afterSave([result.existing], result.settings, shouldOpen, started);
 				return;
 			}
 			await this.maybeExpandShortLinks([result]);
 			report({ type: "save", index: 1, count: 1 });
-			await this.afterSave([await this.saveClip(result, report)], result.settings, shouldOpen);
+			await this.afterSave([await this.saveClip(result, report)], result.settings, shouldOpen, started);
 		} finally {
 			this.inProgress.delete(result.post.id);
 		}
