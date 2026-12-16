@@ -45,6 +45,12 @@ export function plainReason(error: unknown): string {
 	return first.length > 120 ? `${first.slice(0, 117)}…` : first;
 }
 
+// A passing problem, worth trying again later: no connection, Obsidian in the
+// background, too many requests, X's service down.
+export function isTemporaryError(error: unknown): boolean {
+	return /^(?:no connection|interrupted while|too many requests|X's service had a problem|the download was interrupted)/.test(plainReason(error));
+}
+
 // "Image 2 not downloaded: no longer on X": what went wrong (capitalized), then why.
 export function noteError(what: string, error: unknown): string {
 	return `${capitalize(what)}: ${plainReason(error)}`;

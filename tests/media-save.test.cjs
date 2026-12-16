@@ -605,23 +605,19 @@ test('failed downloads are listed in an errors property, whatever the template',
 	assert.equal(h.renderNote({ ...data, post: post(), media: [], thread: [], coverError: undefined, issues: undefined }, h.normalizeSettings({ templateMode: 'custom', noteTemplate: 'Body', frontmatterTemplate: '' })), 'Body\n', 'no failures: no property');
 });
 
-test('a download cut by switching apps waits for Obsidian to come back and tries again', async () => {
+test('a download cut by switching apps fails at once in the background, and is tried again once back', async () => {
 	const h = harness();
 	const cut = () => Error('java.net.SocketException: Software caused connection abort');
-	// Cut while in the background: retried once back, and saved.
+	// Cut and still in the background: says so at once, in plain words, so the note is saved without waiting.
 	let calls = 0;
-	const back = h.resumable(async () => { calls++; if (calls === 1) { h.setInBackground(true); throw cut(); } return 'saved'; }, 0);
-	await new Promise(resolve => setTimeout(resolve, 5));
-	assert.equal(calls, 1, 'waits while in the background');
-	h.setInBackground(false);
-	assert.equal(await back, 'saved'); assert.equal(calls, 2);
-	// Cut again in the background: says so, in plain words.
-	calls = 0;
-	const twice = h.resumable(async () => { calls++; h.setInBackground(true); if (calls === 2) setTimeout(() => h.setInBackground(false), 1); throw cut(); }, 0);
-	setTimeout(() => h.setInBackground(false), 5);
-	await assert.rejects(twice, error => error.message === h.INTERRUPTED);
+	await assert.rejects(h.resumable(async () => { calls++; h.setInBackground(true); throw cut(); }, 0), error => error.message === h.INTERRUPTED);
+	assert.equal(calls, 1);
 	assert.equal(h.plainReason(h.INTERRUPTED), 'interrupted while Obsidian was in the background');
-	h.setInBackground(false);
+	assert.equal(h.isTemporaryError(h.INTERRUPTED), true);
+	// Cut in the background but back already: tried once more, and saved.
+	h.setInBackground(false); calls = 0;
+	const back = await h.resumable(async () => { calls++; if (calls === 1) { h.setInBackground(true); h.setInBackground(false); throw cut(); } return 'saved'; }, 0);
+	assert.equal(back, 'saved'); assert.equal(calls, 2);
 	await new Promise(resolve => setTimeout(resolve, 5));
 	// In the foreground: a connection error is not retried, and stays a connection error.
 	calls = 0;
@@ -670,4 +666,58 @@ test('a clip that went through the background does not open its note, a notice o
 	notice.messageEl.querySelectorAll('.x-clipper-update-retry')[0].events.click({ stopPropagation() {} });
 	await new Promise(resolve => setTimeout(resolve, 0));
 	assert(notice.hidden); assert(h.operations.some(op => op[0] === 'open'));
+});
+
+const PENDING = '.obsidian/plugins/x-clipper/pending.json';
+const pendingList = h => h.vault.adapter.stored.has(PENDING) ? JSON.parse(h.vault.adapter.stored.get(PENDING)) : [];
+
+test('a clip is written to pending.json while it runs, and removed once done or when the post is gone', async () => {
+	const h = harness(), plugin = new h.Plugin();
+	await plugin.loadPending();
+	const payload = post({ text: 'Pending' });
+	api(h, payload);
+	const fetch = h.request;
+	let seen;
+	h.setRequest(async options => { if (options.url.includes('api.fxtwitter')) seen = pendingList(h); return fetch(options); });
+	await plugin.clipPost(payload.url, false, '#later', false);
+	assert.deepEqual(plain(seen.map(entry => [entry.id, entry.url, entry.tags, entry.attempts])), [['123456789', payload.url, '#later', 1]]);
+	assert.equal(h.vault.adapter.stored.has(PENDING), false, 'emptied: the file is removed');
+	// A post that X says is gone is not kept for later.
+	h.setRequest(async () => ({ status: 404, json: {} }));
+	await assert.rejects(plugin.clipPost('https://x.com/alice/status/555', false, '', false));
+	assert.equal(h.vault.adapter.stored.has(PENDING), false);
+});
+
+test('a clip cut short by Obsidian closing is finished on the next start, quietly', async () => {
+	const h = harness(), plugin = new h.Plugin();
+	plugin.settings.openAfterSave = true;
+	h.vault.adapter.stored.set(PENDING, JSON.stringify([{ id: '123456789', url: post().url, tags: '#later', thread: false, added: '2026-01-01T00:00:00.000Z', attempts: 1 }, { id: 'bad', url: 'x' }]));
+	await plugin.loadPending();
+	api(h, post({ text: 'Resumed' }));
+	await plugin.resumePending();
+	assert.equal(notes(h).length, 1); assert(notes(h)[0].content.includes('later'));
+	assert(!h.operations.some(op => op[0] === 'open'), 'nothing is opened');
+	assert(h.notices.includes('Finished 1 of 1 interrupted clip.'));
+	assert.equal(h.vault.adapter.stored.has(PENDING), false);
+});
+
+test('media cut in the background: the note is saved at once, and its media downloaded once Obsidian is back', async () => {
+	const h = harness(), plugin = new h.Plugin();
+	await plugin.loadPending();
+	const payload = post({ media: [sourceMedia[0]] });
+	api(h, payload);
+	const fetch = h.request;
+	h.setRequest(async options => { if (options.url.includes('twimg')) { h.setInBackground(true); throw Error('java.net.SocketException: Software caused connection abort'); } return fetch(options); });
+	await plugin.clipPost(payload.url, false, '', false);
+	assert.equal(notes(h).length, 1);
+	const file = notes(h)[0];
+	assert(file.content.includes('interrupted while Obsidian was in the background'));
+	assert.deepEqual(plain(pendingList(h).map(entry => [entry.id, entry.note])), [['123456789', file.path]]);
+	assert(!h.operations.some(op => op[0] === 'binary'));
+	h.setInBackground(false);
+	h.setRequest(fetch);
+	await plugin.resumePending();
+	assert(h.operations.some(op => op[0] === 'binary'), 'the image is downloaded');
+	assert.equal(notes(h).length, 1); assert(!file.content.includes('interrupted'));
+	assert.equal(h.vault.adapter.stored.has(PENDING), false);
 });

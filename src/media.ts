@@ -3,18 +3,19 @@ import type { Vault } from "obsidian";
 import type { XClipperSettings } from "./constants";
 import { errorMessage } from "./types";
 import { webUrl } from "./link-cover";
-import { INTERRUPTED, untilForeground, wentToBackground } from "./app-state";
+import { INTERRUPTED, inBackground, wentToBackground } from "./app-state";
 import { isNetworkError } from "./errors";
 
-// After a connection error while Obsidian was in the background (mobile), waits
-// until it is back and tries once more. Failing again for the same reason, the
-// error says it was interrupted rather than that there was no connection.
+// A connection error while Obsidian was in the background (mobile) says it was
+// interrupted rather than that there was no connection. Still in the background,
+// it fails at once, so that the note is saved without waiting (the pending clip
+// downloads the file once Obsidian is back); back already, it tries once more.
 export async function resumable<T>(task: () => Promise<T>, settle = RESUME_DELAY): Promise<T> {
 	const start = Date.now();
 	try { return await task(); }
 	catch (error) {
 		if (!isNetworkError(error) || !wentToBackground(start)) throw error;
-		await untilForeground();
+		if (inBackground()) throw new Error(INTERRUPTED);
 		// The connection takes a moment to come back.
 		await new Promise((resolve) => setTimeout(resolve, settle));
 		const again = Date.now();

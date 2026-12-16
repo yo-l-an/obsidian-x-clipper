@@ -11,11 +11,13 @@ import type { ClipRequest, ShortLinkChoice } from "./modal";
 import { expandShortLinks, findShortLinks } from "./short-links";
 import { fetchLinkPreview } from "./link-cover";
 import { registerTabs } from "./tabs";
-import { setInBackground, untilForeground, wentToBackground } from "./app-state";
+import { inBackground, setInBackground, wentToBackground } from "./app-state";
+import { PENDING_ATTEMPTS, PendingClips } from "./pending";
+import type { PendingClip } from "./pending";
 import { parsePostUrl, postUrlError, fetchPostData, fetchThreadIds } from "./post-source";
-import { capitalize, isPostNotFound, noteError, plainReason } from "./errors";
+import { capitalize, isPostNotFound, isTemporaryError, noteError, plainReason } from "./errors";
 import type { PostRequest } from "./post-source";
-import { attachmentsFolder, downloadMedia, downloadStill, existingFile } from "./media";
+import { RESUME_DELAY, attachmentsFolder, downloadMedia, downloadStill, existingFile } from "./media";
 import type { DownloadOptions, ObserveVideo } from "./media";
 import { ClipProgressModal, ClipProgressPanel, downloadNotices } from "./progress";
 import type { ClipProgress } from "./progress";
@@ -57,7 +59,8 @@ type ThreadPart = { post: PostData; quote?: QuoteRef };
 // `issue`: why the quoted post could not be loaded (it then stays a card).
 type QuoteRef = { existing?: TFile; post?: PostData; issue?: string };
 // `issues`: what went wrong while preparing it, for the errors property.
-type PreparedClip = { url: string; post: PostData; thread: ThreadPart[]; existing?: TFile; quote?: QuoteRef; manualTags: string[]; settings: XClipperSettings; compiled: CompiledTemplates; issues: string[] };
+// `incomplete`, once saved: some media failed for a passing reason.
+type PreparedClip = { url: string; post: PostData; thread: ThreadPart[]; existing?: TFile; quote?: QuoteRef; manualTags: string[]; settings: XClipperSettings; compiled: CompiledTemplates; issues: string[]; incomplete?: boolean };
 
 // The media an update does not download again.
 function keptMedia(media: UpdateMedia | undefined): { images: boolean; videos: boolean; missing?: boolean } | undefined {
@@ -79,6 +82,11 @@ export default class XClipperPlugin extends Plugin {
 	settings = normalizeSettings(undefined);
 	private settingsWrite: Promise<void> = Promise.resolve();
 	private readonly inProgress = new Set<string>();
+	// Clips not finished yet, kept in a file (see PendingClips); `active`: those
+	// running now, by the ID of the post in their link.
+	private pending?: PendingClips;
+	private readonly active = new Set<string>();
+	private resumingPending = false;
 	private updatingSavedPosts = false;
 	// While saved posts are updated: what was fetched from X, by post ID, so that
 	// fetching ahead (in parallel) and saving (one note after the other) share it.
@@ -88,6 +96,8 @@ export default class XClipperPlugin extends Plugin {
 
 	async onload(): Promise<void> {
 		await this.loadSettings();
+		await this.loadPending();
+		this.app.workspace.onLayoutReady(() => { void this.resumePending(); });
 		registerMediaSizing(this);
 		registerTabs(this);
 		this.registerView(TEMPLATE_EDITOR_VIEW, (leaf) => new TemplateEditorView(leaf, this));
@@ -102,15 +112,27 @@ export default class XClipperPlugin extends Plugin {
 		this.addSettingTab(new XClipperSettingTab(this.app, this));
 	}
 
-	// On mobile, switching to another app cuts Obsidian's connections: downloads
-	// that fail meanwhile wait for it to come back and try again (see resumable).
+	// The clips left unfinished, in pending.json in the plugin's folder.
+	async loadPending(): Promise<void> {
+		this.pending = new PendingClips(this.app.vault.adapter, `${this.manifest.dir ?? `${this.app.vault.configDir}/plugins/${this.manifest.id}`}/pending.json`);
+		await this.pending.load();
+	}
+
+	// On mobile, switching to another app cuts Obsidian's connections: what failed
+	// meanwhile is finished once it is back (see resumable and resumePending).
 	// Android's WebView reports it as a visibility change; the app shell also
 	// sends "pause" and "resume".
 	private watchBackground(): void {
 		if (!Platform.isMobileApp || typeof document === "undefined") return;
-		const update = (): void => setInBackground(document.visibilityState === "hidden");
-		const pause = (): void => setInBackground(true);
-		const resume = (): void => setInBackground(false);
+		const background = (value: boolean): void => {
+			const back = !value && inBackground();
+			setInBackground(value);
+			// The connection takes a moment to come back.
+			if (back) window.setTimeout(() => { void this.resumePending(); }, RESUME_DELAY);
+		};
+		const update = (): void => background(document.visibilityState === "hidden");
+		const pause = (): void => background(true);
+		const resume = (): void => background(false);
 		update();
 		document.addEventListener("visibilitychange", update);
 		document.addEventListener("pause", pause);
@@ -580,14 +602,17 @@ export default class XClipperPlugin extends Plugin {
 		let existing = 0;
 		let updated = 0;
 		let duplicates = 0;
+		const tracked = new Map<string, string | undefined>();
+		for (const url of urls) tracked.set(url, await this.trackClip(url, tags, thread, translationFirst));
 		try {
 			for (const [index, url] of urls.entries()) {
 				report({ type: "fetch", index: index + 1, count: urls.length });
 				try { clips.push(await this.prepareClip(url, tags, run, thread, templates)); }
 				catch (error) {
 					// Another link of the batch already brought in this post's thread.
-					if (error instanceof InProgressError && clips.some((clip) => clip.post.id === error.postId)) { duplicates++; continue; }
+					if (error instanceof InProgressError && clips.some((clip) => clip.post.id === error.postId)) { duplicates++; await this.settleClip(tracked.get(url), {}); continue; }
 					failed.push({ url, error: errorMessage(error) });
+					await this.settleClip(tracked.get(url), { error });
 				}
 			}
 			// One answer for every already saved post of the batch.
@@ -597,17 +622,27 @@ export default class XClipperPlugin extends Plugin {
 					if (clip.existing) files.push(clip.existing);
 					existing++;
 					this.inProgress.delete(clip.post.id);
+					await this.settleClip(tracked.get(clip.url), {});
 				}
 				clips.splice(0, clips.length, ...clips.filter((clip) => !clip.existing));
 			}
 			await this.maybeExpandShortLinks(clips, run);
 			for (const [index, clip] of clips.entries()) {
 				report({ type: "save", index: index + 1, count: clips.length });
-				try { files.push(await this.saveClip(clip, report, run)); if (clip.existing) updated++; }
-				catch (error) { failed.push({ url: clip.url, error: errorMessage(error) }); }
+				try {
+					const file = await this.saveClip(clip, report, run);
+					files.push(file);
+					if (clip.existing) updated++;
+					await this.settleClip(tracked.get(clip.url), { file, incomplete: clip.incomplete });
+				} catch (error) {
+					failed.push({ url: clip.url, error: errorMessage(error) });
+					await this.settleClip(tracked.get(clip.url), { error });
+				}
 			}
 		} finally {
 			for (const clip of clips) this.inProgress.delete(clip.post.id);
+			// Stopped by an unexpected error: what is left stays pending.
+			for (const id of tracked.values()) if (id) this.active.delete(id);
 		}
 		const parts = [`Saved ${files.length - existing - updated} of ${urls.length - duplicates} posts.`];
 		if (duplicates) parts.push(`${duplicates} ${duplicates === 1 ? "link was" : "links were"} part of a thread already in the batch.`);
@@ -625,18 +660,101 @@ export default class XClipperPlugin extends Plugin {
 		const started = Date.now();
 		const report = progress ?? downloadNotices();
 		report({ type: "fetch", index: 1, count: 1 });
-		const result = await this.prepareClip(url, tags, undefined, thread, translationFirst === undefined ? undefined : this.clipSettings({ translationFirst }));
+		const id = await this.trackClip(url, tags, thread, translationFirst);
+		let result: PreparedClip;
+		try { result = await this.prepareClip(url, tags, undefined, thread, translationFirst === undefined ? undefined : this.clipSettings({ translationFirst })); }
+		catch (error) { await this.settleClip(id, { error }); throw error; }
 		try {
 			if (result.existing && !await this.askToUpdateExisting([result.existing])) {
+				await this.settleClip(id, {});
 				new Notice("This post is already saved. The existing note was kept unchanged.");
 				await this.afterSave([result.existing], result.settings, shouldOpen, started);
 				return;
 			}
 			await this.maybeExpandShortLinks([result]);
 			report({ type: "save", index: 1, count: 1 });
-			await this.afterSave([await this.saveClip(result, report)], result.settings, shouldOpen, started);
+			let file: TFile;
+			try { file = await this.saveClip(result, report); }
+			catch (error) { await this.settleClip(id, { error }); throw error; }
+			await this.settleClip(id, { file, incomplete: result.incomplete });
+			await this.afterSave([file], result.settings, shouldOpen, started);
 		} finally {
 			this.inProgress.delete(result.post.id);
+			if (id) this.active.delete(id);
+		}
+	}
+
+	// Writes a clip down before it starts (see PendingClips). Not for a post that
+	// is being clipped already: that clip has it written down.
+	private async trackClip(url: string, tags: string, thread: boolean, translationFirst: boolean | undefined, attempts = 1): Promise<string | undefined> {
+		const id = parsePostUrl(url)?.statusId;
+		if (!id || !this.pending || this.active.has(id)) return undefined;
+		this.active.add(id);
+		const previous = this.pending.get(id);
+		await this.pending.put({ id, url, tags, thread, ...(translationFirst === undefined ? {} : { translationFirst }), added: previous?.added ?? new Date().toISOString(), attempts, ...(previous?.note ? { note: previous.note } : {}) });
+		return id;
+	}
+
+	// Once a clip has ended: removed from the pending clips, or kept to be tried
+	// again when a passing problem stopped it or some of its media (no connection,
+	// Obsidian in the background...), up to PENDING_ATTEMPTS times.
+	private async settleClip(id: string | undefined, outcome: { file?: TFile; incomplete?: boolean; error?: unknown }): Promise<void> {
+		if (!id || !this.pending) return;
+		this.active.delete(id);
+		const entry = this.pending.get(id);
+		if (!entry) return;
+		const again = outcome.error !== undefined ? isTemporaryError(outcome.error) : outcome.incomplete === true;
+		if (!again || entry.attempts >= PENDING_ATTEMPTS) await this.pending.remove(id);
+		else await this.pending.put({ ...entry, ...(outcome.file ? { note: outcome.file.path } : {}) });
+	}
+
+	// Finishes the clips left pending: cut short by Obsidian closing (when it
+	// starts), or stopped by a passing problem (when it is back in the foreground).
+	// Quietly, without opening anything; a notice says when they are done.
+	async resumePending(): Promise<void> {
+		if (!this.pending || this.resumingPending || this.updatingSavedPosts) return;
+		const waiting = this.pending.list().filter((entry) => !this.active.has(entry.id));
+		if (!waiting.length) return;
+		this.resumingPending = true;
+		const failed: string[] = [];
+		try {
+			for (const entry of waiting) {
+				try { await this.resumeClip(entry); }
+				catch (error) { failed.push(capitalize(plainReason(error))); }
+			}
+		} finally {
+			this.resumingPending = false;
+		}
+		const what = waiting.length === 1 ? "interrupted clip" : "interrupted clips";
+		const done = waiting.length - failed.length;
+		const left = this.pending.list().filter((entry) => waiting.some((item) => item.id === entry.id)).length;
+		const reasons = [...new Set(failed)].join("; ");
+		new Notice(`Finished ${done} of ${waiting.length} ${what}.${failed.length ? ` ${failed.length} failed: ${reasons}.` : ""}${left ? ` ${left} will be tried again later.` : ""}`);
+	}
+
+	// A pending clip, again: a post without a note is clipped; a note saved
+	// already only gets the media it lacks.
+	private async resumeClip(entry: PendingClip): Promise<void> {
+		const id = await this.trackClip(entry.url, entry.tags, entry.thread, entry.translationFirst, entry.attempts + 1);
+		if (!id) return;
+		const templates = entry.translationFirst === undefined ? undefined : this.clipSettings({ translationFirst: entry.translationFirst });
+		// No question asked: leftover t.co links stay as they are unless always expanded.
+		const run: BatchState = { expanded: 0, shortLinks: 0, ...(this.settings.expandShortLinks === "ask" ? { expand: false } : {}) };
+		const quiet: ClipProgress = () => undefined;
+		try {
+			const clip = await this.prepareClip(entry.url, entry.tags, run, entry.thread, templates);
+			let file: TFile;
+			try {
+				if (clip.existing) Object.assign(run, { updating: true, media: { images: true, videos: true, covers: true, missing: true } });
+				await this.maybeExpandShortLinks([clip], run);
+				file = await this.saveClip(clip, quiet, run);
+			} finally {
+				this.inProgress.delete(clip.post.id);
+			}
+			await this.settleClip(id, { file, incomplete: clip.incomplete });
+		} catch (error) {
+			await this.settleClip(id, { error });
+			throw error;
 		}
 	}
 
@@ -850,9 +968,7 @@ export default class XClipperPlugin extends Plugin {
 		const cached = this.fetched?.posts.get(reference.statusId);
 		if (cached) return cached;
 		const language = this.settings.translatePosts ? this.settings.translationLanguage || moment.locale() : undefined;
-		// A retry waits until Obsidian is back in the foreground (mobile).
-		const wait = async (ms: number): Promise<void> => { await untilForeground(); await new Promise((resolve) => setTimeout(resolve, ms)); };
-		const post = fetchPostData(reference, request, wait, language);
+		const post = fetchPostData(reference, request, undefined, language);
 		this.fetched?.posts.set(reference.statusId, post);
 		return post;
 	}
@@ -1022,6 +1138,8 @@ export default class XClipperPlugin extends Plugin {
 			const savedAt = new Date();
 			const data: NoteData = { post, media: batch.items, manualTags: normalizeTags([...keptTags, ...manualTags]), autoTags, savedAt, quoteNote: quoteNote?.path, quoteCover, ...(thread.length ? { thread } : {}), ...(issues.length ? { issues } : {}) };
 			await this.prepareCover(data, settings, ensure, { replaceable }, createdFiles, keptCover(run?.media), run?.media?.missing);
+			// Media that a passing problem stopped: the pending clip downloads it later.
+			clip.incomplete = allMedia.some((item) => item.status === "failed" && isTemporaryError(item.error ?? "")) || (data.coverError !== undefined && isTemporaryError(data.coverError));
 			const content = renderNote(data, settings, compiled);
 			let file: TFile;
 			if (target) { await this.app.vault.modify(target, content); file = target; await this.renameNote(target, renderFileName(post, savedAt, settings, compiled)); }
@@ -1035,7 +1153,8 @@ export default class XClipperPlugin extends Plugin {
 			const media = (["downloaded", "skipped", "failed"] as const).filter((status) => count(status)).map((status) => `${count(status)} ${status}`);
 			if (!run) new Notice(`${what} ${target ? "updated" : "saved"}.${media.length ? ` Media: ${media.join(", ")}.` : ""}`);
 			const errors = allMedia.filter((item) => item.status === "failed").map((item) => `${item.kind} ${item.index}: ${plainReason(item.error ?? "")}`);
-			if (errors.length) new Notice(`Some media${run ? ` of ${post.url}` : ""} could not be saved: ${errors.join("; ")}. Run “Retry failed downloads” to download ${errors.length === 1 ? "it" : "them"} later.`);
+			const later = clip.incomplete && this.pending ? "X Clipper will try again when Obsidian is back or next starts" : `Run “Retry failed downloads” to download ${errors.length === 1 ? "it" : "them"} later`;
+			if (errors.length) new Notice(`Some media${run ? ` of ${post.url}` : ""} could not be saved: ${errors.join("; ")}. ${later}.`);
 			if (!run?.updating) {
 				try { await this.recordTagHistory(manualTags, autoTags); }
 				catch { new Notice("Note saved, but tag history could not be saved."); }
