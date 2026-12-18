@@ -291,6 +291,20 @@ test('the update dialog: a shortcut adds a filter on the errors property, when s
 	assert(!menuOf(modal).includes('Posts with errors'), 'offered once');
 });
 
+test('the update dialog: a shortcut adds a filter on the pending property, when some notes are pending', () => {
+	const h = harness();
+	const facts = properties => ({ quoted: false, tags: [], saved: Date.UTC(2026, 0, 1), author: 'alice', properties });
+	const notes = [{ label: 'Done', facts: facts({}) }, { label: 'Waiting', facts: facts({ pending: true }) }];
+	const open = list => { h.menus.length = 0; return new h.UpdateSavedPostsModal(h.app, list, { images: true, videos: true, covers: true }, () => {}); };
+	const menuOf = modal => { modal.contentEl.querySelectorAll('.x-clipper-filter-add')[0].events.click({ preventDefault() {}, stopPropagation() {} }); return h.menus.at(-1).items.map(i => i.title); };
+	assert(!menuOf(open([notes[0]])).includes('Pending posts'));
+	const modal = open(notes);
+	assert.equal(menuOf(modal)[0], 'Pending posts');
+	h.menus.at(-1).items[0].click();
+	assert.deepEqual(modal.contentEl.querySelectorAll('.x-clipper-update-name').map(el => el.text), ['Waiting']);
+	assert(!menuOf(modal).includes('Pending posts'), 'offered once');
+});
+
 test('Update saved posts updates only the notes the filters chose', async () => {
 	const { h, plugin, state } = await saved();
 	state.version = 'v2';

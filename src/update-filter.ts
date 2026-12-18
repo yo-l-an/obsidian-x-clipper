@@ -91,11 +91,24 @@ export function isActive(condition: Condition): boolean {
 }
 
 // Set by a failed update when X no longer has the post (deleted, or private).
+// A note not finished yet: created as soon as a clip starts, filled in as the
+// clip goes, and unmarked once done (see renderNote). `pending_thread`: the
+// clip asked for the whole thread.
+export const PENDING_PROPERTY = "pending";
+export const PENDING_THREAD_PROPERTY = "pending_thread";
+export function isPending(note: NoteFacts): boolean {
+	return isTrue(note.properties, PENDING_PROPERTY);
+}
+// Whether a note's property (any case) is true.
+export function isTrue(properties: Record<string, unknown>, property: string): boolean {
+	const key = Object.keys(properties).find((name) => name.toLowerCase() === property);
+	const value = key === undefined ? undefined : properties[key];
+	return value === true || (typeof value === "string" && value.trim().toLowerCase() === "true");
+}
+
 export const UNAVAILABLE_PROPERTY = "post_unavailable";
 export function isUnavailable(note: NoteFacts): boolean {
-	const key = Object.keys(note.properties).find((name) => name.toLowerCase() === UNAVAILABLE_PROPERTY);
-	const value = key === undefined ? undefined : note.properties[key];
-	return value === true || (typeof value === "string" && value.trim().toLowerCase() === "true");
+	return isTrue(note.properties, UNAVAILABLE_PROPERTY);
 }
 
 export function matchesCondition(note: NoteFacts, condition: Condition): boolean {

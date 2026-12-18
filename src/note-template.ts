@@ -5,6 +5,7 @@ import { mediaUrl } from "./media";
 import { INLINE_MEDIA_MARKER } from "./article";
 import { profileUrl } from "./post-source";
 import { noteError } from "./errors";
+import { PENDING_PROPERTY, PENDING_THREAD_PROPERTY } from "./update-filter";
 import type { MediaResult, NoteData, PostData, SourceMedia, ThreadPost } from "./types";
 import { isMediaVariable, mediaDisplayWidth, parseMediaSizeOptions } from "./media-size";
 import type { MediaSizeOptions } from "./media-size";
@@ -652,6 +653,12 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 	// Added whatever the template, so that notes with failed downloads can be found.
 	const errors = noteErrors(data);
 	if (errors.length) frontmatter[ERRORS_PROPERTY] = errors;
+	// Not finished yet: found again by its link, whatever the template.
+	if (data.pending) {
+		if (typeof frontmatter.post_url !== "string") frontmatter.post_url = post.url;
+		frontmatter[PENDING_PROPERTY] = true;
+		if (data.pending.thread) frontmatter[PENDING_THREAD_PROPERTY] = true;
+	}
 	const body: Values = new Map([...values].map(([key, value]) => [key, typeof value === "string" ? escapeMarkdown(value) : value]));
 	for (const [key, count] of counts) body.set(key, count);
 	body.set("quote_note", values.get("quote_note") ?? null);

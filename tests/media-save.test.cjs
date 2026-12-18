@@ -642,9 +642,10 @@ test('Retry failed downloads fetches only the missing files of the notes that ha
 	h.cutSecond = true;
 	await plugin.clipPost(`https://x.com/alice/status/${ids.broken}`, false, '');
 	await plugin.clipPost(`https://x.com/alice/status/${ids.fine}`, false, '');
-	assert(h.notices.some(n => /image 2: no connection\. Run “Retry failed downloads” to download it later\./.test(n)), h.notices.join('\n'));
+	assert(h.notices.some(n => /image 2: no connection\. The note stays pending: X Clipper will try again/.test(n)), h.notices.join('\n'));
 	const broken = notes(h).find(f => f.content.includes(`Post ${ids.broken}`));
 	assert.deepEqual(plain(h.frontmatter(broken.content).errors), ['Image 2 not downloaded: no connection']);
+	assert.equal(h.frontmatter(broken.content).pending, true, 'left pending, to be finished later');
 	h.cutSecond = false; fetched.length = 0;
 	await plugin.retryFailedDownloads();
 	assert.equal(h.notices.at(-1), 'Updated 1 of 1 saved post.');
@@ -668,42 +669,50 @@ test('a clip that went through the background does not open its note, a notice o
 	assert(notice.hidden); assert(h.operations.some(op => op[0] === 'open'));
 });
 
-const PENDING = '.obsidian/plugins/x-clipper/pending.json';
-const pendingList = h => h.vault.adapter.stored.has(PENDING) ? JSON.parse(h.vault.adapter.stored.get(PENDING)) : [];
-
-test('a clip is written to pending.json while it runs, and removed once done or when the post is gone', async () => {
+test('a clip creates its note at once, marked pending, and fills it in; the mark goes once done', async () => {
 	const h = harness(), plugin = new h.Plugin();
-	await plugin.loadPending();
-	const payload = post({ text: 'Pending' });
+	const payload = post({ text: 'Draft text', media: [sourceMedia[0]] });
 	api(h, payload);
 	const fetch = h.request;
-	let seen;
-	h.setRequest(async options => { if (options.url.includes('api.fxtwitter')) seen = pendingList(h); return fetch(options); });
-	await plugin.clipPost(payload.url, false, '#later', false);
-	assert.deepEqual(plain(seen.map(entry => [entry.id, entry.url, entry.tags, entry.attempts])), [['123456789', payload.url, '#later', 1]]);
-	assert.equal(h.vault.adapter.stored.has(PENDING), false, 'emptied: the file is removed');
-	// A post that X says is gone is not kept for later.
+	const seen = [];
+	h.setRequest(async options => { seen.push(notes(h).map(file => [file.name, h.frontmatter(file.content), file.content])); return fetch(options); });
+	await plugin.clipPost(payload.url, false, '#later', true);
+	// Before fetching: a note with the link, the tags and the clip's choices.
+	assert.deepEqual(plain(seen[0].map(([name, properties]) => [name, properties])), [['Pending post (123456789).md', { post_url: payload.url, tags: ['later'], pending: true, pending_thread: true }]]);
+	// Before the media: the post's text, still pending.
+	const draft = seen.find(list => list.length && list[0][2].includes('Draft text'));
+	assert(draft); assert.equal(draft[0][1].pending, true);
+	// Done: one note, renamed, not pending, with its tags.
+	assert.equal(notes(h).length, 1);
+	const file = notes(h)[0];
+	assert.notEqual(file.name, 'Pending post (123456789).md');
+	assert.equal(h.frontmatter(file.content).pending, undefined); assert.equal(h.frontmatter(file.content).pending_thread, undefined);
+	assert(h.frontmatter(file.content).tags.includes('later'));
+	// A post that X says is gone: its new pending note is removed.
 	h.setRequest(async () => ({ status: 404, json: {} }));
 	await assert.rejects(plugin.clipPost('https://x.com/alice/status/555', false, '', false));
-	assert.equal(h.vault.adapter.stored.has(PENDING), false);
+	assert.equal(notes(h).length, 1);
 });
 
-test('a clip cut short by Obsidian closing is finished on the next start, quietly', async () => {
+test('a pending note left by Obsidian closing is finished on the next start, quietly, keeping its tags', async () => {
 	const h = harness(), plugin = new h.Plugin();
 	plugin.settings.openAfterSave = true;
-	h.vault.adapter.stored.set(PENDING, JSON.stringify([{ id: '123456789', url: post().url, tags: '#later', thread: false, added: '2026-01-01T00:00:00.000Z', attempts: 1 }, { id: 'bad', url: 'x' }]));
-	await plugin.loadPending();
+	await plugin.ensureFolderExists('Saved/X', []);
+	const pending = await h.vault.create('Saved/X/Pending post (123456789).md', `---\npost_url: ${post().url}\ntags:\n  - later\npending: true\n---\n`);
 	api(h, post({ text: 'Resumed' }));
 	await plugin.resumePending();
-	assert.equal(notes(h).length, 1); assert(notes(h)[0].content.includes('later'));
+	assert.equal(notes(h).length, 1); assert.equal(notes(h)[0], pending, 'the same note, filled in');
+	assert(h.frontmatter(pending.content).tags.includes('later')); assert.equal(h.frontmatter(pending.content).pending, undefined);
 	assert(!h.operations.some(op => op[0] === 'open'), 'nothing is opened');
-	assert(h.notices.includes('Finished 1 of 1 interrupted clip.'));
-	assert.equal(h.vault.adapter.stored.has(PENDING), false);
+	assert(h.notices.includes('Finished 1 of 1 pending post.'));
+	// Nothing left: no notice.
+	const count = h.notices.length;
+	await plugin.resumePending();
+	assert.equal(h.notices.length, count);
 });
 
-test('media cut in the background: the note is saved at once, and its media downloaded once Obsidian is back', async () => {
+test('media cut in the background: the note is saved at once, pending, and finished once Obsidian is back', async () => {
 	const h = harness(), plugin = new h.Plugin();
-	await plugin.loadPending();
 	const payload = post({ media: [sourceMedia[0]] });
 	api(h, payload);
 	const fetch = h.request;
@@ -712,12 +721,22 @@ test('media cut in the background: the note is saved at once, and its media down
 	assert.equal(notes(h).length, 1);
 	const file = notes(h)[0];
 	assert(file.content.includes('interrupted while Obsidian was in the background'));
-	assert.deepEqual(plain(pendingList(h).map(entry => [entry.id, entry.note])), [['123456789', file.path]]);
+	assert.equal(h.frontmatter(file.content).pending, true);
 	assert(!h.operations.some(op => op[0] === 'binary'));
 	h.setInBackground(false);
 	h.setRequest(fetch);
 	await plugin.resumePending();
 	assert(h.operations.some(op => op[0] === 'binary'), 'the image is downloaded');
 	assert.equal(notes(h).length, 1); assert(!file.content.includes('interrupted'));
-	assert.equal(h.vault.adapter.stored.has(PENDING), false);
+	assert.equal(h.frontmatter(file.content).pending, undefined);
+});
+
+test('a clip stopped by a passing problem keeps its pending note, with the reason', async () => {
+	const h = harness(), plugin = new h.Plugin();
+	h.setRequest(async () => ({ status: 503, json: {} }));
+	await assert.rejects(plugin.clipPost(post().url, false, '#later', false));
+	assert.equal(notes(h).length, 1);
+	const file = notes(h)[0];
+	assert.equal(h.frontmatter(file.content).pending, true);
+	assert.match(h.frontmatter(file.content).errors[0], /^Saving on \d{4}-\d{2}-\d{2} failed: X's service had a problem/);
 });

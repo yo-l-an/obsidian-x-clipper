@@ -4,7 +4,7 @@ import type { App } from "obsidian";
 import { TagSuggest, WordSuggest } from "./tag-suggest";
 import { collapsibleSection } from "./section";
 import { ValueSuggest } from "./value-suggest";
-import { bareHandle, hasProperty, isUnavailable, matchesAll, propertyNames, propertyValues, REFETCH_ALL } from "./update-filter";
+import { bareHandle, hasProperty, isUnavailable, matchesAll, PENDING_PROPERTY, propertyNames, propertyValues, REFETCH_ALL } from "./update-filter";
 import { ERRORS_PROPERTY } from "./note-template";
 import type { Condition, ConditionKind, NoteFacts, UpdateMedia } from "./update-filter";
 
@@ -27,10 +27,11 @@ function savedAuthors(notes: ReadonlyArray<{ facts: NoteFacts }>): string[] {
 const UNAVAILABLE_TITLE = "Unavailable posts";
 
 // The filters offered by "Add a filter", in its menu's order.
-// "Posts with errors" is a shortcut for a property filter on the errors
-// property, offered when some notes have it.
-const FILTERS: ReadonlyArray<{ title: string; icon: string; kind: ConditionKind; make: () => Condition; errors?: boolean }> = [
-	{ title: "Posts with errors", icon: "alert-triangle", kind: "property", make: () => ({ kind: "property", name: ERRORS_PROPERTY, value: "" }), errors: true },
+// "Pending posts" and "Posts with errors" are shortcuts for a property filter
+// on the pending or errors property, offered when some notes have it.
+const FILTERS: ReadonlyArray<{ title: string; icon: string; kind: ConditionKind; make: () => Condition; shortcut?: string }> = [
+	{ title: "Pending posts", icon: "hourglass", kind: "property", make: () => ({ kind: "property", name: PENDING_PROPERTY, value: "" }), shortcut: PENDING_PROPERTY },
+	{ title: "Posts with errors", icon: "alert-triangle", kind: "property", make: () => ({ kind: "property", name: ERRORS_PROPERTY, value: "" }), shortcut: ERRORS_PROPERTY },
 	{ title: "Saved date", icon: "calendar-clock", kind: "date", make: () => ({ kind: "date", field: "saved" }) },
 	{ title: "Posted date", icon: "calendar", kind: "date", make: () => ({ kind: "date", field: "posted" }) },
 	{ title: "Tags", icon: "tags", kind: "tags", make: () => ({ kind: "tags", tags: [] }) },
@@ -120,18 +121,18 @@ export class UpdateSavedPostsModal<T extends { facts: NoteFacts; label: string }
 	}
 
 	// "Add a filter": every filter, but one quoted posts' filter at most, and only
-	// when there are quoted posts' notes; "Posts with errors" when some notes
-	// have errors and that filter is not there yet.
+	// when there are quoted posts' notes; "Pending posts" and "Posts with errors"
+	// when some notes have that property and its filter is not there yet.
 	private filterMenu(lines: HTMLElement): Menu {
 		const menu = new Menu();
 		const quoted = this.notes.some((note) => note.facts.quoted) && !this.conditions.some((condition) => condition.kind === "quoted");
 		const unavailable = this.notes.some((note) => isUnavailable(note.facts)) && !this.conditions.some((condition) => condition.kind === "unavailable");
-		const errors = this.notes.some((note) => hasProperty(note.facts, ERRORS_PROPERTY))
-			&& !this.conditions.some((condition) => condition.kind === "property" && condition.name.trim().toLowerCase() === ERRORS_PROPERTY);
+		const offered = (property: string): boolean => this.notes.some((note) => hasProperty(note.facts, property))
+			&& !this.conditions.some((condition) => condition.kind === "property" && condition.name.trim().toLowerCase() === property);
 		for (const filter of FILTERS) {
 			if (filter.kind === "quoted" && !quoted) continue;
 			if (filter.kind === "unavailable" && !unavailable) continue;
-			if (filter.errors && !errors) continue;
+			if (filter.shortcut && !offered(filter.shortcut)) continue;
 			menu.addItem((item) => item.setTitle(filter.title).setIcon(filter.icon).onClick(() => this.addFilter(lines, filter.make(), filter.title)));
 		}
 		return menu;
