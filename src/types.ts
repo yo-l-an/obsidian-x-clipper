@@ -92,7 +92,7 @@ export interface NoteData {
 	savedAt: Date;
 	// The note is not finished yet (being saved, or media left to download):
 	// marked pending, so that it is finished later (see PENDING_PROPERTY).
-	pending?: { thread: boolean };
+	pending?: { options: string[] };
 }
 // An error's message: also from errors made elsewhere (another window, the
 // mobile app's native side), which are not instances of this window's Error.

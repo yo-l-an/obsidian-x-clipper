@@ -26,7 +26,8 @@ import type { NoteData, PostData, PostReference, ThreadPost } from "./types";
 import { TEMPLATE_EDITOR_VIEW, TemplateEditorModal, TemplateEditorView } from "./template-editor";
 import { registerMediaSizing } from "./media-size";
 import { parseProtocolClip } from "./protocol";
-import { isPending, isTrue, PENDING_PROPERTY, PENDING_THREAD_PROPERTY, propertyTime, UNAVAILABLE_PROPERTY } from "./update-filter";
+import { isPending, isTrue, PENDING_OPTIONS_PROPERTY, PENDING_PROPERTY, pendingOptions, propertyTime, readPendingOptions, UNAVAILABLE_PROPERTY } from "./update-filter";
+import type { ClipOptions } from "./update-filter";
 import type { NoteFacts, UpdateMedia } from "./update-filter";
 
 // Thrown when a post is already being saved; a batch uses it to recognize two
@@ -59,10 +60,11 @@ type QuoteRef = { existing?: TFile; post?: PostData; issue?: string };
 // `issues`: what went wrong while preparing it, for the errors property.
 // `placeholder`: the clip's pending note (see startNote). `incomplete`, once
 // saved: some media failed for a passing reason.
-type PreparedClip = { url: string; post: PostData; thread: ThreadPart[]; existing?: TFile; placeholder?: TFile; quote?: QuoteRef; manualTags: string[]; settings: XClipperSettings; compiled: CompiledTemplates; issues: string[]; incomplete?: boolean };
+type PreparedClip = { url: string; post: PostData; thread: ThreadPart[]; existing?: TFile; placeholder?: TFile; pendingOptions?: string[]; quote?: QuoteRef; manualTags: string[]; settings: XClipperSettings; compiled: CompiledTemplates; issues: string[]; incomplete?: boolean };
 // A clip's pending note; `kept`: there before the clip (not created by it);
-// `folders`: those created for it, removed with it when empty.
-type Started = { id: string; note: TFile; kept: boolean; folders: TFolder[] };
+// `folders`: those created for it, removed with it when empty; `options`: its
+// pending_options (see pendingOptions).
+type Started = { id: string; note: TFile; kept: boolean; folders: TFolder[]; options: string[] };
 // A pending note is tried again at most this many times until Obsidian restarts.
 const PENDING_ATTEMPTS = 3;
 
@@ -600,11 +602,11 @@ export default class XClipperPlugin extends Plugin {
 		let updated = 0;
 		let duplicates = 0;
 		const tracked = new Map<string, Started | undefined>();
-		for (const url of urls) tracked.set(url, await this.startNote(url, tags, thread));
+		for (const url of urls) tracked.set(url, await this.startNote(url, tags, { thread, translationFirst }));
 		try {
 			for (const [index, url] of urls.entries()) {
 				report({ type: "fetch", index: index + 1, count: urls.length });
-				try { clips.push(await this.prepareClip(url, tags, run, thread, templates, tracked.get(url)?.note)); }
+				try { clips.push(await this.prepareClip(url, tags, run, thread, templates, tracked.get(url))); }
 				catch (error) {
 					// Another link of the batch already brought in this post's thread.
 					if (error instanceof InProgressError && clips.some((clip) => clip.post.id === error.postId)) { duplicates++; await this.endNote(tracked.get(url), { drop: true }); continue; }
@@ -657,9 +659,9 @@ export default class XClipperPlugin extends Plugin {
 		const started = Date.now();
 		const report = progress ?? downloadNotices();
 		report({ type: "fetch", index: 1, count: 1 });
-		const note = await this.startNote(url, tags, thread);
+		const note = await this.startNote(url, tags, { thread, translationFirst });
 		let result: PreparedClip;
-		try { result = await this.prepareClip(url, tags, undefined, thread, translationFirst === undefined ? undefined : this.clipSettings({ translationFirst }), note?.note); }
+		try { result = await this.prepareClip(url, tags, undefined, thread, translationFirst === undefined ? undefined : this.clipSettings({ translationFirst }), note); }
 		catch (error) { await this.endNote(note, { error }); throw error; }
 		try {
 			if (result.existing && !await this.askToUpdateExisting([result.existing])) {
@@ -686,21 +688,23 @@ export default class XClipperPlugin extends Plugin {
 	// saveClip), and is finished later if Obsidian closes before the clip ends
 	// (see resumePending). A pending note of the same post left from before is
 	// used again. None for a post being clipped already, or already saved.
-	private async startNote(url: string, tags: string, thread: boolean): Promise<Started | undefined> {
+	// `choices` that differ from the settings are written in its pending_options.
+	private async startNote(url: string, tags: string, choices: ClipOptions): Promise<Started | undefined> {
 		const reference = parsePostUrl(url);
 		if (!reference || this.active.has(reference.statusId) || this.inProgress.has(reference.statusId)) return undefined;
 		const folder = normalizeFolder(this.settings.postsFolder);
 		const existing = await this.findExisting(reference.statusId, folder);
 		if (existing && !this.isPendingNote(existing)) return undefined;
 		this.active.add(reference.statusId);
-		if (existing) return { id: reference.statusId, note: existing, kept: true, folders: [] };
+		const options = pendingOptions(this.settings.translatePosts ? choices : { thread: choices.thread }, { thread: this.settings.clipThreads, translationFirst: this.settings.translationFirst });
+		if (existing) return { id: reference.statusId, note: existing, kept: true, folders: [], options };
 		const folders: TFolder[] = [];
 		try {
 			await this.ensureFolderExists(folder, folders);
 			const manual = parseManualTags(tags);
-			const properties = { post_url: url, ...(manual.length ? { tags: manual } : {}), [PENDING_PROPERTY]: true, ...(thread ? { [PENDING_THREAD_PROPERTY]: true } : {}) };
+			const properties = { post_url: url, ...(manual.length ? { tags: manual } : {}), [PENDING_PROPERTY]: true, ...(options.length ? { [PENDING_OPTIONS_PROPERTY]: options } : {}) };
 			const note = await this.savePostAsNote(`Pending post (${reference.statusId}).md`, folder, `---\n${stringifyYaml(properties)}---\n\nSaving [this post](${url})…\n`);
-			return { id: reference.statusId, note, kept: false, folders };
+			return { id: reference.statusId, note, kept: false, folders, options };
 		} catch {
 			// Without its pending note, the clip still goes on.
 			await this.cleanup([], folders);
@@ -765,11 +769,12 @@ export default class XClipperPlugin extends Plugin {
 		if (!id || this.active.has(id)) return;
 		this.active.add(id);
 		this.resumeAttempts.set(note.file.path, (this.resumeAttempts.get(note.file.path) ?? 0) + 1);
-		const started: Started = { id, note: note.file, kept: true, folders: [] };
+		const { started: pending, thread, templates } = this.pendingChoices(note);
+		const started: Started = { ...pending, id };
 		// No question asked: leftover t.co links stay as they are unless always expanded.
 		const run: BatchState = { expanded: 0, shortLinks: 0, updating: true, media: { images: true, videos: true, covers: true, missing: true }, ...(this.settings.expandShortLinks === "ask" ? { expand: false } : {}) };
 		try {
-			const clip = await this.prepareClip(note.url, "", run, note.thread || isTrue(note.facts.properties, PENDING_THREAD_PROPERTY), undefined, note.file);
+			const clip = await this.prepareClip(note.url, "", run, thread, templates, started);
 			try {
 				await this.maybeExpandShortLinks([clip], run);
 				await this.saveClip(clip, () => undefined, run);
@@ -940,16 +945,30 @@ export default class XClipperPlugin extends Plugin {
 				if (gone) {
 					frontmatter[UNAVAILABLE_PROPERTY] = true;
 					delete frontmatter[PENDING_PROPERTY];
-					delete frontmatter[PENDING_THREAD_PROPERTY];
+					delete frontmatter[PENDING_OPTIONS_PROPERTY];
 				}
 			});
 		} catch { /* The final notice still lists the failure. */ }
 	}
 
+	// A pending note's choices: those in its pending_options, else the settings'
+	// (the thread too when the note has one already).
+	private pendingChoices(note: SavedNote, templates?: Templates): { started: Started; thread: boolean; templates?: Templates } {
+		const choices = readPendingOptions(note.facts.properties);
+		const options = pendingOptions(choices, {});
+		return {
+			started: { id: parsePostUrl(note.url)?.statusId ?? "", note: note.file, kept: true, folders: [], options },
+			thread: choices.thread ?? (note.thread || this.settings.clipThreads),
+			templates: choices.translationFirst === undefined ? templates : this.clipSettings({ translationFirst: choices.translationFirst }),
+		};
+	}
+
 	private async updateClippedNote(note: SavedNote, templates: Templates, run: BatchState, report: ClipProgress): Promise<void> {
 		// A pending note is filled in (or, when the post has another note, removed).
-		const own = isPending(note.facts) ? note.file : undefined;
-		const clip = await this.prepareClip(note.url, "", run, note.thread || isTrue(note.facts.properties, PENDING_THREAD_PROPERTY), templates, own);
+		const own = isPending(note.facts) ? this.pendingChoices(note, templates) : undefined;
+		const clip = own
+			? await this.prepareClip(note.url, "", run, own.thread, own.templates, own.started)
+			: await this.prepareClip(note.url, "", run, note.thread, templates);
 		try {
 			// Two notes of the same post: only the first one found is updated.
 			if (!own && clip.existing !== note.file) throw new Error(clip.existing ? `“${clip.existing.basename}” is the note of the same post` : "The note of this post was not found");
@@ -1051,8 +1070,9 @@ export default class XClipperPlugin extends Plugin {
 	// Fetches the post and its quoted post, and finds its note if it was clipped
 	// before. The post stays marked in progress until the caller has saved or
 	// skipped it.
-	// `placeholder`: the clip's pending note, filled in unless the post has another note.
-	private async prepareClip(url: string, tags: string, run?: BatchState, wantThread = false, templates?: Templates, placeholder?: TFile): Promise<PreparedClip> {
+	// `pending`: the clip's pending note, filled in unless the post has another note.
+	private async prepareClip(url: string, tags: string, run?: BatchState, wantThread = false, templates?: Templates, pending?: Started): Promise<PreparedClip> {
+		const placeholder = pending?.note;
 		const reference = parsePostUrl(url);
 		if (!reference) throw new Error(postUrlError(url));
 		const manualTags = parseManualTags(tags);
@@ -1087,7 +1107,7 @@ export default class XClipperPlugin extends Plugin {
 			this.inProgress.delete(reference.statusId);
 			this.inProgress.add(post.id);
 			prepared = true;
-			return { url, post, thread, ...(existing ? { existing } : {}), ...(placeholder ? { placeholder } : {}), quote, manualTags, settings, compiled, issues: threadIssue ? [threadIssue] : [] };
+			return { url, post, thread, ...(existing ? { existing } : {}), ...(pending ? { placeholder: pending.note, pendingOptions: pending.options } : {}), quote, manualTags, settings, compiled, issues: threadIssue ? [threadIssue] : [] };
 		} finally {
 			if (!prepared) this.inProgress.delete(reference.statusId);
 		}
@@ -1156,7 +1176,7 @@ export default class XClipperPlugin extends Plugin {
 			const savedAt = new Date();
 			// A pending note gets the post's text at once, before its media, still pending.
 			if (target && target === clip.placeholder) {
-				const draft: NoteData = { post, media: [], manualTags: normalizeTags([...keptTags, ...manualTags]), autoTags, savedAt, quoteNote: quoteNote?.path, quoteCover, ...(clip.thread.length ? { thread: clip.thread.map((part) => ({ post: part.post, media: [] })) } : {}), pending: { thread: clip.thread.length > 0 } };
+				const draft: NoteData = { post, media: [], manualTags: normalizeTags([...keptTags, ...manualTags]), autoTags, savedAt, quoteNote: quoteNote?.path, quoteCover, ...(clip.thread.length ? { thread: clip.thread.map((part) => ({ post: part.post, media: [] })) } : {}), pending: { options: clip.pendingOptions ?? [] } };
 				await this.app.vault.modify(target, renderNote(draft, settings, compiled));
 			}
 			// With its own note, the quoted post's media lives there, not in this post's attachments.
@@ -1182,7 +1202,7 @@ export default class XClipperPlugin extends Plugin {
 			await this.prepareCover(data, settings, ensure, { replaceable }, createdFiles, keptCover(run?.media), run?.media?.missing);
 			// Media that a passing problem stopped: the note stays pending, to be finished later.
 			clip.incomplete = allMedia.some((item) => item.status === "failed" && isTemporaryError(item.error ?? "")) || (data.coverError !== undefined && isTemporaryError(data.coverError));
-			if (clip.incomplete) data.pending = { thread: thread.length > 0 };
+			if (clip.incomplete) data.pending = { options: clip.pendingOptions ?? [] };
 			const content = renderNote(data, settings, compiled);
 			let file: TFile;
 			if (target) { await this.app.vault.modify(target, content); file = target; await this.renameNote(target, renderFileName(post, savedAt, settings, compiled)); }

@@ -92,10 +92,32 @@ export function isActive(condition: Condition): boolean {
 
 // Set by a failed update when X no longer has the post (deleted, or private).
 // A note not finished yet: created as soon as a clip starts, filled in as the
-// clip goes, and unmarked once done (see renderNote). `pending_thread`: the
-// clip asked for the whole thread.
+// clip goes, and unmarked once done (see renderNote). `pending_options`: the
+// clip's choices that differ from the settings, in words (e.g. "whole thread"),
+// so that finishing it later makes the same choices.
 export const PENDING_PROPERTY = "pending";
-export const PENDING_THREAD_PROPERTY = "pending_thread";
+export const PENDING_OPTIONS_PROPERTY = "pending_options";
+export type ClipOptions = { thread?: boolean; translationFirst?: boolean };
+const OPTION_WORDS = { thread: ["whole thread", "single post"], translationFirst: ["translation first", "original first"] } as const;
+// The words for the choices of a clip that differ from `defaults`.
+export function pendingOptions(choices: ClipOptions, defaults: ClipOptions): string[] {
+	return (Object.keys(OPTION_WORDS) as Array<keyof ClipOptions>).flatMap((key) => {
+		const value = choices[key];
+		return value === undefined || value === defaults[key] ? [] : [OPTION_WORDS[key][value ? 0 : 1]];
+	});
+}
+// A pending note's choices, read back from its pending_options property.
+export function readPendingOptions(properties: Record<string, unknown>): ClipOptions {
+	const key = Object.keys(properties).find((name) => name.toLowerCase() === PENDING_OPTIONS_PROPERTY);
+	const value: unknown = key === undefined ? undefined : properties[key];
+	const words = (Array.isArray(value) ? value : [value]).filter((item): item is string => typeof item === "string").map((item) => item.trim().toLowerCase());
+	const options: ClipOptions = {};
+	for (const name of Object.keys(OPTION_WORDS) as Array<keyof ClipOptions>) {
+		if (words.includes(OPTION_WORDS[name][0])) options[name] = true;
+		else if (words.includes(OPTION_WORDS[name][1])) options[name] = false;
+	}
+	return options;
+}
 export function isPending(note: NoteFacts): boolean {
 	return isTrue(note.properties, PENDING_PROPERTY);
 }

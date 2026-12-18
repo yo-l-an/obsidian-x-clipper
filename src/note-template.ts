@@ -5,7 +5,7 @@ import { mediaUrl } from "./media";
 import { INLINE_MEDIA_MARKER } from "./article";
 import { profileUrl } from "./post-source";
 import { noteError } from "./errors";
-import { PENDING_PROPERTY, PENDING_THREAD_PROPERTY } from "./update-filter";
+import { PENDING_OPTIONS_PROPERTY, PENDING_PROPERTY } from "./update-filter";
 import type { MediaResult, NoteData, PostData, SourceMedia, ThreadPost } from "./types";
 import { isMediaVariable, mediaDisplayWidth, parseMediaSizeOptions } from "./media-size";
 import type { MediaSizeOptions } from "./media-size";
@@ -657,7 +657,7 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 	if (data.pending) {
 		if (typeof frontmatter.post_url !== "string") frontmatter.post_url = post.url;
 		frontmatter[PENDING_PROPERTY] = true;
-		if (data.pending.thread) frontmatter[PENDING_THREAD_PROPERTY] = true;
+		if (data.pending.options.length) frontmatter[PENDING_OPTIONS_PROPERTY] = data.pending.options;
 	}
 	const body: Values = new Map([...values].map(([key, value]) => [key, typeof value === "string" ? escapeMarkdown(value) : value]));
 	for (const [key, count] of counts) body.set(key, count);

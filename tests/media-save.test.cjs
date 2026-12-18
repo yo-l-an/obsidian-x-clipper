@@ -676,9 +676,9 @@ test('a clip creates its note at once, marked pending, and fills it in; the mark
 	const fetch = h.request;
 	const seen = [];
 	h.setRequest(async options => { seen.push(notes(h).map(file => [file.name, h.frontmatter(file.content), file.content])); return fetch(options); });
-	await plugin.clipPost(payload.url, false, '#later', true);
-	// Before fetching: a note with the link, the tags and the clip's choices.
-	assert.deepEqual(plain(seen[0].map(([name, properties]) => [name, properties])), [['Pending post (123456789).md', { post_url: payload.url, tags: ['later'], pending: true, pending_thread: true }]]);
+	await plugin.clipPost(payload.url, false, '#later', false);
+	// Before fetching: a note with the link, the tags and the clip's choices that differ from the settings (threads are on by default).
+	assert.deepEqual(plain(seen[0].map(([name, properties]) => [name, properties])), [['Pending post (123456789).md', { post_url: payload.url, tags: ['later'], pending: true, pending_options: ['single post'] }]]);
 	// Before the media: the post's text, still pending.
 	const draft = seen.find(list => list.length && list[0][2].includes('Draft text'));
 	assert(draft); assert.equal(draft[0][1].pending, true);
@@ -686,7 +686,7 @@ test('a clip creates its note at once, marked pending, and fills it in; the mark
 	assert.equal(notes(h).length, 1);
 	const file = notes(h)[0];
 	assert.notEqual(file.name, 'Pending post (123456789).md');
-	assert.equal(h.frontmatter(file.content).pending, undefined); assert.equal(h.frontmatter(file.content).pending_thread, undefined);
+	assert.equal(h.frontmatter(file.content).pending, undefined); assert.equal(h.frontmatter(file.content).pending_options, undefined);
 	assert(h.frontmatter(file.content).tags.includes('later'));
 	// A post that X says is gone: its new pending note is removed.
 	h.setRequest(async () => ({ status: 404, json: {} }));
@@ -739,4 +739,14 @@ test('a clip stopped by a passing problem keeps its pending note, with the reaso
 	const file = notes(h)[0];
 	assert.equal(h.frontmatter(file.content).pending, true);
 	assert.match(h.frontmatter(file.content).errors[0], /^Saving on \d{4}-\d{2}-\d{2} failed: X's service had a problem/);
+});
+
+test('pending_options: only the choices that differ from the settings, in words, read back the same', () => {
+	const h = harness();
+	assert.deepEqual(plain(h.pendingOptions({ thread: true, translationFirst: true }, { thread: true, translationFirst: true })), []);
+	assert.deepEqual(plain(h.pendingOptions({ thread: false, translationFirst: false }, { thread: true, translationFirst: true })), ['single post', 'original first']);
+	assert.deepEqual(plain(h.pendingOptions({ thread: true }, { thread: false })), ['whole thread']);
+	assert.deepEqual(plain(h.readPendingOptions({ pending_options: ['single post', 'Original first', 'unknown'] })), { thread: false, translationFirst: false });
+	assert.deepEqual(plain(h.readPendingOptions({ Pending_Options: 'whole thread' })), { thread: true });
+	assert.deepEqual(plain(h.readPendingOptions({})), {});
 });
