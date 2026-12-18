@@ -94,11 +94,11 @@ function atomicMarkdown(block: Record<string, unknown>, entities: Map<string, En
 			// Code snippets are stored as fenced Markdown; keep them, but never as live Markdown.
 			const code = data.markdown.trim().match(/^(`{3,}|~{3,})([^\n]*)\n([\s\S]*?)\n\1$/);
 			parts.push(code ? fence(code[3], code[2].replace(/[`\s]/g, "")) : data.markdown.trim().split("\n").map((line) => [...line].map(escapeChar).join("")).join("\n"));
-		} else if (entity?.type === "TWEET" && /^\d+$/.test(String(data.tweetId ?? ""))) {
-			parts.push(`https://x.com/i/status/${String(data.tweetId)}`);
+		} else if (entity?.type === "TWEET" && /^\d+$/.test(idText(data.tweetId))) {
+			parts.push(`https://x.com/i/status/${idText(data.tweetId)}`);
 		} else if (entity?.type === "MEDIA" && Array.isArray(data.mediaItems)) {
 			for (const item of data.mediaItems.map(record)) {
-				const url = media.get(String(item.mediaId ?? ""));
+				const url = media.get(idText(item.mediaId));
 				if (url) parts.push(`${MARKER_START}${url}${MARKER_END}`);
 			}
 		} else if (entity?.type === "DIVIDER") {
@@ -115,6 +115,11 @@ function atomicMarkdown(block: Record<string, unknown>, entities: Map<string, En
 // renderer replaces it with the downloaded file (or link), so it never reaches a note.
 const MARKER_START = "\uE000", MARKER_END = "\uE001";
 export const INLINE_MEDIA_MARKER = /\uE000([^\uE000\uE001\s]+)\uE001/g;
+// An ID given as a string or a number, as text; anything else is no ID.
+function idText(value: unknown): string {
+	return typeof value === "string" || typeof value === "number" ? String(value) : "";
+}
+
 export function inlineMediaUrls(markdown: string): string[] {
 	return [...markdown.matchAll(INLINE_MEDIA_MARKER)].map((match) => match[1]);
 }
@@ -184,10 +189,11 @@ function articleMediaItem(value: unknown): Omit<SourceMedia, "index"> | undefine
 		return typeof best?.url === "string" ? { kind: "video", sourceUrl: best.url } : undefined;
 	}
 	for (const key of ["original_img_url", "media_url_https", "media_url", "url"]) {
-		if (typeof info[key] === "string" && info[key]) {
+		const url = info[key];
+		if (typeof url === "string" && url) {
 			const width = info.original_img_width, height = info.original_img_height;
 			const dimension = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n > 0 && n <= 1000000;
-			return { kind: "image", sourceUrl: info[key] as string, ...(dimension(width) && dimension(height) ? { width, height } : {}) };
+			return { kind: "image", sourceUrl: url, ...(dimension(width) && dimension(height) ? { width, height } : {}) };
 		}
 	}
 	return undefined;
@@ -200,7 +206,8 @@ export function articleMedia(article: unknown, existing: string[] = [], inline: 
 	const source = record(article);
 	const seen = new Set(existing);
 	const result: Array<Omit<SourceMedia, "index">> = [];
-	for (const item of [source.cover_media, ...(Array.isArray(source.media_entities) ? source.media_entities : [])]) {
+	const entities: unknown[] = Array.isArray(source.media_entities) ? source.media_entities as unknown[] : [];
+	for (const item of [source.cover_media, ...entities]) {
 		const media = item === undefined || item === null ? undefined : articleMediaItem(item);
 		if (media && !seen.has(media.sourceUrl)) { seen.add(media.sourceUrl); result.push(placed.has(media.sourceUrl) ? { ...media, inline: true } : media); }
 	}

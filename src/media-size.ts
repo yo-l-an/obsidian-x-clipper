@@ -53,13 +53,11 @@ export function applyVideoEmbedSize(video: HTMLVideoElement): void {
 	if (!/^\d+$/.test(value)) return;
 	const width = Number(value);
 	if (width < 1 || width > MAX_SIZE) return;
-	video.style.width = `${width}px`;
-	video.style.maxWidth = "100%";
-	video.style.height = "auto";
+	video.setCssStyles({ width: `${width}px` });
 	video.setAttribute("data-x-clipper-sized", "true");
 }
 
-export function registerMediaSizing(plugin: Plugin, rootDocument: Document = document): void {
+export function registerMediaSizing(plugin: Plugin, rootDocument: Document = activeDocument): void {
 	const documents = new Map<Document, EventListener>();
 	const install = (doc: Document): void => {
 		if (documents.has(doc)) return;

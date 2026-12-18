@@ -93,6 +93,7 @@ export default class XClipperPlugin extends Plugin {
 	private readonly active = new Set<string>();
 	private readonly resumeAttempts = new Map<string, number>();
 	private resumingPending = false;
+	private readonly trash = (file: TFile): Promise<void> => this.app.fileManager.trashFile(file);
 	private updatingSavedPosts = false;
 	// While saved posts are updated: what was fetched from X, by post ID, so that
 	// fetching ahead (in parallel) and saving (one note after the other) share it.
@@ -122,24 +123,25 @@ export default class XClipperPlugin extends Plugin {
 	// Android's WebView reports it as a visibility change; the app shell also
 	// sends "pause" and "resume".
 	private watchBackground(): void {
-		if (!Platform.isMobileApp || typeof document === "undefined") return;
+		if (!Platform.isMobileApp || typeof activeDocument === "undefined") return;
 		const background = (value: boolean): void => {
 			const back = !value && inBackground();
 			setInBackground(value);
 			// The connection takes a moment to come back.
 			if (back) window.setTimeout(() => { void this.resumePending(); }, RESUME_DELAY);
 		};
-		const update = (): void => background(document.visibilityState === "hidden");
+		const doc = activeDocument;
+		const update = (): void => background(doc.visibilityState === "hidden");
 		const pause = (): void => background(true);
 		const resume = (): void => background(false);
 		update();
-		document.addEventListener("visibilitychange", update);
-		document.addEventListener("pause", pause);
-		document.addEventListener("resume", resume);
+		doc.addEventListener("visibilitychange", update);
+		doc.addEventListener("pause", pause);
+		doc.addEventListener("resume", resume);
 		this.register(() => {
-			document.removeEventListener("visibilitychange", update);
-			document.removeEventListener("pause", pause);
-			document.removeEventListener("resume", resume);
+			doc.removeEventListener("visibilitychange", update);
+			doc.removeEventListener("pause", pause);
+			doc.removeEventListener("resume", resume);
 			setInBackground(false);
 		});
 	}
@@ -185,7 +187,6 @@ export default class XClipperPlugin extends Plugin {
 
 	onunload(): void {
 		this.templateModal?.close();
-		this.app.workspace.detachLeavesOfType(TEMPLATE_EDITOR_VIEW);
 	}
 
 	async loadSettings(): Promise<void> {
@@ -274,12 +275,12 @@ export default class XClipperPlugin extends Plugin {
 			try {
 				// Only delete the exact object created by this operation, never a replacement.
 				const referenced = Object.values(this.app.metadataCache.resolvedLinks || {}).some((targets) => Object.prototype.hasOwnProperty.call(targets, file.path));
-				if (!referenced && this.app.vault.getAbstractFileByPath(file.path) === file) await this.app.vault.delete(file);
+				if (!referenced && this.app.vault.getAbstractFileByPath(file.path) === file) await this.app.fileManager.trashFile(file);
 			} catch { failures++; }
 		}
 		for (const folder of [...folders].reverse()) {
 			try {
-				if (this.app.vault.getAbstractFileByPath(folder.path) === folder && folder.children.length === 0) await this.app.vault.delete(folder);
+				if (this.app.vault.getAbstractFileByPath(folder.path) === folder && folder.children.length === 0) await this.app.fileManager.trashFile(folder);
 			} catch { failures++; }
 		}
 		if (failures) new Notice("Some newly created attachments or empty folders could not be cleaned up.");
@@ -550,7 +551,7 @@ export default class XClipperPlugin extends Plugin {
 		await this.ensureFolderExists(quotedSettings.postsFolder, folders);
 		const previous = target ? await this.noteAttachments(target, [post.id], quotedSettings.postsFolder) : [];
 		const replaceable = new Set(previous.map((file) => file.path));
-		const batch = await downloadMedia(post, quotedSettings, this.app.vault, (path) => this.ensureFolderExists(path, folders), { observe, replaceable, keep: keptMedia(media) });
+		const batch = await downloadMedia(post, quotedSettings, this.app.vault, (path) => this.ensureFolderExists(path, folders), { observe, replaceable, keep: keptMedia(media), trash: this.trash });
 		try {
 			const savedAt = new Date();
 			const data: NoteData = { post, media: batch.items, manualTags: target ? this.noteTags(target) : [], autoTags: postTags(post.text, settings), savedAt };
@@ -714,7 +715,7 @@ export default class XClipperPlugin extends Plugin {
 	}
 
 	private isPendingNote(file: TFile): boolean {
-		return isTrue(record(this.app.metadataCache.getFileCache(file)?.frontmatter as unknown), PENDING_PROPERTY);
+		return isTrue(record(this.app.metadataCache.getFileCache(file)?.frontmatter), PENDING_PROPERTY);
 	}
 
 	// Once a clip has ended, for its pending note. Saved: saveClip wrote it, still
@@ -729,7 +730,7 @@ export default class XClipperPlugin extends Plugin {
 		const { note } = started;
 		if (this.app.vault.getAbstractFileByPath(note.path) !== note || (!outcome.drop && outcome.error === undefined)) return;
 		if (outcome.drop || (!started.kept && !isTemporaryError(outcome.error))) {
-			try { await this.app.vault.delete(note); } catch { /* Left pending: finished or dropped later. */ }
+			try { await this.app.fileManager.trashFile(note); } catch { /* Left pending: finished or dropped later. */ }
 			await this.cleanup([], started.folders);
 			return;
 		}
@@ -803,7 +804,7 @@ export default class XClipperPlugin extends Plugin {
 		const notes: SavedNote[] = [];
 		for (const file of this.app.vault.getMarkdownFiles()) {
 			if (file.parent?.path !== (folder || "/")) continue;
-			const frontmatter = record(this.app.metadataCache.getFileCache(file)?.frontmatter as unknown);
+			const frontmatter = record(this.app.metadataCache.getFileCache(file)?.frontmatter);
 			const property = typeof frontmatter.post_url === "string" && parsePostUrl(frontmatter.post_url) ? frontmatter.post_url : undefined;
 			const id = file.name.match(/\((\d+)\)(?: \d+)?\.md$/)?.[1];
 			const url = property ?? (id ? `https://x.com/i/status/${id}` : undefined);
@@ -1184,7 +1185,7 @@ export default class XClipperPlugin extends Plugin {
 			const replaceable = new Set(previous.map((file) => file.path));
 			const ensure = (path: string) => this.ensureFolderExists(path, folders);
 			const keep = keptMedia(run?.media);
-			const batch = await downloadMedia(ownPost, settings, this.app.vault, ensure, { replaceable, observe, keep });
+			const batch = await downloadMedia(ownPost, settings, this.app.vault, ensure, { replaceable, observe, keep, trash: this.trash });
 			createdFiles.push(...batch.createdFiles);
 			// Later thread posts get their quoted posts' notes too; a quote without one
 			// stays a card, with its media downloaded alongside the post's.
@@ -1193,7 +1194,7 @@ export default class XClipperPlugin extends Plugin {
 				const quote = await this.resolveQuote(part.quote, settings, compiled, folders, createdFiles, observe);
 				if (quote.issue) issues.push(`Post ${thread.length + 2}, ${quote.issue}`);
 				const own = quote.note ? { ...part.post, media: part.post.media.filter((item) => !item.quoted) } : part.post;
-				const result = await downloadMedia(own, settings, this.app.vault, ensure, { replaceable, observe, keep });
+				const result = await downloadMedia(own, settings, this.app.vault, ensure, { replaceable, observe, keep, trash: this.trash });
 				createdFiles.push(...result.createdFiles);
 				thread.push({ post: part.post, media: result.items, ...(quote.note ? { quoteNote: quote.note.path } : {}) });
 			}
@@ -1210,7 +1211,7 @@ export default class XClipperPlugin extends Plugin {
 			committed = true;
 			// The post had another note: the pending one is no longer needed.
 			if (clip.placeholder && valid(clip.placeholder) && clip.placeholder !== file) {
-				try { await this.app.vault.delete(clip.placeholder); } catch { /* Left pending: removed by its next try. */ }
+				try { await this.app.fileManager.trashFile(clip.placeholder); } catch { /* Left pending: removed by its next try. */ }
 			}
 			if (target) await this.trashUnused(previous, target, content);
 			if (quotedCopy) await this.upgradeQuotedNote(quotedCopy, file, settings);

@@ -104,7 +104,7 @@ function normalizePlaceholders(source: string, markdown: boolean): string {
 				const nextName = nextEnd === -1 ? "" : source.slice(end + 2, nextEnd).trim();
 				const nextToken = knownVariables.has(nextName) || isMediaVariable(nextName) || nextName === "/if" || nextName.startsWith("if ");
 				const label = markdown && (source[end + 1] === "(" || (nextEnd !== -1 && !nextToken) || references.has(name.toLowerCase()));
-				if (!/[\[\r\n]/.test(name)) {
+				if (!name.includes("[") && !/[\r\n]/.test(name)) {
 					let token: string | undefined;
 					if (name.startsWith("if ")) token = `{{#if ${name.slice(3).trim()}}}`;
 					else if (name === "/if") token = "{{/if}}";
@@ -392,7 +392,7 @@ export function fillFormat(format: string, values: ReadonlyMap<string, unknown>)
 	return format.replace(/\[([a-z_]+)(?::(\d{1,3}))?\]/g, (match, name: string, limit?: string) => {
 		if (!values.has(name)) return match;
 		const value = values.get(name);
-		const text = (Array.isArray(value) ? value.join(" ") : value === null || value === undefined ? "" : String(value)).replace(/\s+/g, " ").trim();
+		const text = (Array.isArray(value) ? value.join(" ") : typeof value === "string" || typeof value === "number" || typeof value === "boolean" ? String(value) : "").replace(/\s+/g, " ").trim();
 		return limit ? truncate(text, Number(limit)) : text;
 	}).replace(/\s+/g, " ").trim();
 }
@@ -466,7 +466,7 @@ function storesPostUrl(settings: XClipperSettings, compiled?: CompiledTemplates)
 // needed to recognize the post later.
 export function renderFileName(post: PostData, savedAt: Date, settings: XClipperSettings, compiled?: CompiledTemplates): string {
 	// Line breaks and other control characters become spaces; then runs of spaces collapse to one.
-	const clean = (value: string): string => value.replace(/[\u0000-\u001f]+/g, " ").replace(/[/\\:*?"<>|#\[\]^]/g, "").replace(/\s+/g, " ").trim();
+	const clean = (value: string): string => [...value].map((character) => character.charCodeAt(0) < 0x20 ? " " : character).join("").replace(/[/\\:*?"<>|#[\]^]/g, "").replace(/\s+/g, " ").trim();
 	const values = formatValues(post, savedAt, settings);
 	// A translated post is named after the language shown first.
 	const text = post.articleTitle || (post.textIsMarkdown ? post.text.replace(/\\(.)/g, "$1") : preferredText(post, settings)).replace(/https?:\/\/\S+/g, " ");

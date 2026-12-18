@@ -271,7 +271,7 @@ function fetchFailure(errors: { fx?: unknown; vx?: unknown }): Error {
 	return main instanceof Error ? main : new Error(main === undefined ? "All API requests failed" : errorMessage(main));
 }
 // `language`: also ask FxTwitter for X's translation into it (see translationLanguage).
-export async function fetchPostData(reference: PostReference, request: PostRequest, delay: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)), language?: string): Promise<PostData> {
+export async function fetchPostData(reference: PostReference, request: PostRequest, delay: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms)), language?: string): Promise<PostData> {
 	const errors: { fx?: unknown; vx?: unknown } = {};
 	const translate = language ? translationLanguage(language) : undefined;
 	for (const provider of ["fx", "vx"] as const) {

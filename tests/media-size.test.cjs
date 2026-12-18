@@ -87,12 +87,12 @@ test('media sizing is unavailable in frontmatter and leaves unsized output uncha
 
 function videoElement(path = 'Saved/X/attachments/post_123_video_1.mp4', width = '640') {
 	const attributes = {};
-	return { tagName: 'VIDEO', style: {}, attributes, closest: () => ({ getAttribute: name => name === 'src' ? path : width }), setAttribute: (name, value) => { attributes[name] = value; } };
+	return { tagName: 'VIDEO', style: {}, attributes, setCssStyles(props) { Object.assign(this.style, props); }, closest: () => ({ getAttribute: name => name === 'src' ? path : width }), setAttribute: (name, value) => { attributes[name] = value; } };
 }
 
 test('video rendering applies only safe explicit widths to generated local media', () => {
 	const h = harness(), video = videoElement(); h.applyVideoEmbedSize(video);
-	assert.equal(video.style.width, '640px'); assert.equal(video.style.height, 'auto'); assert.equal(video.style.maxWidth, '100%');
+	assert.equal(video.style.width, '640px');
 	assert.equal(video.attributes['data-x-clipper-sized'], 'true');
 	for (const element of [videoElement('other.mp4'), videoElement(undefined, '640px'), videoElement(undefined, '0'), videoElement(undefined, '10001'), videoElement(undefined, '20; color:red')]) {
 		h.applyVideoEmbedSize(element); assert.deepEqual(element.style, {});

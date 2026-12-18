@@ -1,4 +1,3 @@
-const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
 const esbuild = require('esbuild');
@@ -16,7 +15,7 @@ function harness() {
 	class Element {
 		constructor() {
 			this.children = []; this.classes = new Set(); this.events = {}; this.attributes = {};
-			this.ownerDocument = { createElement: () => new Element() };
+			this.ownerDocument = { adoptNode: node => { node.ownerDocument = this.ownerDocument; return node; } };
 			this.classList = { add: (...names) => names.forEach(n => this.classes.add(n)), remove: (...names) => names.forEach(n => this.classes.delete(n)), toggle: (name, on) => { if (on) this.classes.add(name); else this.classes.delete(name); } };
 		}
 		createDiv(options = {}) { return this.createEl('div', options); }
@@ -122,7 +121,12 @@ function harness() {
 			const m = file.content.match(/^---\n([\s\S]*?)\n---\n?/), data = (m && yaml.load(m[1])) || {};
 			fn(data); file.content = `---\n${yaml.dump(data, { lineWidth: -1 })}---\n${m ? file.content.slice(m[0].length) : file.content}`;
 		},
-		trashFile: async file => { operations.push(['trash', file.path]); files.delete(file.path); file.parent.children = file.parent.children.filter(f => f !== file); } };
+		trashFile: async file => {
+			operations.push(['trash', file.path]);
+			if (app.failTrash) throw Error('trash failed');
+			if (file instanceof TFolder && file.children.length) throw Error('not empty');
+			files.delete(file.path); file.parent.children = file.parent.children.filter(f => f !== file);
+		} };
 	const app = { vault, metadataCache, fileManager, workspace: { getLeaf: () => ({ openFile: async file => { operations.push(['open', file.path]); if (app.failOpen) throw Error('open failed'); } }) } };
 	let request = async () => { throw Error('unexpected network'); };
 	const menus = [];
@@ -138,13 +142,14 @@ function harness() {
 		parseYaml: value => yaml.load(value), stringifyYaml: value => yaml.dump(value, { lineWidth: -1 }), requestUrl: options => request(options), moment,
 	};
 	const module = { exports: {} };
-	vm.runInNewContext(bundle, { module, exports: module.exports, require: name => { if (name === 'obsidian') return mock; throw Error(name); }, URL, Date, setTimeout, clearTimeout, console, AbortController, navigator: { clipboard } });
+	const timers = { setTimeout, clearTimeout };
+	vm.runInNewContext(bundle, { module, exports: module.exports, require: name => { if (name === 'obsidian') return mock; throw Error(name); }, URL, Date, setTimeout, clearTimeout, window: timers, createDiv: () => new Element(), console, AbortController, navigator: { clipboard } });
 	// Re-clipping a saved post asks to update or skip; tests skip unless they answer.
 	const askToUpdateExisting = module.exports.Plugin.prototype.askToUpdateExisting;
 	module.exports.Plugin.prototype.askToUpdateExisting = async function () { return false; };
 	// Translations (on by default) change the post API URLs; tests that need them turn them on.
 	class Plugin extends module.exports.Plugin { constructor(...args) { super(...args); this.settings.translatePosts = false; } async loadSettings() { await super.loadSettings(); if (!('translatePosts' in (this.savedData || {}))) this.settings.translatePosts = false; } }
-	return { ...module.exports, Plugin, askToUpdateExisting, menus, app, vault, files, operations, notices, noticeObjects, widgets, headings, clipboard, TFile, TFolder, Element, mock, renderCalls, insert, frontmatter, setRequest: fn => { request = fn; }, get request() { return request; } };
+	return { ...module.exports, Plugin, askToUpdateExisting, menus, app, vault, files, operations, notices, noticeObjects, widgets, headings, clipboard, TFile, TFolder, Element, mock, renderCalls, timers, insert, frontmatter, setRequest: fn => { request = fn; }, get request() { return request; } };
 }
 function plain(value) { return JSON.parse(JSON.stringify(value)); }
 function post(overrides = {}) { return { id: '123456789', url: 'https://x.com/alice/status/123456789', authorName: 'Alice', authorScreenName: 'alice', authorUrl: 'https://x.com/alice', text: 'A post about #tools', media: [], ...overrides }; }

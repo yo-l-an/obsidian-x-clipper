@@ -17,7 +17,7 @@ export async function resumable<T>(task: () => Promise<T>, settle = RESUME_DELAY
 		if (!isNetworkError(error) || !wentToBackground(start)) throw error;
 		if (inBackground()) throw new Error(INTERRUPTED);
 		// The connection takes a moment to come back.
-		await new Promise((resolve) => setTimeout(resolve, settle));
+		await new Promise((resolve) => window.setTimeout(resolve, settle));
 		const again = Date.now();
 		try { return await task(); }
 		catch (retry) { throw isNetworkError(retry) && wentToBackground(again) ? new Error(INTERRUPTED) : retry; }
@@ -80,6 +80,8 @@ export interface DownloadOptions {
 	// the note already has (among `replaceable`), or else is skipped (downloaded
 	// with `missing`: only the files the note lacks are downloaded).
 	keep?: { images?: boolean; videos?: boolean; missing?: boolean };
+	// Removes an incomplete video file (following the user's deletion preference).
+	trash?: (file: TFile) => Promise<void>;
 }
 // The file a note already has for `base` (as `base.ext` or `base_N.ext`).
 export function existingFile(base: string, files: ReadonlySet<string> | undefined): string | undefined {
@@ -131,7 +133,7 @@ async function saveVideo(vault: Vault, url: string, post: PostData, item: Source
 	} catch (error) {
 		// Remove an incomplete new file; the note links the video instead.
 		const index = createdFiles.indexOf(file);
-		if (index >= 0) { createdFiles.splice(index, 1); await vault.delete(file).catch(() => undefined); }
+		if (index >= 0 && options.trash) { createdFiles.splice(index, 1); await options.trash(file).catch(() => undefined); }
 		throw error;
 	} finally { download?.end(); }
 	return file;

@@ -64,8 +64,8 @@ function sizePreviewPlaceholders(element: HTMLElement): void {
 	for (const placeholder of Array.from(element.querySelectorAll<HTMLElement>(".x-clipper-media-placeholder"))) {
 		const width = placeholder.getAttribute("data-preview-width") || "";
 		const ratio = placeholder.getAttribute("data-preview-ratio") || "";
-		if (/^\d+$/.test(width) && Number(width) >= 1 && Number(width) <= 10000) placeholder.style.width = `${width}px`;
-		if (/^\d+\/\d+$/.test(ratio)) placeholder.style.aspectRatio = ratio;
+		if (/^\d+$/.test(width) && Number(width) >= 1 && Number(width) <= 10000) placeholder.setCssStyles({ width: `${width}px` });
+		if (/^\d+\/\d+$/.test(ratio)) placeholder.setCssStyles({ aspectRatio: ratio });
 	}
 }
 
@@ -82,7 +82,7 @@ export class TemplateEditor extends Component {
 	private closed = false;
 	private saving = false;
 	private valid = false;
-	private timer?: ReturnType<typeof setTimeout>;
+	private timer?: number;
 	private previewOwner?: Component;
 	private bodyInput!: TextAreaComponent;
 	private yamlInput!: TextAreaComponent;
@@ -179,7 +179,7 @@ export class TemplateEditor extends Component {
 		preview.createEl("h3", { text: "Live preview" });
 		const toolbar = preview.createDiv({ cls: "x-clipper-template-preview-controls" });
 		const viewField = toolbar.createEl("label", { cls: "x-clipper-template-preview-field" });
-		viewField.createEl("span", { text: "View" });
+		viewField.createSpan({ text: "View" });
 		const viewSelect = new DropdownComponent(viewField).addOption("rendered", "Rendered note").addOption("source", "Markdown source").setValue(this.previewMode).onChange((value) => { this.previewMode = value; this.schedulePreview(); });
 		viewSelect.selectEl.setAttribute("aria-label", "Preview display mode");
 		preview.createEl("p", { text: "One sample note with shared landscape and portrait media placeholders. Adjacent samples are shown side by side for comparison. HTML is displayed as text. No note or attachment is created.", cls: "x-clipper-template-preview-hint" });
@@ -221,7 +221,7 @@ export class TemplateEditor extends Component {
 			for (const [name, description] of group.variables) {
 				const button = list.createEl("button", { cls: "x-clipper-variable", attr: { type: "button", title: `Insert [${name}]` } });
 				button.createEl("code", { text: `[${name}]` });
-				button.createEl("span", { text: isYamlVariable(name) ? description : `${description} · Markdown only` });
+				button.createSpan({ text: isYamlVariable(name) ? description : `${description} · Markdown only` });
 				button.addEventListener("click", () => this.insertVariable(name));
 			}
 		}
@@ -252,11 +252,11 @@ export class TemplateEditor extends Component {
 
 	private schedulePreview(): void {
 		this.sequence++;
-		if (this.timer) clearTimeout(this.timer);
+		if (this.timer !== undefined) window.clearTimeout(this.timer);
 		this.valid = false;
 		this.saveButton.setDisabled(true);
 		this.feedback.setText("Updating preview...");
-		this.timer = setTimeout(() => { this.timer = undefined; void this.refreshPreview(); }, 150);
+		this.timer = window.setTimeout(() => { this.timer = undefined; void this.refreshPreview(); }, 150);
 	}
 
 	// Recommends the properties X Clipper reads back, and names the missing ones.
@@ -275,7 +275,7 @@ export class TemplateEditor extends Component {
 	}
 
 	async refreshPreview(): Promise<void> {
-		if (this.timer) { clearTimeout(this.timer); this.timer = undefined; }
+		if (this.timer !== undefined) { window.clearTimeout(this.timer); this.timer = undefined; }
 		const sequence = ++this.sequence;
 		if (this.closed) return;
 		let owner: Component | undefined;
@@ -287,7 +287,7 @@ export class TemplateEditor extends Component {
 			const fileName = renderFileName(sample.post, sample.savedAt, settings, compiled);
 			const match = output.match(/^---\n([\s\S]*?)\n---\n\n/);
 			const content = match ? output.slice(match[0].length) : output;
-			const stage = this.container.ownerDocument.createElement("div");
+			const stage = this.container.ownerDocument.adoptNode(createDiv());
 			if (this.previewMode === "source") {
 				stage.createEl("pre", { text: output, cls: "x-clipper-template-source" });
 			} else {
@@ -370,7 +370,7 @@ export class TemplateEditor extends Component {
 	onunload(): void {
 		this.closed = true;
 		this.sequence++;
-		if (this.timer) clearTimeout(this.timer);
+		if (this.timer !== undefined) { window.clearTimeout(this.timer); this.timer = undefined; }
 		this.previewOwner?.unload();
 		this.container.empty();
 	}

@@ -439,7 +439,7 @@ test('videos are downloaded part by part and appended, so a large file is never 
 	assert.equal(appended.join(), `${part},5`);
 	// A failed part removes the incomplete file; the note links the video instead.
 	const broken = ranged(true);
-	const failed = await h.downloadMedia(post({ id: '43', media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), { request: broken.request });
+	const failed = await h.downloadMedia(post({ id: '43', media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), { request: broken.request, trash: file => h.app.fileManager.trashFile(file) });
 	assert.equal(failed.items[0].status, 'failed'); assert.equal(failed.createdFiles.length, 0);
 	assert(!h.files.has('Saved/X/attachments/post_43_video_1.mp4'));
 	// A server that ignores the range sends the whole file, saved as is.
@@ -468,7 +468,7 @@ test('a long video download reports progress and can be canceled', async () => {
 	assert.equal(done.items[0].status, 'downloaded'); assert.equal(observed.size, total);
 	assert.equal(seen.join(), `${part},${part * 2},${total},end`);
 	seen.length = 0; cancelAt = true;
-	const canceled = await h.downloadMedia(post({ id: '43', media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), { request, observe });
+	const canceled = await h.downloadMedia(post({ id: '43', media: [video] }), settings, h.vault, path => plugin.ensureFolderExists(path, []), { request, observe, trash: file => h.app.fileManager.trashFile(file) });
 	assert.equal(canceled.items[0].status, 'failed'); assert.equal(canceled.items[0].error, 'Download canceled');
 	assert.equal(canceled.createdFiles.length, 0); assert.equal(seen.join(), `${part},${part * 2},end`);
 	// A video downloaded in one part needs no progress.
@@ -749,4 +749,34 @@ test('pending_options: only the choices that differ from the settings, in words,
 	assert.deepEqual(plain(h.readPendingOptions({ pending_options: ['single post', 'Original first', 'unknown'] })), { thread: false, translationFirst: false });
 	assert.deepEqual(plain(h.readPendingOptions({ Pending_Options: 'whole thread' })), { thread: true });
 	assert.deepEqual(plain(h.readPendingOptions({})), {});
+});
+
+test('rollback honors trash preferences without permanently deleting files', async () => {
+	const h = harness(), plugin = new h.Plugin(); api(h, post({ media: sourceMedia }));
+	h.vault.failNote = true;
+	await assert.rejects(plugin.clipPost(post().url, false, ''), /disk full/);
+	const trashed = h.operations.filter(operation => operation[0] === 'trash').map(operation => operation[1]);
+	assert(trashed.some(path => path.endsWith('.jpg')) && trashed.some(path => path.endsWith('.mp4')) && trashed.includes('Saved/X'), trashed.join(', '));
+	assert(!h.operations.some(operation => operation[0] === 'delete')); assert.equal(h.files.size, 1);
+});
+
+test('failed trash cleanup retains files and reports a warning without a permanent-delete fallback', async () => {
+	const h = harness(), plugin = new h.Plugin(); api(h, post({ media: sourceMedia }));
+	h.vault.failNote = true; h.app.failTrash = true;
+	await assert.rejects(plugin.clipPost(post().url, false, ''), /disk full/);
+	assert(h.notices.some(message => message.includes('could not be cleaned up')));
+	assert(!h.operations.some(operation => operation[0] === 'delete'));
+	assert.equal([...h.files.values()].filter(file => file instanceof h.TFile).length, 2);
+});
+
+test('cleanup skips replacement objects, referenced files and non-empty folders', async () => {
+	const h = harness(), plugin = new h.Plugin(), folders = [];
+	await plugin.ensureFolderExists('a/b', folders);
+	const original = await h.vault.createBinary('a/b/replaced.jpg', new ArrayBuffer(1));
+	const replacement = new h.TFile(original.path, new ArrayBuffer(2)); h.files.set(original.path, replacement);
+	const referenced = await h.vault.createBinary('a/b/referenced.jpg', new ArrayBuffer(1));
+	h.app.metadataCache.resolvedLinks = { 'other.md': { [referenced.path]: 1 } };
+	await plugin.cleanup([original, referenced], folders);
+	assert.equal(h.files.get(original.path), replacement); assert.equal(h.files.get(referenced.path), referenced);
+	assert(h.files.has('a/b')); assert(!h.operations.some(operation => operation[0] === 'trash'));
 });

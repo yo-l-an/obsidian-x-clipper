@@ -69,9 +69,9 @@ function header(headers: Record<string, string>, name: string): string {
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error("Timed out")), ms); });
-	return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+	let timer: number | undefined;
+	const timeout = new Promise<never>((_, reject) => { timer = window.setTimeout(() => reject(new Error("Timed out")), ms); });
+	return Promise.race([promise, timeout]).finally(() => window.clearTimeout(timer));
 }
 
 // The post's link preview with an image read from the linked page, or undefined

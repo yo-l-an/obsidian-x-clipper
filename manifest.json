@@ -1,8 +1,8 @@
 {
 	"id": "x-clipper",
 	"name": "X Clipper",
-	"version": "1.2.0",
-	"minAppVersion": "1.5.12",
+	"version": "1.2.1",
+	"minAppVersion": "1.12.3",
 	"description": "Save X (Twitter) posts as notes with images and videos included.",
 	"author": "UNPySide, yo-l-an",
 	"authorUrl": "https://unpyside.com/",

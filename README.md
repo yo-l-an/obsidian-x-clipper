@@ -6,7 +6,10 @@ Save X (Twitter) posts as Obsidian notes, with optional local images and videos.
 
 ## Changes from the original project
 
-A fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper), based on [version 1.2.0](https://github.com/RyotaUnzai/x-clipper/commit/c311a71). Compare this branch with that version to see every change.
+A fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper), based on [version 1.2.0](https://github.com/RyotaUnzai/x-clipper/commit/c311a71), with [version 1.2.1](https://github.com/RyotaUnzai/x-clipper/commit/c4dd98c) merged in (Obsidian review fixes: files removed through Obsidian's deletion preference, settings in Obsidian's settings search, official lint rules). Compare this branch with that version to see every change.
+
+- **Requires Obsidian 1.12.3 or later** (1.7.2 in the original 1.2.1): long videos are downloaded in parts with `Vault.appendBinary`, and notices with buttons use `Notice.messageEl`.
+- **Lint:** `eslint.config.mjs` uses the official `eslint-plugin-obsidianmd` recommended rules, with no warnings allowed.
 
 ### The note
 
@@ -290,6 +293,8 @@ Example: `obsidian://x-clipper?url=https%3A%2F%2Fx.com%2Fuser%2Fstatus%2F123&tag
 
 ## Installation
 
+Requires Obsidian **1.12.3 or later**. On Obsidian 1.13.0+, plugin settings appear in settings search. Earlier supported versions use the same settings through the legacy settings page.
+
 Install X Clipper from Community plugins, or copy main.js, manifest.json and styles.css from a release into `.obsidian/plugins/x-clipper/` and enable it. After replacing a running plugin, disable and re-enable it or restart Obsidian.
 
 ## Settings
@@ -318,7 +323,7 @@ After the folder and after-save options, settings are grouped under **Media**, *
 
 Disabling downloads prevents media requests, attachment writes and attachment-directory creation for that media type. The post-data API is still requested. Remote images load when the note is viewed and can use network traffic, memory and application caches. Videos in remote mode remain ordinary links. Remote URLs may stop working; they are not an offline archive. Linked media is requested only when followed. Existing downloaded files are not deleted when the setting changes. If your plugin settings sync between devices, these settings can apply to those devices too.
 
-Downloaded media is fetched sequentially at the best available quality: images at original resolution and videos at the highest-bitrate MP4. Only HTTPS media on twimg.com hosts is accepted, and content types are validated. Failed media does not stop text-note saving; safe source URLs are retained as links labeled download failed. Only successfully saved files get local embeds. If note creation fails, newly created attachments are cleaned up where safe; existing files are not removed.
+Downloaded media is fetched sequentially at the best available quality: images at original resolution and videos at the highest-bitrate MP4. Only HTTPS media on twimg.com hosts is accepted, and content types are validated. Failed media does not stop text-note saving; safe source URLs are retained as links labeled download failed. Only successfully saved files get local embeds. If note creation fails, newly created attachments and empty folders are cleaned up where safe using Obsidian's configured deletion preference; existing files are not removed. Cleanup failures are reported without falling back to permanent deletion.
 
 ## Templates
 
@@ -498,8 +503,8 @@ The editor uses one preview note with generic landscape and portrait cards. They
 
 ## Development
 
-Use `npm ci`, `npm test`, `npm run lint`, and `npm run build`. Tests require Node 18 or newer and run in memory with Obsidian API stand-ins. They do not access X, write notes, or change user settings. Production adds no new runtime dependencies. Lint is read-only; use `npm run lint:fix` explicitly for fixes. Build writes main.js and an unpacked Release directory; release.mjs does not create a ZIP.
+Development requires Node.js 20.19+, 22.13+, or 24+. Use `npm ci`, `npm test`, `npm run lint`, and `npm run build`. Tests run in memory with Obsidian API stand-ins. They do not access X, write notes, or change user settings. Production adds no new runtime dependencies. Lint runs the official `eslint-plugin-obsidianmd` recommended rules with type information and fails on warnings as well as errors. It is read-only; use `npm run lint:fix` explicitly for fixes. Build writes main.js and an unpacked Release directory; release.mjs does not create a ZIP.
 
-Automated coverage includes both API formats, template validation and YAML types, all download/skip combinations, note preservation, rollback, settings loading, clipboard failures and tag UI state. Native Obsidian behavior, the minimum supported app version, mobile memory limits and remote rendering still require device testing.
+Automated coverage includes both API formats, template validation and YAML types, all download/skip combinations, note preservation, rollback through FileManager, settings loading, clipboard failures and tag UI state. Compatibility tests also cover settings-search indexing without side effects, shared legacy/declarative persistence, retained editor leaves, window-timer cleanup, Unicode tags and control characters. Native Obsidian behavior, the minimum supported app version, mobile memory limits and remote rendering still require device testing.
 
 API references: [FxTwitter](https://github.com/FxEmbed/FxEmbed/wiki/Status-Fetch-API), [vxTwitter](https://github.com/dylanpdx/BetterTwitFix/blob/main/api.md).

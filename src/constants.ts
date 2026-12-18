@@ -130,12 +130,15 @@ export function record(value: unknown): Record<string, unknown> {
 function strings(value: unknown): string[] {
 	return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
 }
+export function stripControlCharacters(value: string): string {
+	return [...value].filter((character) => character.charCodeAt(0) >= 0x20).join("");
+}
 export function normalizeFolder(value: string): string {
 	const input = value.trim().replace(/\\/g, "/");
 	if (input.startsWith("/")) throw new Error("Use a vault-relative folder, or leave it empty for the vault root.");
 	const folder = input.replace(/\/+$/, "");
 	if (!folder) return "";
-	if (folder.split("/").some((part) => !part || part === "." || part === ".." || /[<>:"|?*#\[\]^\u0000-\u001f]/.test(part) || /[. ]$/.test(part) || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))) {
+	if (folder.split("/").some((part) => !part || part === "." || part === ".." || stripControlCharacters(part) !== part || /[<>:"|?*#[\]^]/.test(part) || /[. ]$/.test(part) || /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))) {
 		throw new Error("Use a vault-relative folder without invalid characters or '..'.");
 	}
 	return folder;
@@ -149,7 +152,7 @@ export function normalizeTags(values: string[]): string[] {
 	return [...unique.values()];
 }
 export function isValidTag(tag: string): boolean {
-	return /^[\p{L}\p{N}\p{M}\p{Extended_Pictographic}_/\-\uFE0F\u200D]+$/u.test(tag) && /[^\p{N}]/u.test(tag) && !tag.startsWith("/") && !tag.endsWith("/") && !tag.includes("//");
+	return /^[\p{L}\p{N}\p{M}\p{Extended_Pictographic}_/\-\u200D]+$/u.test(tag) && /[^\p{N}]/u.test(tag) && !tag.startsWith("/") && !tag.endsWith("/") && !tag.includes("//");
 }
 export function parseManualTags(input: string): string[] {
 	const tags = normalizeTags(input.trim().split(/\s+/).filter(Boolean));
@@ -162,7 +165,7 @@ export function postTags(text: string, settings: Pick<XClipperSettings, "tagsFro
 	return settings.tagsFromHashtags ? extractTags(text) : [];
 }
 export function extractTags(text: string): string[] {
-	return normalizeTags(text.match(/[#\uff03][\p{L}\p{N}\p{M}\p{Extended_Pictographic}_/\-\uFE0F\u200D]+/gu) || []).filter(isValidTag);
+	return normalizeTags(text.match(/[#\uff03][\p{L}\p{N}\p{M}\p{Extended_Pictographic}_/\-\u200D]+/gu) || []).filter(isValidTag);
 }
 export function normalizeSettings(value: unknown): XClipperSettings {
 	const raw = record(value);
@@ -172,7 +175,10 @@ export function normalizeSettings(value: unknown): XClipperSettings {
 	}) : [];
 	let folder = DEFAULT_SETTINGS.postsFolder;
 	try { if (typeof raw.postsFolder === "string") folder = normalizeFolder(raw.postsFolder); } catch { /* Keep the safe default. */ }
-	const bool = (key: string, fallback: boolean): boolean => typeof raw[key] === "boolean" ? raw[key] as boolean : fallback;
+	const bool = (key: string, fallback: boolean): boolean => {
+		const value = raw[key];
+		return typeof value === "boolean" ? value : fallback;
+	};
 	return {
 		...raw, settingsVersion: 1, postsFolder: folder,
 		copyPathToClipboard: bool("copyPathToClipboard", true), openAfterSave: bool("openAfterSave", true), clipThreads: bool("clipThreads", true), askTagsOnShare: bool("askTagsOnShare", true), recentTagHistory: history,
