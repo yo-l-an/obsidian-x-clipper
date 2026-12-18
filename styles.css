@@ -788,6 +788,34 @@ video[data-x-clipper-sized="true"] {
   flex: 1;
   min-width: 0;
 }
+/* Date fields: as tall as a touch target, the text from the left edge, and the
+   calendar button on the right (Obsidian's mobile style puts it on the left,
+   over the date). */
+.x-clipper-update .x-clipper-filter-bound input[type="datetime-local"] {
+  position: relative;
+  box-sizing: border-box;
+  max-width: 100%;
+  height: auto;
+  min-height: 44px;
+  padding: var(--size-4-2) calc(var(--size-4-3) + var(--icon-m) + var(--size-4-2)) var(--size-4-2) var(--size-4-3);
+  line-height: 1.5;
+  text-align: start;
+}
+.x-clipper-update .x-clipper-filter-bound input[type="datetime-local"]::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset-inline-start: auto;
+  inset-inline-end: var(--size-4-3);
+  top: 50%;
+  transform: translateY(-50%);
+  width: var(--icon-m);
+  height: var(--icon-m);
+  margin: 0;
+  padding: 0;
+  cursor: pointer;
+}
+.x-clipper-update .x-clipper-filter-bound input[type="datetime-local"]::-webkit-datetime-edit {
+  padding: 0;
+}
 .x-clipper-update .x-clipper-filter-add {
   display: inline-flex;
   align-items: center;
