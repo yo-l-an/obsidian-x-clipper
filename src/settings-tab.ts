@@ -1,4 +1,5 @@
-import { App, Notice, PluginSettingTab, Setting, moment } from "obsidian";
+import { App, Notice, PluginSettingTab, moment } from "obsidian";
+import type { Setting } from "obsidian";
 import type { SettingDefinitionItem } from "obsidian";
 import type XClipperPlugin from "./main";
 import { DEFAULT_DATE_FORMAT, DEFAULT_SETTINGS, normalizeFolder } from "./constants";
@@ -10,7 +11,7 @@ import { errorMessage } from "./types";
 const TRANSLATION_LANGUAGES = ["en", "fr", "es", "de", "it", "pt", "nl", "sv", "pl", "uk", "ru", "tr", "ar", "hi", "id", "ja", "ko", "zh-cn", "zh-tw"];
 
 // One setting: its name and description (also used by Obsidian's settings
-// search), and how to draw its control.
+// search), and how to draw its control; a section is a group under a heading.
 type Row = { name: string; desc?: string; render: (setting: Setting) => void };
 type Section = { heading?: string; items: Row[] };
 type ToggleKey = "copyPathToClipboard" | "openAfterSave" | "clipThreads" | "askTagsOnShare" | "downloadImages" | "downloadVideos" | "linkCovers" | "tagsFromHashtags" | "translatePosts" | "translationFirst" | "saveQuotedPosts";
@@ -153,22 +154,8 @@ export class XClipperSettingTab extends PluginSettingTab {
 		];
 	}
 
-	// Obsidian 1.13.0+ renders these (and finds them in its settings search).
+	// Obsidian renders these, and finds them in its settings search.
 	getSettingDefinitions(): SettingDefinitionItem[] {
 		return this.sections().map((section) => ({ type: "group", ...(section.heading ? { heading: section.heading } : {}), items: section.items }));
-	}
-
-	// Earlier versions use display(), with the same settings.
-	display(): void {
-		const { containerEl } = this;
-		containerEl.empty();
-		for (const section of this.sections()) {
-			if (section.heading) new Setting(containerEl).setName(section.heading).setHeading();
-			for (const row of section.items) {
-				const setting = new Setting(containerEl).setName(row.name);
-				if (row.desc) setting.setDesc(row.desc);
-				row.render(setting);
-			}
-		}
 	}
 }

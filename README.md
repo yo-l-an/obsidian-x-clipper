@@ -8,7 +8,7 @@ Save X (Twitter) posts as Obsidian notes, with optional local images and videos.
 
 A fork of [RyotaUnzai/x-clipper](https://github.com/RyotaUnzai/x-clipper), based on [version 1.2.0](https://github.com/RyotaUnzai/x-clipper/commit/c311a71), with [version 1.2.1](https://github.com/RyotaUnzai/x-clipper/commit/c4dd98c) merged in (Obsidian review fixes: files removed through Obsidian's deletion preference, settings in Obsidian's settings search, official lint rules). Compare this branch with that version to see every change.
 
-- **Requires Obsidian 1.12.3 or later** (1.7.2 in the original 1.2.1): long videos are downloaded in parts with `Vault.appendBinary`, and notices with buttons use `Notice.messageEl`.
+- **Requires Obsidian 1.13.0 or later** (1.7.2 in the original 1.2.1): settings are only given as definitions (shown in Obsidian's settings search), with no legacy settings page; long videos are always downloaded in parts with `Vault.appendBinary`; notices with buttons use `Notice.messageEl`.
 - **Lint:** `eslint.config.mjs` uses the official `eslint-plugin-obsidianmd` recommended rules, with no warnings allowed.
 
 ### The note
@@ -293,7 +293,7 @@ Example: `obsidian://x-clipper?url=https%3A%2F%2Fx.com%2Fuser%2Fstatus%2F123&tag
 
 ## Installation
 
-Requires Obsidian **1.12.3 or later**. On Obsidian 1.13.0+, plugin settings appear in settings search. Earlier supported versions use the same settings through the legacy settings page.
+Requires Obsidian **1.13.0 or later**. The plugin's settings appear in Obsidian's settings search.
 
 Install X Clipper from Community plugins, or copy main.js, manifest.json and styles.css from a release into `.obsidian/plugins/x-clipper/` and enable it. After replacing a running plugin, disable and re-enable it or restart Obsidian.
 
@@ -505,6 +505,6 @@ The editor uses one preview note with generic landscape and portrait cards. They
 
 Development requires Node.js 20.19+, 22.13+, or 24+. Use `npm ci`, `npm test`, `npm run lint`, and `npm run build`. Tests run in memory with Obsidian API stand-ins. They do not access X, write notes, or change user settings. Production adds no new runtime dependencies. Lint runs the official `eslint-plugin-obsidianmd` recommended rules with type information and fails on warnings as well as errors. It is read-only; use `npm run lint:fix` explicitly for fixes. Build writes main.js and an unpacked Release directory; release.mjs does not create a ZIP.
 
-Automated coverage includes both API formats, template validation and YAML types, all download/skip combinations, note preservation, rollback through FileManager, settings loading, clipboard failures and tag UI state. Compatibility tests also cover settings-search indexing without side effects, shared legacy/declarative persistence, retained editor leaves, window-timer cleanup, Unicode tags and control characters. Native Obsidian behavior, the minimum supported app version, mobile memory limits and remote rendering still require device testing.
+Automated coverage includes both API formats, template validation and YAML types, all download/skip combinations, note preservation, rollback through FileManager, settings loading, clipboard failures and tag UI state. Compatibility tests also cover settings-search indexing without side effects, retained editor leaves, window-timer cleanup, Unicode tags and control characters. Native Obsidian behavior, the minimum supported app version, mobile memory limits and remote rendering still require device testing.
 
 API references: [FxTwitter](https://github.com/FxEmbed/FxEmbed/wiki/Status-Fetch-API), [vxTwitter](https://github.com/dylanpdx/BetterTwitFix/blob/main/api.md).

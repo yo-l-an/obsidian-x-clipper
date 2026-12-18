@@ -123,7 +123,7 @@ export default class XClipperPlugin extends Plugin {
 	// Android's WebView reports it as a visibility change; the app shell also
 	// sends "pause" and "resume".
 	private watchBackground(): void {
-		if (!Platform.isMobileApp || typeof activeDocument === "undefined") return;
+		if (!Platform.isMobileApp) return;
 		const background = (value: boolean): void => {
 			const back = !value && inBackground();
 			setInBackground(value);

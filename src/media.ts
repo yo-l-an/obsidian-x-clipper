@@ -102,12 +102,11 @@ async function fetchMedia(request: MediaRequest, url: string, item: SourceMedia,
 	return { ext, buffer: response.arrayBuffer, ...(response.status === 206 ? { range: contentRange(header(response.headers, "content-range")) } : {}) };
 }
 // Saves a video part by part. A server that ignores the range sends the whole
-// file at once, which is saved as is. Without Vault.appendBinary (Obsidian
-// before 1.12.3) the video is downloaded at once.
+// file at once, which is saved as is.
 async function saveVideo(vault: Vault, url: string, post: PostData, item: SourceMedia, base: string, ensureFolder: () => Promise<void>, createdFiles: TFile[], options: DownloadOptions): Promise<TFile> {
 	const request = options.request ?? defaultRequest;
 	const part = (from: number): Record<string, string> => ({ Range: `bytes=${from}-${from + VIDEO_PART_BYTES - 1}` });
-	const first = await fetchMedia(request, url, item, typeof vault.appendBinary === "function" ? part(0) : undefined);
+	const first = await fetchMedia(request, url, item, part(0));
 	if (first.range && first.range.start !== 0) throw new Error("Media server returned the wrong part of the video");
 	await ensureFolder();
 	const file = await saveFile(vault, base, first.ext, first.buffer, options.replaceable, createdFiles);

@@ -203,10 +203,11 @@ test('a window-close failure does not roll back a successfully saved template', 
 
 test('the settings page opens an editor instead of embedding narrow textareas', async () => {
 	const h = harness(), plugin = new h.Plugin(); let calls = 0; plugin.openTemplateEditor = async () => { calls++; };
-	const tab = new h.XClipperSettingTab(h.app, plugin); tab.display();
+	const definitions = new h.XClipperSettingTab(h.app, plugin).getSettingDefinitions();
+	for (const group of definitions) for (const item of group.items) item.render(new h.mock.Setting(new h.Element()).setName(item.name));
 	assert(!h.widgets.some(w => w.kind === 'textarea'));
 	await h.widgets.find(w => w.label === 'Open template editor').click(); assert.equal(calls, 1);
-	assert.deepEqual([...h.headings], ['Media', 'Tags', 'Translations', 'Quotes and links', 'Templates']);
+	assert.deepEqual(plain(definitions.map(group => group.heading).filter(Boolean)), ['Media', 'Tags', 'Translations', 'Quotes and links', 'Templates']);
 	const order = h.widgets.map(w => w.setting).filter(Boolean);
 	assert.deepEqual(order.slice(0, 8), ['Posts folder', 'Copy note link to clipboard', 'Open saved note after saving', 'Clip whole threads', 'Ask for tags when sharing', 'Download images', 'Download videos', 'Link previews as covers']);
 });
