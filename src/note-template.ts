@@ -5,6 +5,7 @@ import { mediaUrl } from "./media";
 import { INLINE_MEDIA_MARKER } from "./article";
 import { profileUrl } from "./post-source";
 import { noteError } from "./errors";
+import { EXCLUDED_MEDIA_PROPERTY } from "./excluded-media";
 import { PENDING_OPTIONS_PROPERTY, PENDING_PROPERTY } from "./update-filter";
 import type { MediaResult, NoteData, PostData, SourceMedia, ThreadPost } from "./types";
 import { isMediaVariable, mediaDisplayWidth, parseMediaSizeOptions } from "./media-size";
@@ -653,6 +654,8 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 	// Added whatever the template, so that notes with failed downloads can be found.
 	const errors = noteErrors(data);
 	if (errors.length) frontmatter[ERRORS_PROPERTY] = errors;
+	// Media the user removed: kept, so that it is never downloaded again.
+	if (data.excludedMedia?.length) frontmatter[EXCLUDED_MEDIA_PROPERTY] = data.excludedMedia;
 	// Not finished yet: found again by its link, whatever the template.
 	if (data.pending) {
 		if (typeof frontmatter.post_url !== "string") frontmatter.post_url = post.url;

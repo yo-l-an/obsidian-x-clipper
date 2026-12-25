@@ -945,3 +945,8 @@ span.x-clipper-language {
 .x-clipper-update-retry {
   margin-top: var(--size-4-1);
 }
+
+/* "Remove media from this post": one row per media, its Remove button on the right. */
+.x-clipper-exclude-list { display: flex; flex-direction: column; }
+.x-clipper-exclude-row { display: flex; align-items: center; gap: var(--size-4-3); padding: var(--size-4-2) 0; border-top: 1px solid var(--background-modifier-border); }
+.x-clipper-exclude-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }

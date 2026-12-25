@@ -13,6 +13,9 @@ import { fetchLinkPreview } from "./link-cover";
 import { registerTabs } from "./tabs";
 import { inBackground, setInBackground, wentToBackground } from "./app-state";
 import { parsePostUrl, postUrlError, fetchPostData, fetchThreadIds } from "./post-source";
+import { EXCLUDED_MEDIA_PROPERTY, attachmentLabel, excludedFrom, excludedKey, isMediaUrl, mediaUrlKey, namesMedia, readExcluded, removeMediaReferences, stillExcluded } from "./excluded-media";
+import { ExcludeMediaModal } from "./exclude-media-modal";
+import type { NoteMedia } from "./exclude-media-modal";
 import { capitalize, isPostNotFound, isTemporaryError, noteError, plainReason } from "./errors";
 import type { PostRequest } from "./post-source";
 import { RESUME_DELAY, attachmentsFolder, downloadMedia, downloadStill, existingFile } from "./media";
@@ -66,6 +69,21 @@ type PreparedClip = { url: string; post: PostData; thread: ThreadPart[]; existin
 // pending_options (see pendingOptions).
 type Started = { id: string; note: TFile; kept: boolean; folders: TFolder[]; options: string[] };
 // A pending note is tried again at most this many times until Obsidian restarts.
+const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
+
+// A file X Clipper downloaded for a post ("attachments/post_<id>_…").
+function isPostAttachment(file: TFile): boolean {
+	return /^post_\d+_/.test(file.basename) && /(?:^|\/)attachments$/.test(file.parent?.path ?? "");
+}
+
+// The post and its thread without the media the user removed from the note.
+function withoutExcluded<Part extends { post: PostData }>(post: PostData, thread: Part[], excluded: readonly string[]): { post: PostData; thread: Part[] } {
+	if (!excluded.length) return { post, thread };
+	const isExcluded = excludedFrom(excluded);
+	const keep = (item: PostData): PostData => ({ ...item, media: item.media.filter((media) => !isExcluded(item.id, media)) });
+	return { post: keep(post), thread: thread.map((part) => ({ ...part, post: keep(part.post) })) };
+}
+
 const PENDING_ATTEMPTS = 3;
 
 // The media an update does not download again.
@@ -113,6 +131,13 @@ export default class XClipperPlugin extends Plugin {
 		this.addCommand({ id: "update-saved-posts", name: "Update saved posts", callback: () => { void this.updateSavedPosts(); } });
 		this.addCommand({ id: "retry-failed-downloads", name: "Retry failed downloads", callback: () => { void this.retryFailedDownloads(); } });
 		this.addCommand({ id: "edit-note-template", name: "Edit note template", callback: () => { void this.openTemplateEditor(); } });
+		this.addCommand({ id: "remove-media", name: "Remove media from this post", checkCallback: (checking) => {
+			const note = this.app.workspace.getActiveFile();
+			if (!note || !this.isPostNote(note)) return false;
+			if (!checking) void this.chooseMediaToRemove(note);
+			return true;
+		} });
+		this.registerMediaMenus();
 		this.watchBackground();
 		this.registerObsidianProtocolHandler("x-clipper", (params) => { void this.clipFromProtocol(params); });
 		this.addSettingTab(new XClipperSettingTab(this.app, this));
@@ -473,6 +498,117 @@ export default class XClipperPlugin extends Plugin {
 	}
 
 	// The note's tags property, as a list.
+	// "Remove from post" in the menus of a post's media: its file (file explorer,
+	// embedded image), its link (a download that failed or was skipped), or the
+	// editor line that shows it.
+	private registerMediaMenus(): void {
+		const title = "Remove from post, never download";
+		this.registerEvent(this.app.workspace.on("file-menu", (menu, file) => {
+			if (!(file instanceof TFile) || !isPostAttachment(file)) return;
+			const notes = this.notesShowing(file);
+			if (notes.length) menu.addItem((item) => item.setTitle(title).setIcon("image-off").onClick(() => { void this.excludeMedia(notes, { attachment: file }); }));
+		}));
+		this.registerEvent(this.app.workspace.on("url-menu", (menu, url) => {
+			const note = this.app.workspace.getActiveFile();
+			if (note && isMediaUrl(url) && this.isPostNote(note)) menu.addItem((item) => item.setTitle(title).setIcon("image-off").onClick(() => { void this.excludeMedia([note], { url }); }));
+		}));
+		this.registerEvent(this.app.workspace.on("editor-menu", (menu, editor, info) => {
+			const note = info.file;
+			if (!note || !this.isPostNote(note)) return;
+			const media = this.mediaIn(editor.getLine(editor.getCursor().line), note)[0];
+			if (media) menu.addItem((item) => item.setTitle(`${title} (${media.label})`).setIcon("image-off").onClick(() => { void media.remove(); }));
+		}));
+	}
+
+	private isPostNote(file: TFile): boolean {
+		if (file.extension !== "md") return false;
+		const folder = this.settings.postsFolder;
+		return [folder || "/", quotedFolder(folder)].includes(file.parent?.path ?? "");
+	}
+
+	// The saved posts' notes that embed or link to the file.
+	private notesShowing(file: TFile): TFile[] {
+		return Object.entries(this.app.metadataCache.resolvedLinks || {})
+			.filter(([, targets]) => Object.prototype.hasOwnProperty.call(targets, file.path))
+			.map(([source]) => this.app.vault.getAbstractFileByPath(source))
+			.filter((note): note is TFile => note instanceof TFile && this.isPostNote(note));
+	}
+
+	// The media shown by a piece of the note: its downloaded files, then its links to media on X.
+	private mediaIn(text: string, note: TFile): NoteMedia[] {
+		const found: NoteMedia[] = [];
+		const seen = new Set<string>();
+		for (const match of text.matchAll(/!\[\[([^\]|#^\n]+)/g)) {
+			const file = this.app.metadataCache.getFirstLinkpathDest(match[1].trim(), note.path);
+			if (!(file instanceof TFile) || !isPostAttachment(file) || seen.has(file.path)) continue;
+			seen.add(file.path);
+			found.push({ label: attachmentLabel(file.basename), detail: file.name, remove: () => this.excludeMedia([note], { attachment: file }) });
+		}
+		for (const match of text.matchAll(/\[((?:[^\]\\]|\\.)*)\]\(<?(https?:\/\/[^)\s>]+)>?\)/g)) {
+			const url = match[2];
+			const key = mediaUrlKey(url);
+			if (!key || !isMediaUrl(url) || seen.has(key)) continue;
+			seen.add(key);
+			found.push({ label: match[1].replace(/\\(.)/g, "$1") || "Media", detail: "Not downloaded", remove: () => this.excludeMedia([note], { url }) });
+		}
+		return found;
+	}
+
+	private async chooseMediaToRemove(note: TFile): Promise<void> {
+		const content = await this.app.vault.cachedRead(note);
+		const media = this.mediaIn(content.replace(FRONTMATTER, ""), note);
+		if (!media.length) { new Notice("This note shows no media of the post."); return; }
+		new ExcludeMediaModal(this.app, media).open();
+	}
+
+	// Removes one of the post's media from its notes, adds it to their
+	// excluded_media property so that it is never downloaded again, and trashes
+	// its file when no other note uses it.
+	async excludeMedia(notes: TFile[], target: { attachment?: TFile; url?: string }): Promise<void> {
+		const path = target.attachment?.path;
+		const key = target.attachment ? target.attachment.basename : target.url ? mediaUrlKey(target.url) : undefined;
+		if (!key) return;
+		const label = target.attachment ? attachmentLabel(target.attachment.basename) : "Media";
+		try {
+			for (const note of notes) {
+				await this.app.vault.process(note, (content) => {
+					const frontmatter = FRONTMATTER.exec(content)?.[0] ?? "";
+					return frontmatter + removeMediaReferences(content.slice(frontmatter.length), path, target.url);
+				});
+				await this.app.fileManager.processFrontMatter(note, (frontmatter: Record<string, unknown>) => {
+					for (const [name, value] of Object.entries(frontmatter)) {
+						if (name === EXCLUDED_MEDIA_PROPERTY) continue;
+						if (typeof value === "string" && namesMedia(value, path, target.url)) delete frontmatter[name];
+						else if (Array.isArray(value)) {
+							const kept = value.filter((item) => !(typeof item === "string" && namesMedia(item, path, target.url)));
+							if (kept.length === value.length) continue;
+							if (kept.length) frontmatter[name] = kept;
+							else delete frontmatter[name];
+						}
+					}
+					const excluded = readExcluded(frontmatter);
+					if (!excluded.map(excludedKey).includes(key)) excluded.push(key);
+					frontmatter[EXCLUDED_MEDIA_PROPERTY] = excluded;
+				});
+			}
+		} catch (error) {
+			new Notice(`Could not remove the media: ${errorMessage(error)}`);
+			return;
+		}
+		const file = target.attachment;
+		if (file && this.app.vault.getAbstractFileByPath(file.path) === file) {
+			const used = Object.entries(this.app.metadataCache.resolvedLinks || {}).some(([source, targets]) => !notes.some((note) => note.path === source) && Object.prototype.hasOwnProperty.call(targets, file.path));
+			if (!used) {
+				try { await this.app.fileManager.trashFile(file); } catch { /* The note no longer shows it: a leftover file is harmless. */ }
+			}
+		}
+		new Notice(`${label} removed. It won't be downloaded again for this post.`);
+	}
+
+	private excludedMedia(file: TFile): string[] {
+		return readExcluded(record(this.app.metadataCache.getFileCache(file)?.frontmatter));
+	}
+
 	private noteTags(file: TFile): string[] {
 		const tags: unknown = this.app.metadataCache.getFileCache(file)?.frontmatter?.tags;
 		const list = Array.isArray(tags) ? tags : typeof tags === "string" ? tags.split(/[\s,]+/) : [];
@@ -535,6 +671,7 @@ export default class XClipperPlugin extends Plugin {
 	private async downloadCoverStill(data: NoteData, settings: XClipperSettings, ensure: (path: string) => Promise<void>, options: DownloadOptions, createdFiles: TFile[], keep: boolean, missing: boolean): Promise<string | undefined> {
 		const source = coverSource(data, settings);
 		if (!settings.downloadImages || source?.from !== "still") return undefined;
+		if (stillExcluded(data.excludedMedia ?? [], data.post.id, source.name, source.url)) return undefined;
 		const folder = attachmentsFolder(settings);
 		const kept = keep ? existingFile(`${folder}/post_${data.post.id}_${source.name}`, options.replaceable) : undefined;
 		if (kept || (keep && !missing)) return kept;
@@ -551,10 +688,12 @@ export default class XClipperPlugin extends Plugin {
 		await this.ensureFolderExists(quotedSettings.postsFolder, folders);
 		const previous = target ? await this.noteAttachments(target, [post.id], quotedSettings.postsFolder) : [];
 		const replaceable = new Set(previous.map((file) => file.path));
+		const excludedMedia = target ? this.excludedMedia(target) : [];
+		post = withoutExcluded(post, [], excludedMedia).post;
 		const batch = await downloadMedia(post, quotedSettings, this.app.vault, (path) => this.ensureFolderExists(path, folders), { observe, replaceable, keep: keptMedia(media), trash: this.trash });
 		try {
 			const savedAt = new Date();
-			const data: NoteData = { post, media: batch.items, manualTags: target ? this.noteTags(target) : [], autoTags: postTags(post.text, settings), savedAt };
+			const data: NoteData = { post, media: batch.items, manualTags: target ? this.noteTags(target) : [], autoTags: postTags(post.text, settings), savedAt, excludedMedia };
 			await this.prepareCover(data, quotedSettings, (path) => this.ensureFolderExists(path, folders), { replaceable }, batch.createdFiles, keptCover(media), media?.missing);
 			const content = renderNote(data, quotedSettings, compiled);
 			let file: TFile;
@@ -1155,7 +1294,7 @@ export default class XClipperPlugin extends Plugin {
 	}
 
 	private async saveClip(clip: PreparedClip, progress: ClipProgress, run?: BatchState): Promise<TFile> {
-		const { post, manualTags, settings, compiled } = clip;
+		const { manualTags, settings, compiled } = clip;
 		const observe = this.observeVideos(progress);
 		const folders: TFolder[] = [];
 		const createdFiles: TFile[] = [];
@@ -1164,20 +1303,23 @@ export default class XClipperPlugin extends Plugin {
 			const valid = (file?: TFile): TFile | undefined => file && this.app.vault.getAbstractFileByPath(file.path) === file ? file : undefined;
 			// The post's note, or else the clip's pending note.
 			const target = valid(clip.existing) ?? valid(clip.placeholder);
-			const quotedCopy = await this.findExisting(post.id, quotedFolder(settings.postsFolder));
+			const quotedCopy = await this.findExisting(clip.post.id, quotedFolder(settings.postsFolder));
 			if (quotedCopy) new Notice("This post was saved as a quoted post; it will be upgraded to a full clip.");
 			// Updating: the note's own attachments are overwritten in place and its tags kept.
-			const previous = target ? await this.noteAttachments(target, [post, ...clip.thread.map((part) => part.post)].map((item) => item.id), settings.postsFolder) : [];
+			const previous = target ? await this.noteAttachments(target, [clip.post, ...clip.thread.map((part) => part.post)].map((item) => item.id), settings.postsFolder) : [];
 			const keptTags = target ? this.noteTags(target) : [];
+			// Media the user removed from the note is left out, as if the post had none.
+			const excludedMedia = target ? this.excludedMedia(target) : [];
+			const { post, thread: parts } = withoutExcluded(clip.post, clip.thread, excludedMedia);
 			this.ensureDateTimeProperties(dateProperties(compiled));
 			await this.ensureFolderExists(settings.postsFolder, folders);
 			const { note: quoteNote, cover: quoteCover, issue: quoteIssue } = await this.resolveQuote(clip.quote, settings, compiled, folders, createdFiles, observe);
 			const issues = [...clip.issues, ...(quoteIssue ? [capitalize(quoteIssue)] : [])];
-			const autoTags = normalizeTags([post, ...clip.thread.map((part) => part.post)].flatMap((item) => postTags(item.text, settings)));
+			const autoTags = normalizeTags([post, ...parts.map((part) => part.post)].flatMap((item) => postTags(item.text, settings)));
 			const savedAt = new Date();
 			// A pending note gets the post's text at once, before its media, still pending.
 			if (target && target === clip.placeholder) {
-				const draft: NoteData = { post, media: [], manualTags: normalizeTags([...keptTags, ...manualTags]), autoTags, savedAt, quoteNote: quoteNote?.path, quoteCover, ...(clip.thread.length ? { thread: clip.thread.map((part) => ({ post: part.post, media: [] })) } : {}), pending: { options: clip.pendingOptions ?? [] } };
+				const draft: NoteData = { post, media: [], manualTags: normalizeTags([...keptTags, ...manualTags]), autoTags, savedAt, quoteNote: quoteNote?.path, quoteCover, ...(parts.length ? { thread: parts.map((part) => ({ post: part.post, media: [] })) } : {}), pending: { options: clip.pendingOptions ?? [] }, excludedMedia };
 				await this.app.vault.modify(target, renderNote(draft, settings, compiled));
 			}
 			// With its own note, the quoted post's media lives there, not in this post's attachments.
@@ -1190,7 +1332,7 @@ export default class XClipperPlugin extends Plugin {
 			// Later thread posts get their quoted posts' notes too; a quote without one
 			// stays a card, with its media downloaded alongside the post's.
 			const thread: ThreadPost[] = [];
-			for (const part of clip.thread) {
+			for (const part of parts) {
 				const quote = await this.resolveQuote(part.quote, settings, compiled, folders, createdFiles, observe);
 				if (quote.issue) issues.push(`Post ${thread.length + 2}, ${quote.issue}`);
 				const own = quote.note ? { ...part.post, media: part.post.media.filter((item) => !item.quoted) } : part.post;
@@ -1199,7 +1341,7 @@ export default class XClipperPlugin extends Plugin {
 				thread.push({ post: part.post, media: result.items, ...(quote.note ? { quoteNote: quote.note.path } : {}) });
 			}
 			const allMedia = [...batch.items, ...thread.flatMap((part) => part.media)];
-			const data: NoteData = { post, media: batch.items, manualTags: normalizeTags([...keptTags, ...manualTags]), autoTags, savedAt, quoteNote: quoteNote?.path, quoteCover, ...(thread.length ? { thread } : {}), ...(issues.length ? { issues } : {}) };
+			const data: NoteData = { post, media: batch.items, manualTags: normalizeTags([...keptTags, ...manualTags]), autoTags, savedAt, quoteNote: quoteNote?.path, quoteCover, ...(thread.length ? { thread } : {}), ...(issues.length ? { issues } : {}), excludedMedia };
 			await this.prepareCover(data, settings, ensure, { replaceable }, createdFiles, keptCover(run?.media), run?.media?.missing);
 			// Media that a passing problem stopped: the note stays pending, to be finished later.
 			clip.incomplete = allMedia.some((item) => item.status === "failed" && isTemporaryError(item.error ?? "")) || (data.coverError !== undefined && isTemporaryError(data.coverError));

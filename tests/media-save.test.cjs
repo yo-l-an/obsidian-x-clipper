@@ -780,3 +780,60 @@ test('cleanup skips replacement objects, referenced files and non-empty folders'
 	assert.equal(h.files.get(original.path), replacement); assert.equal(h.files.get(referenced.path), referenced);
 	assert(h.files.has('a/b')); assert(!h.operations.some(operation => operation[0] === 'trash'));
 });
+
+test('excluded media: keys from attachment names and X URLs, references removed from the note text', () => {
+	const h = harness();
+	assert.equal(h.mediaUrlKey('https://pbs.twimg.com/media/GxAbC1?format=jpg&name=orig'), 'GxAbC1');
+	assert.equal(h.mediaUrlKey('https://video.twimg.com/amplify_video/123/vid/avc1/720x1280/x.mp4?tag=14'), '123');
+	assert.equal(h.mediaUrlKey('https://pbs.twimg.com/amplify_video_thumb/123/img/y.jpg'), '123');
+	assert.equal(h.excludedKey(' Saved/X/attachments/post_1_image_2.jpg '), 'post_1_image_2');
+	assert.equal(h.excludedKey('https://pbs.twimg.com/media/GxAbC1.jpg'), 'GxAbC1');
+	const excluded = h.excludedFrom(['post_1_image_2', 'https://video.twimg.com/ext_tw_video/77/pu/vid/a.mp4']);
+	assert.equal(excluded('1', { kind: 'image', index: 2, sourceUrl: 'https://pbs.twimg.com/media/b.jpg' }), true);
+	assert.equal(excluded('2', { kind: 'image', index: 2, sourceUrl: 'https://pbs.twimg.com/media/b.jpg' }), false, 'another post of the thread');
+	assert.equal(excluded('1', { kind: 'video', index: 1, sourceUrl: 'https://video.twimg.com/ext_tw_video/77/pu/vid/b.mp4' }), true, 'same video, other quality');
+	assert.equal(h.isMediaUrl('https://pbs.twimg.com/profile_images/1/a_400x400.jpg'), false);
+	const text = 'Text\n\n![[Saved/X/attachments/post_1_image_1.jpg|300]]\n\n[Image 2 \\(download failed\\)](<https://pbs.twimg.com/media/b?name=orig>)\n\n> quote\n>\n> ![[Saved/X/attachments/post_1_image_3.jpg]]\n>\n> end';
+	assert.equal(h.removeMediaReferences(text, 'Saved/X/attachments/post_1_image_1.jpg', undefined), 'Text\n\n[Image 2 \\(download failed\\)](<https://pbs.twimg.com/media/b?name=orig>)\n\n> quote\n>\n> ![[Saved/X/attachments/post_1_image_3.jpg]]\n>\n> end');
+	assert.equal(h.removeMediaReferences(text, undefined, 'https://pbs.twimg.com/media/b.jpg'), 'Text\n\n![[Saved/X/attachments/post_1_image_1.jpg|300]]\n\n> quote\n>\n> ![[Saved/X/attachments/post_1_image_3.jpg]]\n>\n> end');
+	assert.equal(h.removeMediaReferences(text, 'Saved/X/attachments/post_1_image_3.jpg', undefined), 'Text\n\n![[Saved/X/attachments/post_1_image_1.jpg|300]]\n\n[Image 2 \\(download failed\\)](<https://pbs.twimg.com/media/b?name=orig>)\n\n> quote\n>\n> end');
+});
+
+test('removing a media from a post: gone from the note, its file trashed, and never downloaded again', async () => {
+	const h = harness(), plugin = new h.Plugin(); plugin.settings.copyPathToClipboard = false;
+	const id = '1001';
+	const fetched = [];
+	h.setRequest(async ({ url }) => {
+		if (/api\.(fx|vx)twitter/.test(url)) return { status: 200, json: { tweet: { id, url: `https://x.com/alice/status/${id}`, text: 'Two images', author: { name: 'Alice', screen_name: 'alice' }, media: { all: [{ type: 'photo', url: 'https://pbs.twimg.com/media/first.jpg' }, { type: 'photo', url: 'https://pbs.twimg.com/media/second.jpg' }] } } } };
+		fetched.push(url);
+		if (url.includes('second') && h.failSecond) return { status: 404 };
+		return response('image/jpeg');
+	});
+	h.failSecond = true;
+	await plugin.clipPost(`https://x.com/alice/status/${id}`, false, '');
+	const saved = notes(h)[0];
+	const first = h.vault.getAbstractFileByPath(`Saved/X/attachments/post_${id}_image_1.jpg`);
+	assert(first && saved.content.includes(`![[${first.path}]]`));
+	assert(saved.content.includes('pbs.twimg.com/media/second'), 'the failed image is a link');
+	// The downloaded image, then the failed one (its link).
+	await plugin.excludeMedia([saved], { attachment: first });
+	await plugin.excludeMedia([saved], { url: 'https://pbs.twimg.com/media/second.jpg?name=orig' });
+	assert(!saved.content.includes(first.path) && !saved.content.includes('media/second'), saved.content);
+	assert(!h.vault.getAbstractFileByPath(first.path), 'its file is trashed');
+	assert.deepEqual(plain(h.frontmatter(saved.content).excluded_media), [`post_${id}_image_1`, 'second']);
+	assert.equal(h.notices.at(-1), "Media removed. It won't be downloaded again for this post.");
+	// Updated: neither is downloaded again, and the list stays.
+	h.failSecond = false; fetched.length = 0;
+	plugin.askToUpdateSavedPosts = async list => ({ notes: list, media: { images: true, videos: true, covers: true } });
+	await plugin.updateSavedPosts();
+	assert.equal(h.notices.at(-1), 'Updated 1 of 1 saved post.');
+	assert.deepEqual(fetched, []);
+	assert.deepEqual(plain(h.frontmatter(saved.content).excluded_media), [`post_${id}_image_1`, 'second']);
+	assert(!/post_1001_image|media\/(first|second)/.test(saved.content.replace(/^---[\s\S]*?---/, '')), saved.content);
+	assert.equal('errors' in h.frontmatter(saved.content), false, 'the failed download is no longer an error');
+	// Taken out of the list: downloaded again by the next update.
+	await h.app.fileManager.processFrontMatter(saved, data => { data.excluded_media = ['second']; });
+	await plugin.updateSavedPosts();
+	assert.deepEqual(fetched.map(url => url.match(/media\/(\w+)/)[1]), ['first']);
+	assert(saved.content.includes(`![[Saved/X/attachments/post_${id}_image_1.jpg]]`));
+});

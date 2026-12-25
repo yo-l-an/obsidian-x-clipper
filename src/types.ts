@@ -93,6 +93,8 @@ export interface NoteData {
 	// The note is not finished yet (being saved, or media left to download):
 	// marked pending, so that it is finished later (see PENDING_PROPERTY).
 	pending?: { options: string[] };
+	// Media the user removed from the note, kept in its excluded_media property.
+	excludedMedia?: string[];
 }
 // An error's message: also from errors made elsewhere (another window, the
 // mobile app's native side), which are not instances of this window's Error.
