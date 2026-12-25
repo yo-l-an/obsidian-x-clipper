@@ -48,7 +48,8 @@ const SUGGESTED_TAGS = 60;
 // how many notes ahead of the one being saved.
 const FETCH_WORKERS = 3;
 const FETCH_AHEAD = 6;
-type BatchState = { expanded: number; shortLinks: number; expand?: boolean; updating?: boolean; media?: UpdateMedia };
+// `refreshed`: the quoted posts whose notes this update already rewrote.
+type BatchState = { expanded: number; shortLinks: number; expand?: boolean; updating?: boolean; media?: UpdateMedia; refreshed?: Set<string> };
 type ShortLinkSlot = { clip: number; post: PostData; set: (post: PostData) => void };
 type Templates = { settings: XClipperSettings; compiled: CompiledTemplates };
 // The note of a saved post, found by "Update saved posts", with what its filters look at.
@@ -59,7 +60,9 @@ type SavedNote = { file: TFile; label: string; url: string; thread: boolean; fac
 // with its own quoted post.
 type ThreadPart = { post: PostData; quote?: QuoteRef };
 // `issue`: why the quoted post could not be loaded (it then stays a card).
-type QuoteRef = { existing?: TFile; post?: PostData; issue?: string };
+// `copy`: `existing` is the post's note in "quoted", rewritten when the post
+// quoting it is updated.
+type QuoteRef = { existing?: TFile; post?: PostData; issue?: string; copy?: PostReference };
 // `issues`: what went wrong while preparing it, for the errors property.
 // `placeholder`: the clip's pending note (see startNote). `incomplete`, once
 // saved: some media failed for a passing reason.
@@ -443,7 +446,7 @@ export default class XClipperPlugin extends Plugin {
 			new Notice("The quoted post is already clipped; its quoted copy is replaced by the clipped note.");
 			await this.upgradeQuotedNote(quoted, clipped, settings);
 		}
-		if (clipped || quoted) return { existing: clipped ?? quoted };
+		if (clipped || quoted) return { existing: clipped ?? quoted, ...(clipped ? {} : { copy: reference }) };
 		try {
 			return { post: await this.fetchPost(reference, (apiUrl) => requestUrl({ url: apiUrl, method: "GET", throw: false })) };
 		} catch (error) {
@@ -572,6 +575,13 @@ export default class XClipperPlugin extends Plugin {
 	private async chooseMediaToRemove(note: TFile): Promise<void> {
 		const content = await this.app.vault.cachedRead(note);
 		const media = this.mediaIn(content.replace(FRONTMATTER, ""), note);
+		// The media of the quoted posts' notes it embeds, removed from those notes.
+		for (const match of content.matchAll(/!\[\[([^\]|#^\n]+)/g)) {
+			const quoted = this.app.metadataCache.getFirstLinkpathDest(match[1].trim(), note.path);
+			if (!(quoted instanceof TFile) || quoted === note || !this.isPostNote(quoted)) continue;
+			const text = (await this.app.vault.cachedRead(quoted)).replace(FRONTMATTER, "");
+			media.push(...this.mediaIn(text, quoted).filter((item) => !media.some((other) => other.key === item.key)).map((item) => ({ ...item, label: `Quoted post, ${item.label.charAt(0).toLowerCase()}${item.label.slice(1)}` })));
+		}
 		if (!media.length) { new Notice("This note shows no media of the post."); return; }
 		new ExcludeMediaModal(this.app, media).open();
 	}
@@ -1147,6 +1157,7 @@ export default class XClipperPlugin extends Plugin {
 			let post = await this.fetchPost(reference, (apiUrl) => requestUrl({ url: apiUrl, method: "GET", throw: false }));
 			await this.expandShortLinksIn([{ clip: 0, post, set: (next) => { post = next; } }], run);
 			await this.saveQuotedNote(post, templates.settings, templates.compiled, [], this.observeVideos(report), note.file, run.media);
+			(run.refreshed ??= new Set()).add(reference.statusId);
 		} finally {
 			this.inProgress.delete(reference.statusId);
 		}
@@ -1208,7 +1219,8 @@ export default class XClipperPlugin extends Plugin {
 		const quote = post.quoteUrl ? parsePostUrl(post.quoteUrl) : undefined;
 		if (!note.facts.quoted && this.settings.saveQuotedPosts && quote && quote.statusId !== post.id) {
 			const folder = normalizeFolder(this.settings.postsFolder);
-			if (!await this.findExisting(quote.statusId, folder) && !await this.findExisting(quote.statusId, quotedFolder(folder))) await this.fetchPost(quote, request);
+				// A quoted post's note in "quoted" is rewritten too, so its post is fetched as well.
+				if (!await this.findExisting(quote.statusId, folder)) await this.fetchPost(quote, request);
 		}
 	}
 
@@ -1276,7 +1288,9 @@ export default class XClipperPlugin extends Plugin {
 	// post of the same thread), the one found when fetching, or a new one in
 	// "quoted". Without a note, the quote stays a card.
 	// `issue`: what went wrong with the quoted post, in plain words.
-	private async resolveQuote(quote: QuoteRef | undefined, settings: XClipperSettings, compiled: CompiledTemplates, folders: TFolder[], createdFiles: TFile[], observe?: ObserveVideo): Promise<{ note?: TFile; cover?: string; issue?: string }> {
+	// `refresh`: the post quoting it is being updated, so is the quoted post's note.
+	private async resolveQuote(quote: QuoteRef | undefined, settings: XClipperSettings, compiled: CompiledTemplates, folders: TFolder[], createdFiles: TFile[], observe?: ObserveVideo, run?: BatchState, refresh = false): Promise<{ note?: TFile; cover?: string; issue?: string }> {
+		if (refresh && quote?.copy && quote.existing) return this.refreshQuote(quote.existing, quote.copy, settings, compiled, folders, observe, run);
 		if (quote?.issue) return { issue: `quoted post not loaded, kept inside the note: ${quote.issue}` };
 		let note = quote?.existing;
 		let post = quote?.post;
@@ -1295,6 +1309,25 @@ export default class XClipperPlugin extends Plugin {
 			}
 		}
 		return note ? { note, cover: await this.existingCover(note) } : {};
+	}
+
+	// Rewrites the note of a quoted post while updating the post that quotes it
+	// (from Update saved posts or the clip dialog), once per update. Its note is
+	// kept as it was if the post could not be fetched or saved. A quoted post that
+	// was clipped is updated as its own clip.
+	private async refreshQuote(note: TFile, reference: PostReference, settings: XClipperSettings, compiled: CompiledTemplates, folders: TFolder[], observe?: ObserveVideo, run?: BatchState): Promise<{ note?: TFile; cover?: string; issue?: string }> {
+		if (this.app.vault.getAbstractFileByPath(note.path) !== note) return {};
+		const unchanged = async (reason?: string) => ({ note, cover: await this.existingCover(note), ...(reason ? { issue: `quoted post not updated: ${reason}` } : {}) });
+		if (run?.refreshed?.has(reference.statusId)) return unchanged();
+		try {
+			const post = await this.fetchPost(reference, (apiUrl) => requestUrl({ url: apiUrl, method: "GET", throw: false }));
+			// Committed on its own: its new files are not undone if this post's note fails.
+			const saved = await this.saveQuotedNote(post, settings, compiled, folders, observe, note, run?.media);
+			if (run) (run.refreshed ??= new Set()).add(reference.statusId);
+			return { note: saved.file, cover: saved.cover };
+		} catch (error) {
+			return unchanged(plainReason(error));
+		}
 	}
 
 	// Saves a prepared clip. Vault lookups are repeated here because, in a batch,
@@ -1322,6 +1355,9 @@ export default class XClipperPlugin extends Plugin {
 			const valid = (file?: TFile): TFile | undefined => file && this.app.vault.getAbstractFileByPath(file.path) === file ? file : undefined;
 			// The post's note, or else the clip's pending note.
 			const target = valid(clip.existing) ?? valid(clip.placeholder);
+			// An update (from Update saved posts or the clip dialog) also updates the quoted posts' notes.
+			const updating = Boolean(run?.updating || (target && target === clip.existing));
+			const quoteRun: BatchState = run ?? { expanded: 0, shortLinks: 0 };
 			const quotedCopy = await this.findExisting(clip.post.id, quotedFolder(settings.postsFolder));
 			if (quotedCopy) new Notice("This post was saved as a quoted post; it will be upgraded to a full clip.");
 			// Updating: the note's own attachments are overwritten in place and its tags kept.
@@ -1332,7 +1368,7 @@ export default class XClipperPlugin extends Plugin {
 			const { post, thread: parts } = withoutExcluded(clip.post, clip.thread, excludedMedia);
 			this.ensureDateTimeProperties(dateProperties(compiled));
 			await this.ensureFolderExists(settings.postsFolder, folders);
-			const { note: quoteNote, cover: quoteCover, issue: quoteIssue } = await this.resolveQuote(clip.quote, settings, compiled, folders, createdFiles, observe);
+			const { note: quoteNote, cover: quoteCover, issue: quoteIssue } = await this.resolveQuote(clip.quote, settings, compiled, folders, createdFiles, observe, quoteRun, updating);
 			const issues = [...clip.issues, ...(quoteIssue ? [capitalize(quoteIssue)] : [])];
 			const autoTags = normalizeTags([post, ...parts.map((part) => part.post)].flatMap((item) => postTags(item.text, settings)));
 			const savedAt = new Date();
@@ -1352,7 +1388,7 @@ export default class XClipperPlugin extends Plugin {
 			// stays a card, with its media downloaded alongside the post's.
 			const thread: ThreadPost[] = [];
 			for (const part of parts) {
-				const quote = await this.resolveQuote(part.quote, settings, compiled, folders, createdFiles, observe);
+				const quote = await this.resolveQuote(part.quote, settings, compiled, folders, createdFiles, observe, quoteRun, updating);
 				if (quote.issue) issues.push(`Post ${thread.length + 2}, ${quote.issue}`);
 				const own = quote.note ? { ...part.post, media: part.post.media.filter((item) => !item.quoted) } : part.post;
 				const result = await downloadMedia(own, settings, this.app.vault, ensure, { replaceable, observe, keep, trash: this.trash });

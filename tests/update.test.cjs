@@ -398,3 +398,46 @@ test('Update saved posts fetches ahead in parallel, each post once, and still sa
 	assert.deepEqual(writes, ids, 'notes saved one by one, in order');
 	assert(notes(h).every(file => file.content.includes(' v2')));
 });
+
+test('updating a post also updates its quoted post\'s note (text and excluded media), from Update saved posts and from the clip dialog', async () => {
+	const { h, plugin, state } = await saved();
+	const quoted = notes(h).find(f => f.path.includes('/quoted/'));
+	const image = h.vault.getAbstractFileByPath('Saved/X/quoted/attachments/post_40_image_1.jpg');
+	assert(image && quoted.content.includes(image.path));
+	// Removed before marks existed: the note only has excluded_media.
+	quoted.content = quoted.content.replace(`![[${image.path}]]`, '');
+	await h.app.fileManager.processFrontMatter(quoted, data => { data.excluded_media = ['post_40_image_1']; });
+	state.version = 'v2';
+	plugin.choose = n => n.file.content.includes('My take');
+	await plugin.updateSavedPosts();
+	assert.match(quoted.content, /The original v2/);
+	assert(quoted.content.includes('*Image 1 (excluded from downloads)*'), quoted.content);
+	assert.deepEqual(plain(h.frontmatter(quoted.content).excluded_media), ['post_40_image_1']);
+	// The clip dialog, updating the saved post.
+	state.version = 'v3';
+	plugin.askToUpdateExisting = async () => true;
+	await plugin.clipPost('https://x.com/alice/status/42', false, '');
+	assert.match(quoted.content, /The original v3/);
+	assert.match(notes(h).find(f => f.content.includes('My take')).content, /My take v3/);
+	// A new clip quoting it leaves it alone.
+	state.version = 'v4';
+	plugin.askToUpdateExisting = async () => false;
+	await plugin.clipPost('https://x.com/alice/status/42', false, '');
+	assert.match(quoted.content, /The original v3/);
+});
+
+test('"Remove media from this post" also lists the media of the quoted post\'s note', async () => {
+	const { h, plugin } = await saved();
+	const main = notes(h).find(f => f.content.includes('My take'));
+	const opened = [];
+	const open = h.mock.Modal.prototype.open;
+	h.mock.Modal.prototype.open = function () { opened.push(this); return open.call(this); };
+	try { await plugin.chooseMediaToRemove(main); } finally { h.mock.Modal.prototype.open = open; }
+	const labels = opened[0].media.map(item => item.label);
+	assert.deepEqual(plain(labels), ['Image 1', 'Quoted post, image 1']);
+	await opened[0].media[1].remove();
+	const quoted = notes(h).find(f => f.path.includes('/quoted/'));
+	assert(quoted.content.includes('*Image 1 (excluded from downloads)*'));
+	assert.deepEqual(plain(h.frontmatter(quoted.content).excluded_media), ['post_40_image_1']);
+	assert(!('excluded_media' in h.frontmatter(main.content)));
+});

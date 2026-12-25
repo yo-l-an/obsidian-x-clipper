@@ -11,7 +11,7 @@ export class ExcludeMediaModal extends Modal {
 	onOpen(): void {
 		this.setTitle("Remove media from this post");
 		const { contentEl } = this;
-		contentEl.addClass("x-clipper-exclude-media");
+		this.modalEl.classList.add("x-clipper-exclude-media");
 		contentEl.createEl("p", { text: "The media is removed from the note and never downloaded again for this post. To get it back, delete its line from the excluded_media property, then update the post.", cls: "setting-item-description" });
 		const list = contentEl.createDiv({ cls: "x-clipper-exclude-list" });
 		for (const item of this.media) {
