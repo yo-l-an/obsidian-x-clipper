@@ -34,9 +34,9 @@ export function isMediaUrl(value: string): boolean {
 }
 
 // "Image 2", "Video 1", "Cover" for an attachment's name.
-export function attachmentLabel(name: string): string {
+export function attachmentLabel(name: string, labels: { image: string; video: string } = { image: "Image", video: "Video" }): string {
 	const media = /^post_\d+_(image|video)_(\d+)(_thumb)?$/.exec(name);
-	if (media) return media[3] ? `Video ${media[2]}'s still image` : `${media[1] === "image" ? "Image" : "Video"} ${media[2]}`;
+	if (media) return media[3] ? `${labels.video} ${media[2]}'s still image` : `${media[1] === "image" ? labels.image : labels.video} ${media[2]}`;
 	return /_preview$/.test(name) ? "Link preview image" : "Media";
 }
 
@@ -63,24 +63,18 @@ export function stillExcluded(entries: readonly string[], postId: string, name: 
 	return keys.has(`post_${postId}_${name}`) || keys.has(mediaUrlKey(url) ?? url);
 }
 
-// The note's text without the given embeds and links. A line left empty (or
-// only a callout's ">") is removed, and runs of blank lines are collapsed.
-export function removeMediaReferences(content: string, attachmentPath: string | undefined, url: string | undefined): string {
+// The note's text with the given embeds and links replaced by a mark (from
+// the link's text, for a link).
+export function replaceMediaReferences(content: string, attachmentPath: string | undefined, url: string | undefined, mark: (linkText?: string) => string): string {
 	const escape = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-	const patterns: RegExp[] = [];
-	if (attachmentPath) patterns.push(new RegExp(`!?\\[\\[${escape(attachmentPath)}(?:\\|[^\\]]*)?\\]\\]`, "g"));
+	let result = content;
+	if (attachmentPath) result = result.replace(new RegExp(`!?\\[\\[${escape(attachmentPath)}(?:\\|[^\\]]*)?\\]\\]`, "g"), () => mark());
 	const key = url ? mediaUrlKey(url) : undefined;
-	const linkUrl = /!?\[(?:[^\]\\]|\\.)*\]\(<?(https?:\/\/[^)\s>]+)>?\)/g;
-	const lines = content.split("\n");
-	const result: string[] = [];
-	for (const line of lines) {
-		let next = line;
-		for (const pattern of patterns) next = next.replace(pattern, "");
-		if (key) next = next.replace(linkUrl, (match: string, target: string) => mediaUrlKey(target) === key ? "" : match);
-		if (next !== line && /^[\s>]*$/.test(next)) continue;
-		result.push(next);
+	if (key) {
+		result = result.replace(/!?\[((?:[^\]\\]|\\.)*)\]\(<?(https?:\/\/[^)\s>]+)>?\)/g, (match: string, text: string, target: string) =>
+			mediaUrlKey(target) === key ? mark(text.replace(/\\(.)/g, "$1")) : match);
 	}
-	return result.join("\n").replace(/(\n>[ \t]*){2,}\n/g, "\n>\n").replace(/\n{3,}/g, "\n\n");
+	return result;
 }
 
 // Whether a property value names the media (its attachment's path or its URL).

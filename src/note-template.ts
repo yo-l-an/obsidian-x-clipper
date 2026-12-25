@@ -258,7 +258,13 @@ function mediaLink(item: MediaResult, settings: XClipperSettings): string {
 function labeled(label: string, value: string): string {
 	return label.trim() ? `**${escapeMarkdown(label.trim())}:** ${value}` : value;
 }
+// What stands in place of a media the user removed, e.g. "*Image 2 (excluded from downloads)*".
+export function excludedMark(label: string, settings: Pick<XClipperSettings, "labels">): string {
+	const note = (settings.labels || DEFAULT_LABELS).mediaExcluded.trim();
+	return `*${escapeMarkdown(`${label}${note ? ` (${note})` : ""}`)}*`;
+}
 function renderMedia(item: MediaResult, settings: XClipperSettings, size?: MediaSizeOptions): string {
+	if (item.excluded) return excludedMark(`${item.kind === "image" ? (settings.labels || DEFAULT_LABELS).image : (settings.labels || DEFAULT_LABELS).video} ${item.index}`, settings);
 	const width = size ? mediaDisplayWidth(item, size) : undefined;
 	if (item.status === "downloaded" && item.localPath) return `![[${item.localPath}${width ? `|${width}` : ""}]]`;
 	if (item.status === "failed") return mediaLink(item, settings);
@@ -512,10 +518,10 @@ const videoThumbnail = (item: SourceMedia | undefined): CoverSource | undefined 
 // The cover from the post's own images or video, if it has any.
 function ownCover(data: CoverData): CoverSource | undefined {
 	const media = [...data.media, ...(data.thread ?? []).flatMap((part) => part.media)];
-	const own = media.filter((item) => item.kind === "image" && !item.quoted);
+	const own = media.filter((item) => item.kind === "image" && !item.quoted && !item.excluded);
 	const image = own.find((item) => item.cover) ?? own[0];
 	if (image) return { from: "media", item: image };
-	return videoThumbnail(media.find((item) => item.kind === "video" && !item.quoted && item.thumbnailUrl));
+	return videoThumbnail(media.find((item) => item.kind === "video" && !item.quoted && !item.excluded && item.thumbnailUrl));
 }
 // Whether the cover would be a link preview's image, if the post's link has one.
 export function coverWantsLinkPreview(data: CoverData, settings: Pick<XClipperSettings, "linkCovers">): boolean {
@@ -526,9 +532,9 @@ export function coverSource(data: CoverData, settings: Pick<XClipperSettings, "l
 	if (own) return own;
 	if (settings.linkCovers && data.post.linkPreview?.imageUrl) return { from: "still", url: data.post.linkPreview.imageUrl, name: "preview" };
 	if (data.quoteCover) return { from: "quote", value: data.quoteCover };
-	const quoted = data.media.find((item) => item.kind === "image" && item.quoted) ?? data.post.media.find((item) => item.kind === "image");
+	const quoted = data.media.find((item) => item.kind === "image" && item.quoted && !item.excluded) ?? data.post.media.find((item) => item.kind === "image" && !item.excluded);
 	if (quoted) return { from: "media", item: quoted };
-	return videoThumbnail([...data.media, ...data.post.media].find((item) => item.kind === "video" && item.thumbnailUrl));
+	return videoThumbnail([...data.media, ...data.post.media].find((item) => item.kind === "video" && !item.excluded && item.thumbnailUrl));
 }
 
 // The [cover] value: a link to the downloaded file, else its URL. Like [media],
@@ -642,11 +648,11 @@ export function renderNote(data: NoteData, settings: XClipperSettings, compiled 
 	]);
 	const counts = new Map<string, number>();
 	for (const kind of ["image", "video"] as const) {
-		values.set(`${kind}_urls`, post.media.filter((item) => item.kind === kind && !item.quoted).map((item) => item.sourceUrl));
+		values.set(`${kind}_urls`, post.media.filter((item) => item.kind === kind && !item.quoted && !item.excluded).map((item) => item.sourceUrl));
 		values.set(`${kind}_paths`, data.media.filter((item) => item.kind === kind && item.status === "downloaded" && item.localPath).map((item) => item.localPath as string));
 		// No media: the property is left out (null) rather than written as 0. The
 		// Markdown body still shows 0 (set below).
-		const count = [post, ...(data.thread ?? []).map((part) => part.post)].flatMap((item) => item.media).filter((item) => item.kind === kind && !item.quoted).length;
+		const count = [post, ...(data.thread ?? []).map((part) => part.post)].flatMap((item) => item.media).filter((item) => item.kind === kind && !item.quoted && !item.excluded).length;
 		counts.set(`${kind}_count`, count);
 		values.set(`${kind}_count`, count || null);
 	}

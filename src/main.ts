@@ -1,6 +1,6 @@
 import { Plugin, Notice, TFile, TFolder, Platform, addIcon, requestUrl, parseYaml, stringifyYaml, moment } from "obsidian";
 import type { WorkspaceLeaf } from "obsidian";
-import { X_ICON_ID, X_ICON_SVG, normalizeSettings, normalizeFolder, normalizeTags, parseManualTags, postTags, record, isValidTag, quotedFolder } from "./constants";
+import { DEFAULT_LABELS, X_ICON_ID, X_ICON_SVG, normalizeSettings, normalizeFolder, normalizeTags, parseManualTags, postTags, record, isValidTag, quotedFolder } from "./constants";
 import type { XClipperSettings } from "./constants";
 import { XClipperSettingTab } from "./settings-tab";
 import { recentNoteTags, vaultTags } from "./tag-suggest";
@@ -13,7 +13,7 @@ import { fetchLinkPreview } from "./link-cover";
 import { registerTabs } from "./tabs";
 import { inBackground, setInBackground, wentToBackground } from "./app-state";
 import { parsePostUrl, postUrlError, fetchPostData, fetchThreadIds } from "./post-source";
-import { EXCLUDED_MEDIA_PROPERTY, attachmentLabel, excludedFrom, excludedKey, isMediaUrl, mediaUrlKey, namesMedia, readExcluded, removeMediaReferences, stillExcluded } from "./excluded-media";
+import { EXCLUDED_MEDIA_PROPERTY, attachmentLabel, excludedFrom, excludedKey, isMediaUrl, mediaUrlKey, namesMedia, readExcluded, replaceMediaReferences, stillExcluded } from "./excluded-media";
 import { ExcludeMediaModal } from "./exclude-media-modal";
 import type { NoteMedia } from "./exclude-media-modal";
 import { capitalize, isPostNotFound, isTemporaryError, noteError, plainReason } from "./errors";
@@ -22,7 +22,7 @@ import { RESUME_DELAY, attachmentsFolder, downloadMedia, downloadStill, existing
 import type { DownloadOptions, ObserveVideo } from "./media";
 import { ClipProgressModal, ClipProgressPanel, downloadNotices } from "./progress";
 import type { ClipProgress } from "./progress";
-import { ERRORS_PROPERTY, compileTemplates, coverSource, coverWantsLinkPreview, dateProperties, renderFileName, renderNote, previewData, noteCover, THREAD_SEPARATOR } from "./note-template";
+import { ERRORS_PROPERTY, excludedMark, compileTemplates, coverSource, coverWantsLinkPreview, dateProperties, renderFileName, renderNote, previewData, noteCover, THREAD_SEPARATOR } from "./note-template";
 import type { CompiledTemplates } from "./note-template";
 import { errorMessage } from "./types";
 import type { NoteData, PostData, PostReference, ThreadPost } from "./types";
@@ -71,11 +71,11 @@ type Started = { id: string; note: TFile; kept: boolean; folders: TFolder[]; opt
 // A pending note is tried again at most this many times until Obsidian restarts.
 const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
 
-// The post and its thread without the media the user removed from the note.
+// The post and its thread, the media the user removed from the note marked excluded.
 function withoutExcluded<Part extends { post: PostData }>(post: PostData, thread: Part[], excluded: readonly string[]): { post: PostData; thread: Part[] } {
 	if (!excluded.length) return { post, thread };
 	const isExcluded = excludedFrom(excluded);
-	const keep = (item: PostData): PostData => ({ ...item, media: item.media.filter((media) => !isExcluded(item.id, media)) });
+	const keep = (item: PostData): PostData => ({ ...item, media: item.media.map((media) => isExcluded(item.id, media) ? { ...media, excluded: true } : media) });
 	return { post: keep(post), thread: thread.map((part) => ({ ...part, post: keep(part.post) })) };
 }
 
@@ -585,11 +585,17 @@ export default class XClipperPlugin extends Plugin {
 		if (!key) return;
 		const label = target.attachment ? attachmentLabel(target.attachment.basename) : "Media";
 		const notes = [...new Set([...from, ...target.attachment ? this.notesShowing(target.attachment) : await this.notesLinking(key)])];
+		// In its place, a mark like the one an update writes: "*Image 2 (excluded from downloads)*".
+		const labels = this.settings.labels || DEFAULT_LABELS;
+		const failed = labels.downloadFailed.trim();
+		const mark = (linkText?: string): string => excludedMark(linkText !== undefined
+			? (failed ? linkText.replace(` (${failed})`, "") : linkText).trim() || label
+			: target.attachment ? attachmentLabel(target.attachment.basename, labels) : label, this.settings);
 		try {
 			for (const note of notes) {
 				await this.app.vault.process(note, (content) => {
 					const frontmatter = FRONTMATTER.exec(content)?.[0] ?? "";
-					return frontmatter + removeMediaReferences(content.slice(frontmatter.length), path, target.url);
+					return frontmatter + replaceMediaReferences(content.slice(frontmatter.length), path, target.url, mark);
 				});
 				await this.app.fileManager.processFrontMatter(note, (frontmatter: Record<string, unknown>) => {
 					for (const [name, value] of Object.entries(frontmatter)) {

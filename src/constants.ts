@@ -52,6 +52,7 @@ export interface NoteLabels {
 	image: string;
 	video: string;
 	downloadFailed: string;
+	mediaExcluded: string;
 	posted: string;
 	replyingTo: string;
 	quoteLink: string;
@@ -65,7 +66,7 @@ export interface NoteLabels {
 export const DEFAULT_LABELS: NoteLabels = {
 	title: "Post by [author_name]", articleTitle: "[article_title]", fileName: "[post_text:80]", articleFileName: "[article_title]",
 	author: "Author", original: "Original Tweet", originalLink: "View on X", saved: "Saved",
-	image: "Image", video: "Video", downloadFailed: "download failed",
+	image: "Image", video: "Video", downloadFailed: "download failed", mediaExcluded: "excluded from downloads",
 	posted: "Posted", replyingTo: "Replying to", quoteLink: "View post", communityNote: "Community note",
 	stats: "[likes] likes · [reposts] reposts · [replies] replies · [views] views",
 	poll: "Poll", pollVotes: "votes",

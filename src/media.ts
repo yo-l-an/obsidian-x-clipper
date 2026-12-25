@@ -158,7 +158,7 @@ export async function downloadMedia(post: PostData, settings: XClipperSettings, 
 	const createdFiles: TFile[] = [];
 	const folder = attachmentsFolder(settings);
 	for (const item of post.media) {
-		if (!(item.kind === "image" ? settings.downloadImages : settings.downloadVideos)) { items.push({ ...item, status: "skipped" }); continue; }
+		if (item.excluded || !(item.kind === "image" ? settings.downloadImages : settings.downloadVideos)) { items.push({ ...item, status: "skipped" }); continue; }
 		const base = `${folder}/post_${post.id}_${item.kind}_${item.index}`;
 		if (item.kind === "image" ? options.keep?.images : options.keep?.videos) {
 			const kept = existingFile(base, replaceable);

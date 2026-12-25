@@ -793,10 +793,12 @@ test('excluded media: keys from attachment names and X URLs, references removed 
 	assert.equal(excluded('2', { kind: 'image', index: 2, sourceUrl: 'https://pbs.twimg.com/media/b.jpg' }), false, 'another post of the thread');
 	assert.equal(excluded('1', { kind: 'video', index: 1, sourceUrl: 'https://video.twimg.com/ext_tw_video/77/pu/vid/b.mp4' }), true, 'same video, other quality');
 	assert.equal(h.isMediaUrl('https://pbs.twimg.com/profile_images/1/a_400x400.jpg'), false);
-	const text = 'Text\n\n![[Saved/X/attachments/post_1_image_1.jpg|300]]\n\n[Image 2 \\(download failed\\)](<https://pbs.twimg.com/media/b?name=orig>)\n\n> quote\n>\n> ![[Saved/X/attachments/post_1_image_3.jpg]]\n>\n> end';
-	assert.equal(h.removeMediaReferences(text, 'Saved/X/attachments/post_1_image_1.jpg', undefined), 'Text\n\n[Image 2 \\(download failed\\)](<https://pbs.twimg.com/media/b?name=orig>)\n\n> quote\n>\n> ![[Saved/X/attachments/post_1_image_3.jpg]]\n>\n> end');
-	assert.equal(h.removeMediaReferences(text, undefined, 'https://pbs.twimg.com/media/b.jpg'), 'Text\n\n![[Saved/X/attachments/post_1_image_1.jpg|300]]\n\n> quote\n>\n> ![[Saved/X/attachments/post_1_image_3.jpg]]\n>\n> end');
-	assert.equal(h.removeMediaReferences(text, 'Saved/X/attachments/post_1_image_3.jpg', undefined), 'Text\n\n![[Saved/X/attachments/post_1_image_1.jpg|300]]\n\n[Image 2 \\(download failed\\)](<https://pbs.twimg.com/media/b?name=orig>)\n\n> quote\n>\n> end');
+	const text = 'Text\n\n![[Saved/X/attachments/post_1_image_1.jpg|300]]\n\n[Image 2 \\(download failed\\)](<https://pbs.twimg.com/media/b?name=orig>)\n\n> ![[Saved/X/attachments/post_1_image_3.jpg]]';
+	const mark = linkText => `*${linkText ?? 'Image'} (excluded)*`;
+	assert.equal(h.replaceMediaReferences(text, 'Saved/X/attachments/post_1_image_1.jpg', undefined, mark), 'Text\n\n*Image (excluded)*\n\n[Image 2 \\(download failed\\)](<https://pbs.twimg.com/media/b?name=orig>)\n\n> ![[Saved/X/attachments/post_1_image_3.jpg]]');
+	assert.equal(h.replaceMediaReferences(text, undefined, 'https://pbs.twimg.com/media/b.jpg', mark), 'Text\n\n![[Saved/X/attachments/post_1_image_1.jpg|300]]\n\n*Image 2 (download failed) (excluded)*\n\n> ![[Saved/X/attachments/post_1_image_3.jpg]]');
+	assert.equal(h.replaceMediaReferences(text, 'Saved/X/attachments/post_1_image_3.jpg', undefined, mark).split('\n').at(-1), '> *Image (excluded)*', 'inside a quote');
+	assert.equal(h.excludedMark('Video 2', { labels: { ...h.DEFAULT_LABELS, mediaExcluded: '' } }), '*Video 2*');
 });
 
 test('removing a media from a post: gone from the note, its file trashed, and never downloaded again', async () => {
@@ -828,6 +830,7 @@ test('removing a media from a post: gone from the note, its file trashed, and ne
 	assert.equal(h.notices.at(-1), "Image 1 removed from 2 notes. It won't be downloaded again for these posts.");
 	await plugin.excludeMedia([saved], { url: 'https://pbs.twimg.com/media/second.jpg?name=orig' });
 	assert(!saved.content.includes(first.path) && !saved.content.includes('media/second'), saved.content);
+	assert(saved.content.includes('*Image 1 (excluded from downloads)*') && saved.content.includes('*Image 2 (excluded from downloads)*'), saved.content);
 	assert(!h.vault.getAbstractFileByPath(first.path), 'its file is trashed');
 	assert.deepEqual(plain(h.frontmatter(saved.content).excluded_media), [`post_${id}_image_1`, 'second']);
 	assert.equal(h.notices.at(-1), "Media removed from 2 notes. It won't be downloaded again for these posts.");
@@ -843,6 +846,8 @@ test('removing a media from a post: gone from the note, its file trashed, and ne
 	assert.deepEqual(fetched, []);
 	assert.deepEqual(plain(h.frontmatter(saved.content).excluded_media), [`post_${id}_image_1`, 'second']);
 	assert(!/post_1001_image|media\/(first|second)/.test(saved.content.replace(/^---[\s\S]*?---/, '')), saved.content);
+	const marks = saved.content.match(/\*Image \d \(excluded from downloads\)\*/g);
+	assert.deepEqual(plain(marks), ['*Image 1 (excluded from downloads)*', '*Image 2 (excluded from downloads)*'], 'the update writes the same marks');
 	assert.equal('errors' in h.frontmatter(saved.content), false, 'the failed download is no longer an error');
 	// Taken out of the list: downloaded again by the next update.
 	await h.app.fileManager.processFrontMatter(saved, data => { data.excluded_media = ['second']; });

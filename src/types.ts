@@ -5,6 +5,8 @@ export interface SourceMedia {
 	index: number;
 	width?: number;
 	height?: number;
+	/** Removed from the note by the user (excluded_media): never downloaded, shown as a text mark. */
+	excluded?: boolean;
 	/** Media of the quoted post, shown inside [quote_block] rather than [media]. */
 	quoted?: boolean;
 	/** X Article media placed inside the article text rather than in [media]. */
