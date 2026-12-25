@@ -855,3 +855,13 @@ test('removing a media from a post: gone from the note, its file trashed, and ne
 	assert.deepEqual(fetched.map(url => url.match(/media\/(\w+)/)[1]), ['first']);
 	assert(saved.content.includes(`![[Saved/X/attachments/post_${id}_image_1.jpg]]`));
 });
+
+test('post links are accepted without "https://" or "www."', () => {
+	const h = harness();
+	for (const link of ['x.com/alice/status/1', 'www.x.com/alice/status/1', 'twitter.com/alice/status/1', 'mobile.twitter.com/alice/status/1', '//x.com/alice/status/1', 'http://x.com/alice/status/1']) {
+		assert.equal(h.parsePostUrl(link)?.statusId, '1', link);
+	}
+	assert.equal(h.parsePostUrl('example.com/alice/status/1'), null);
+	assert.deepEqual(plain(h.parsePostUrls('x.com/alice/status/1 www.twitter.com/bob/status/2')), ['https://x.com/alice/status/1', 'https://www.twitter.com/bob/status/2']);
+	assert.equal(h.protocolPostUrl({ text: 'Worth reading x.com/alice/status/3.' }), 'https://x.com/alice/status/3');
+});

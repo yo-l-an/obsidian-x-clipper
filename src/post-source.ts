@@ -6,9 +6,15 @@ import { isNetworkError } from "./errors";
 import { errorMessage, type LinkPreview, type Poll, type PostData, type PostReference, type SourceMedia, type Translation } from "./types";
 
 const POST_HOSTS = new Set(["x.com", "www.x.com", "mobile.x.com", "m.x.com", "twitter.com", "www.twitter.com", "mobile.twitter.com", "m.twitter.com"]);
+// A pasted link with its "https://" added when it was left out
+// ("x.com/…", "www.x.com/…", "twitter.com/…").
+export function withScheme(input: string): string {
+	const text = input.trim().replace(/^\/\//, "");
+	return /^[a-z][a-z0-9+.-]*:/i.test(text) && !/^(?:www\.|mobile\.|m\.)?(?:x|twitter)\.com(?:[/:]|$)/i.test(text) ? text : `https://${text}`;
+}
 export function parsePostUrl(input: string): PostReference | null {
 	try {
-		const url = new URL(input.trim());
+		const url = new URL(withScheme(input));
 		if (!["https:", "http:"].includes(url.protocol) || !POST_HOSTS.has(url.hostname) || url.username || url.password || url.port) return null;
 		// x.com/<user>/article/<id> uses the post ID like a status link; x.com/i/article/<id>
 		// uses an internal article ID that cannot be looked up (see postUrlError).
@@ -36,7 +42,7 @@ export function parsePostUrls(input: string): string[] {
 		if (!reference) throw new Error(links.length > 1 ? `${postUrlError(link)} (${link})` : postUrlError(link));
 		if (seen.has(reference.statusId)) continue;
 		seen.add(reference.statusId);
-		urls.push(link);
+		urls.push(withScheme(link));
 	}
 	return urls;
 }

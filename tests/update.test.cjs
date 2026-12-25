@@ -441,3 +441,19 @@ test('"Remove media from this post" also lists the media of the quoted post\'s n
 	assert.deepEqual(plain(h.frontmatter(quoted.content).excluded_media), ['post_40_image_1']);
 	assert(!('excluded_media' in h.frontmatter(main.content)));
 });
+
+test('a saved post is found by its link before anything is fetched, alone or in a batch', async () => {
+	const { h, plugin } = await saved();
+	const fetched = []; const request = h.request;
+	h.setRequest(async options => { fetched.push(options.url); return request(options); });
+	let asked = 0;
+	plugin.askToUpdateExisting = async () => { asked++; assert.deepEqual(fetched, [], 'asked before any request'); return false; };
+	await plugin.clipPost('x.com/alice/status/42', false, '');
+	assert.equal(asked, 1); assert.deepEqual(fetched, []);
+	assert.equal(h.notices.at(-1), 'This post is already saved. The existing note was kept unchanged.');
+	// A batch: one answer for the saved posts, then only the new one is fetched.
+	await plugin.clipPosts(['https://x.com/alice/status/42', 'www.x.com/bob/status/43', 'twitter.com/dave/status/44'], false, '');
+	assert.equal(asked, 2);
+	assert(fetched.length && fetched.every(url => url.includes('/44')), fetched.join('\n'));
+	assert.match(h.notices.find(n => /already saved, skipped/.test(n)), /2 already saved, skipped/);
+});

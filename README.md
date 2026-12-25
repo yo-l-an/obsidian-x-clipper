@@ -159,6 +159,8 @@ Second post of the thread, translated too.
 
 - **Options** (closed): **Clip whole thread**, **Translation first** (with translations on) and **Open after saving**, in a collapsible section like the update dialog's. Its summary lists the options that are on.
 - **Several links at once,** one per line. All posts are fetched first, then one t.co question and one "already saved" question cover the whole batch, and one notice sums up the result.
+- **Already saved posts are found at once:** before fetching anything, the links are matched against the saved notes, so the "already saved" question comes right away. If you keep the existing notes, nothing is fetched for them. A link that only turns out to be saved once fetched (e.g. a later post of a saved thread) is still asked about after fetching.
+- **Links without `https://` or `www.`:** `x.com/username/status/…`, `www.x.com/…`, `twitter.com/…` and `mobile.twitter.com/…` are accepted, in the dialog and in shared text.
 - **Tags** start empty each time. Under the field: the tags you typed last, then the tags of the 5 latest notes in the posts folder (newest first, by `date_saved`, else by file creation), then your most used tags. Read from the notes, the suggestions come back after a settings reset.
 - **Failed links** open the dialog again to retry, with the tags you chose.
 - **Same tag field as the share dialog** (placeholder `#tag #here`, suggestions, recent tags, Enter). **Tag suggestions:** while you type in **Tags**, the vault's existing tags are suggested, most used first. Picking one completes the word being typed.

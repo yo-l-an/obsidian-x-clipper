@@ -12,7 +12,7 @@ import { expandShortLinks, findShortLinks } from "./short-links";
 import { fetchLinkPreview } from "./link-cover";
 import { registerTabs } from "./tabs";
 import { inBackground, setInBackground, wentToBackground } from "./app-state";
-import { parsePostUrl, postUrlError, fetchPostData, fetchThreadIds } from "./post-source";
+import { parsePostUrl, postUrlError, fetchPostData, fetchThreadIds, withScheme } from "./post-source";
 import { EXCLUDED_MEDIA_PROPERTY, attachmentLabel, excludedFrom, excludedKey, isMediaUrl, mediaUrlKey, namesMedia, readExcluded, replaceMediaReferences, stillExcluded } from "./excluded-media";
 import { ExcludeMediaModal } from "./exclude-media-modal";
 import type { NoteMedia } from "./exclude-media-modal";
@@ -756,9 +756,20 @@ export default class XClipperPlugin extends Plugin {
 	// them all, then the notes are saved. A single link behaves like clipPost; with
 	// several, routine notices are replaced by one summary and the failed links are returned.
 	// `translationFirst`: the clip dialog's choice; the setting otherwise.
-	async clipPosts(urls: string[], shouldOpen: boolean, tags: string, progress?: ClipProgress, thread = false, translationFirst?: boolean): Promise<string[]> {
-		if (urls.length === 1) { await this.clipPost(urls[0], shouldOpen, tags, thread, progress, translationFirst); return []; }
+	async clipPosts(links: string[], shouldOpen: boolean, tags: string, progress?: ClipProgress, thread = false, translationFirst?: boolean): Promise<string[]> {
+		if (links.length === 1) { await this.clipPost(links[0], shouldOpen, tags, thread, progress, translationFirst); return []; }
 		const started = Date.now();
+		let urls = links.map(withScheme);
+		// Posts saved before are found by their links at once: one answer for all of
+		// them, before anything is fetched.
+		const known = await this.savedNotesOf(urls);
+		const skipped: TFile[] = [];
+		if (known.size && !await this.askToUpdateExisting([...known.values()], true)) {
+			skipped.push(...known.values());
+			for (const [url, note] of known) await this.mergeQuotedCopy(url, note);
+			urls = urls.filter((url) => !known.has(url));
+		}
+		const confirmed = new Set(known.values());
 		const templates = translationFirst === undefined ? undefined : this.clipSettings({ translationFirst });
 		const report = progress ?? downloadNotices();
 		parseManualTags(tags);
@@ -784,7 +795,7 @@ export default class XClipperPlugin extends Plugin {
 				}
 			}
 			// One answer for every already saved post of the batch.
-			const saved = clips.filter((clip) => clip.existing);
+			const saved = clips.filter((clip) => clip.existing && !confirmed.has(clip.existing));
 			if (saved.length && !await this.askToUpdateExisting(saved.flatMap((clip) => clip.existing ? [clip.existing] : []), true)) {
 				for (const clip of saved) {
 					if (clip.existing) files.push(clip.existing);
@@ -812,7 +823,9 @@ export default class XClipperPlugin extends Plugin {
 			// Stopped by an unexpected error: what is left stays pending.
 			for (const started of tracked.values()) if (started) this.active.delete(started.id);
 		}
-		const parts = [`Saved ${files.length - existing - updated} of ${urls.length - duplicates} posts.`];
+		files.push(...skipped);
+		existing += skipped.length;
+		const parts = [`Saved ${files.length - existing - updated} of ${links.length - duplicates} posts.`];
 		if (duplicates) parts.push(`${duplicates} ${duplicates === 1 ? "link was" : "links were"} part of a thread already in the batch.`);
 		if (updated) parts.push(`${updated} updated.`);
 		if (existing) parts.push(`${existing} already saved, skipped.`);
@@ -820,12 +833,21 @@ export default class XClipperPlugin extends Plugin {
 		if (failed.length) parts.push(`${failed.length} failed: ${failed.map((item) => `${item.url} (${item.error})`).join("; ")}`);
 		new Notice(parts.join(" "), failed.length ? 0 : undefined);
 		await this.afterSave(files, { ...this.settings, postsFolder: normalizeFolder(this.settings.postsFolder) }, shouldOpen, started);
-		const order = new Map(urls.map((url, index) => [url, index]));
+		const order = new Map(links.map(withScheme).map((url, index) => [url, index]));
 		return failed.map((item) => item.url).sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
 	}
 
-	async clipPost(url: string, shouldOpen: boolean, tags: string, thread = false, progress?: ClipProgress, translationFirst?: boolean): Promise<void> {
+	async clipPost(link: string, shouldOpen: boolean, tags: string, thread = false, progress?: ClipProgress, translationFirst?: boolean): Promise<void> {
 		const started = Date.now();
+		const url = withScheme(link);
+		// A post saved before is found by its link at once, before anything is fetched.
+		const known = (await this.savedNotesOf([url])).get(url);
+		if (known && !await this.askToUpdateExisting([known])) {
+			await this.mergeQuotedCopy(url, known);
+			new Notice("This post is already saved. The existing note was kept unchanged.");
+			await this.afterSave([known], { ...this.settings, postsFolder: normalizeFolder(this.settings.postsFolder) }, shouldOpen, started);
+			return;
+		}
 		const report = progress ?? downloadNotices();
 		report({ type: "fetch", index: 1, count: 1 });
 		const note = await this.startNote(url, tags, { thread, translationFirst });
@@ -833,7 +855,8 @@ export default class XClipperPlugin extends Plugin {
 		try { result = await this.prepareClip(url, tags, undefined, thread, translationFirst === undefined ? undefined : this.clipSettings({ translationFirst }), note); }
 		catch (error) { await this.endNote(note, { error }); throw error; }
 		try {
-			if (result.existing && !await this.askToUpdateExisting([result.existing])) {
+			// Found only once fetched (e.g. a later post of a saved thread).
+			if (result.existing && result.existing !== known && !await this.askToUpdateExisting([result.existing])) {
 				await this.endNote(note, { drop: true });
 				new Notice("This post is already saved. The existing note was kept unchanged.");
 				await this.afterSave([result.existing], result.settings, shouldOpen, started);
@@ -858,6 +881,29 @@ export default class XClipperPlugin extends Plugin {
 	// (see resumePending). A pending note of the same post left from before is
 	// used again. None for a post being clipped already, or already saved.
 	// `choices` that differ from the settings are written in its pending_options.
+	// A saved post that also has an older copy in "quoted": the copy is merged into it.
+	private async mergeQuotedCopy(url: string, note: TFile): Promise<void> {
+		const id = parsePostUrl(url)?.statusId;
+		const settings = { ...this.settings, postsFolder: normalizeFolder(this.settings.postsFolder) };
+		const quotedCopy = id ? await this.findExisting(id, quotedFolder(settings.postsFolder)) : undefined;
+		if (!quotedCopy) return;
+		new Notice("This post was also saved as a quoted post; its quoted copy is replaced by the clipped note.");
+		await this.upgradeQuotedNote(quotedCopy, note, settings);
+	}
+
+	// The saved notes (not pending) of the posts these links point to, by link.
+	private async savedNotesOf(urls: string[]): Promise<Map<string, TFile>> {
+		const found = new Map<string, TFile>();
+		const folder = normalizeFolder(this.settings.postsFolder);
+		for (const url of urls) {
+			const id = parsePostUrl(url)?.statusId;
+			if (!id || this.active.has(id) || this.inProgress.has(id)) continue;
+			const note = await this.findExisting(id, folder);
+			if (note && !this.isPendingNote(note)) found.set(url, note);
+		}
+		return found;
+	}
+
 	private async startNote(url: string, tags: string, choices: ClipOptions): Promise<Started | undefined> {
 		const reference = parsePostUrl(url);
 		if (!reference || this.active.has(reference.statusId) || this.inProgress.has(reference.statusId)) return undefined;
