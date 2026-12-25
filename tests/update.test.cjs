@@ -124,7 +124,7 @@ test('saved notes: found by post_url or file name, threads recognized', async ()
 	add('Saved/X/c.md', '---\npost_url: https://x.com/carol/status/3\n---\n<div class="x-clipper-thread-separator">·</div>');
 	add('Saved/X/notes.md', 'A note of my own');
 	add('Saved/X/d.md', '---\npost_url: https://x.com/dave/status/4\nauthor_handle: "@Dave_X"\n---\nText');
-	assert.deepEqual(plain((await plugin.savedNotes('Saved/X', false)).map(n => [n.file.name, n.url, n.thread, n.facts.author])), [
+	assert.deepEqual(plain((await plugin.withThreads(await plugin.savedNotes('Saved/X', false))).map(n => [n.file.name, n.url, n.thread, n.facts.author])), [
 		['a.md', 'https://x.com/alice/status/1', true, 'alice'], ['c.md', 'https://x.com/carol/status/3', true, 'carol'], ['d.md', 'https://x.com/dave/status/4', false, '@Dave_X'], ['Some post (2).md', 'https://x.com/i/status/2', false, null],
 	]);
 });
@@ -456,4 +456,20 @@ test('a saved post is found by its link before anything is fetched, alone or in 
 	assert.equal(asked, 2);
 	assert(fetched.length && fetched.every(url => url.includes('/44')), fetched.join('\n'));
 	assert.match(h.notices.find(n => /already saved, skipped/.test(n)), /2 already saved, skipped/);
+});
+
+test('lookups of saved notes during a clip or update: one scan, then an index that lookups made at the same time share', async () => {
+	const { h, plugin } = await saved();
+	let listings = 0; const list = h.vault.getMarkdownFiles; h.vault.getMarkdownFiles = () => { listings++; return list(); };
+	const found = await plugin.withNoteIndex(async () => {
+		const first = await plugin.findExisting('42', 'Saved/X');
+		const rest = await Promise.all(['43', '42', '99', '43'].map(id => plugin.findExisting(id, 'Saved/X')));
+		// A note the plugin creates meanwhile is found too.
+		const created = await plugin.savePostAsNote('New post.md', 'Saved/X', '---\npost_url: https://x.com/dave/status/77\n---\nNew');
+		return [first, ...rest, await plugin.findExisting('77', 'Saved/X'), created];
+	});
+	assert.deepEqual(found.map(file => file?.basename), ['My take v1', 'Also this v1', 'My take v1', undefined, 'Also this v1', 'New post', 'New post']);
+	assert.equal(listings, 2, 'a scan, then one listing for the index');
+	assert.equal(plugin.noteIndex, undefined, 'dropped once done');
+	assert.equal((await plugin.findExisting('77', 'Saved/X'))?.basename, 'New post');
 });

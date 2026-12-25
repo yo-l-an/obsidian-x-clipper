@@ -222,6 +222,7 @@ Second post of the thread, translated too.
 
 ### Other
 
+- **Faster with large vaults:** a clip, a batch, an update or the finishing of pending notes now lists the posts folder once and then looks notes up in an index, instead of going through the whole vault each time it checks whether a post (or its quoted post) is already saved. The index lives only while that work runs; notes the plugin creates meanwhile are added to it. Opening **Update saved posts** no longer reads every saved note to tell threads apart: only the notes chosen for the update are read. On a test vault of 4,000 saved posts and 6,000 other notes, a batch of 20 clips went from 80 vault listings to 4 (426 to 49 ms), an update of 200 posts from 602 listings and 4,200 file reads to 6 listings and 400 reads (588 to 124 ms), and opening the update dialog from 4,000 file reads to none. `npm run bench` runs these measurements.
 - **Clip from other apps** with a link, for example from share sheets or Shortcuts:
 
   ```text
@@ -508,7 +509,7 @@ The editor uses one preview note with generic landscape and portrait cards. They
 
 ## Development
 
-Development requires Node.js 20.19+, 22.13+, or 24+. Use `npm ci`, `npm test`, `npm run lint`, and `npm run build`. Tests run in memory with Obsidian API stand-ins. They do not access X, write notes, or change user settings. Production adds no new runtime dependencies. Lint runs the official `eslint-plugin-obsidianmd` recommended rules with type information and fails on warnings as well as errors. It is read-only; use `npm run lint:fix` explicitly for fixes. Build writes main.js and an unpacked Release directory; release.mjs does not create a ZIP.
+Development requires Node.js 20.19+, 22.13+, or 24+. Use `npm ci`, `npm test`, `npm run lint`, and `npm run build`; `npm run bench` measures the plugin's local work on a large in-memory vault (set its size with `SAVED`, `OTHER`, `UPDATE` and `RUNS`). Tests run in memory with Obsidian API stand-ins. They do not access X, write notes, or change user settings. Production adds no new runtime dependencies. Lint runs the official `eslint-plugin-obsidianmd` recommended rules with type information and fails on warnings as well as errors. It is read-only; use `npm run lint:fix` explicitly for fixes. Build writes main.js and an unpacked Release directory; release.mjs does not create a ZIP.
 
 Automated coverage includes both API formats, template validation and YAML types, all download/skip combinations, note preservation, rollback through FileManager, settings loading, clipboard failures and tag UI state. Compatibility tests also cover settings-search indexing without side effects, retained editor leaves, window-timer cleanup, Unicode tags and control characters. Native Obsidian behavior, the minimum supported app version, mobile memory limits and remote rendering still require device testing.
 

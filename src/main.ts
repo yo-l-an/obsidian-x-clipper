@@ -114,6 +114,13 @@ export default class XClipperPlugin extends Plugin {
 	// While saved posts are updated: what was fetched from X, by post ID, so that
 	// fetching ahead (in parallel) and saving (one note after the other) share it.
 	private fetched?: { posts: Map<string, Promise<PostData>>; threads: Map<string, Promise<string[]>> };
+	// The saved notes by post ID, per folder, while a clip, a batch or an update
+	// runs: the folder is listed once instead of at every lookup. The plugin's
+	// own new notes are added to it; a note gone meanwhile is skipped.
+	// A folder's first lookup is a plain scan, which stops at the note found; the
+	// folder is indexed from its second one.
+	private noteIndex?: Map<string, Promise<Map<string, TFile[]>> | "scanned">;
+	private noteIndexUsers = 0;
 	private templateModal?: TemplateEditorModal;
 	private openingEditor = false;
 
@@ -310,21 +317,64 @@ export default class XClipperPlugin extends Plugin {
 	}
 
 	private async findExisting(id: string, folder: string, skip?: TFile): Promise<TFile | undefined> {
+		const key = folder || "/";
+		const here = (file: TFile): boolean => file !== skip && file.parent?.path === key && this.app.vault.getAbstractFileByPath(file.path) === file;
+		const known = this.noteIndex?.get(key);
+		if (this.noteIndex && known) {
+			// Built once: lookups made meanwhile wait for it.
+			let built = known;
+			if (built === "scanned") { built = this.indexFolder(key); this.noteIndex.set(key, built); }
+			for (const file of (await built).get(id) ?? []) if (here(file) && await this.notePostId(file) === id) return file;
+			return undefined;
+		}
+		this.noteIndex?.set(key, "scanned");
 		const idSuffix = new RegExp(`\\(${id}\\)(?: \\d+)?\\.md$`);
 		for (const file of this.app.vault.getMarkdownFiles()) {
-			if (file === skip || file.parent?.path !== (folder || "/")) continue;
-			const metadata: unknown = this.app.metadataCache.getFileCache(file)?.frontmatter;
-			let url = record(metadata).post_url;
-			if (typeof url !== "string" && idSuffix.test(file.name)) {
-				const content = await this.app.vault.cachedRead(file);
-				const match = content.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
-				if (match) { try { url = record(parseYaml(match[1]) as unknown).post_url; } catch { /* Malformed frontmatter: rely on the file name. */ } }
-			}
-			if (typeof url === "string") {
-				if (parsePostUrl(url)?.statusId === id) return file;
-			} else if (idSuffix.test(file.name)) return file;
+			// Only notes whose name or link holds the ID are looked at closely.
+			if (file.parent?.path !== key || (!file.name.includes(id) && !this.postUrl(file)?.includes(id)) || !here(file)) continue;
+			if (await this.notePostId(file, idSuffix.test(file.name)) === id) return file;
 		}
 		return undefined;
+	}
+
+	// The folder's notes by the post ID their link or name holds (checked by
+	// findExisting for the note it returns).
+	private async indexFolder(key: string): Promise<Map<string, TFile[]>> {
+		const byId = new Map<string, TFile[]>();
+		const add = (id: string | undefined, file: TFile): void => { if (id) byId.set(id, [...byId.get(id) ?? [], file]); };
+		for (const file of this.app.vault.getMarkdownFiles()) {
+			if (file.parent?.path !== key) continue;
+			const url = this.postUrl(file);
+			add(url ? /\/(?:status|article)\/(\d+)/.exec(url)?.[1] : undefined, file);
+			const named = /\((\d+)\)(?: \d+)?\.md$/.exec(file.name)?.[1];
+			if (named && !url?.includes(named)) add(named, file);
+		}
+		return byId;
+	}
+
+	private postUrl(file: TFile): string | undefined {
+		const url = record(this.app.metadataCache.getFileCache(file)?.frontmatter).post_url;
+		return typeof url === "string" ? url : undefined;
+	}
+
+	// The post a note is of: its post_url property, else the post ID at the end
+	// of its file name ("… (ID).md"). Such a note is read when Obsidian has not
+	// indexed its properties yet. `content`: the note's text, when known.
+	private async notePostId(file: TFile, named = /\(\d+\)(?: \d+)?\.md$/.test(file.name), content?: string): Promise<string | undefined> {
+		let url = record(this.app.metadataCache.getFileCache(file)?.frontmatter).post_url;
+		if (typeof url !== "string" && (named || content !== undefined)) {
+			const match = (content ?? await this.app.vault.cachedRead(file)).match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
+			if (match) { try { url = record(parseYaml(match[1]) as unknown).post_url; } catch { /* Malformed frontmatter: rely on the file name. */ } }
+		}
+		if (typeof url === "string") return parsePostUrl(url)?.statusId ?? undefined;
+		return /\((\d+)\)(?: \d+)?\.md$/.exec(file.name)?.[1];
+	}
+
+	// Runs `work` with the saved notes indexed (see noteIndex).
+	private async withNoteIndex<T>(work: () => Promise<T>): Promise<T> {
+		if (!this.noteIndexUsers++) this.noteIndex = new Map();
+		try { return await work(); }
+		finally { if (!--this.noteIndexUsers) this.noteIndex = undefined; }
 	}
 
 	// After an update, gives the note the file name a new clip would get, in the
@@ -349,8 +399,15 @@ export default class XClipperPlugin extends Plugin {
 			const fileName = suffix ? `${name.slice(0, -3)} ${suffix}.md` : name;
 			const path = folder ? `${folder}/${fileName}` : fileName;
 			if (this.app.vault.getAbstractFileByPath(path)) continue;
-			try { return await this.app.vault.create(path, content); }
-			catch (error) { if (!this.app.vault.getAbstractFileByPath(path)) throw error; }
+			let file: TFile;
+			try { file = await this.app.vault.create(path, content); }
+			catch (error) { if (!this.app.vault.getAbstractFileByPath(path)) throw error; continue; }
+			const built = this.noteIndex?.get(file.parent?.path ?? "/");
+			if (built && built !== "scanned") {
+				const [byId, id] = await Promise.all([built, this.notePostId(file, false, content)]);
+				if (id) byId.set(id, [...byId.get(id) ?? [], file]);
+			}
+			return file;
 		}
 		throw new Error("Could not find an unused note filename");
 	}
@@ -756,7 +813,8 @@ export default class XClipperPlugin extends Plugin {
 	// them all, then the notes are saved. A single link behaves like clipPost; with
 	// several, routine notices are replaced by one summary and the failed links are returned.
 	// `translationFirst`: the clip dialog's choice; the setting otherwise.
-	async clipPosts(links: string[], shouldOpen: boolean, tags: string, progress?: ClipProgress, thread = false, translationFirst?: boolean): Promise<string[]> {
+	async clipPosts(links: string[], shouldOpen: boolean, tags: string, progress?: ClipProgress, thread = false, translationFirst?: boolean): Promise<string[]> { return this.withNoteIndex(() => this.clipPostsNow(links, shouldOpen, tags, progress, thread, translationFirst)); }
+	private async clipPostsNow(links: string[], shouldOpen: boolean, tags: string, progress?: ClipProgress, thread = false, translationFirst?: boolean): Promise<string[]> {
 		if (links.length === 1) { await this.clipPost(links[0], shouldOpen, tags, thread, progress, translationFirst); return []; }
 		const started = Date.now();
 		let urls = links.map(withScheme);
@@ -837,7 +895,8 @@ export default class XClipperPlugin extends Plugin {
 		return failed.map((item) => item.url).sort((a, b) => (order.get(a) ?? 0) - (order.get(b) ?? 0));
 	}
 
-	async clipPost(link: string, shouldOpen: boolean, tags: string, thread = false, progress?: ClipProgress, translationFirst?: boolean): Promise<void> {
+	async clipPost(link: string, shouldOpen: boolean, tags: string, thread = false, progress?: ClipProgress, translationFirst?: boolean): Promise<void> { return this.withNoteIndex(() => this.clipPostNow(link, shouldOpen, tags, thread, progress, translationFirst)); }
+	private async clipPostNow(link: string, shouldOpen: boolean, tags: string, thread = false, progress?: ClipProgress, translationFirst?: boolean): Promise<void> {
 		const started = Date.now();
 		const url = withScheme(link);
 		// A post saved before is found by its link at once, before anything is fetched.
@@ -955,7 +1014,8 @@ export default class XClipperPlugin extends Plugin {
 	// starts), or stopped by a passing problem (when it is back in the foreground).
 	// Quietly, without opening anything; a notice says when they are done. Each
 	// note is tried again at most PENDING_ATTEMPTS times until Obsidian restarts.
-	async resumePending(): Promise<void> {
+	async resumePending(): Promise<void> { return this.withNoteIndex(() => this.resumePendingNow()); }
+	private async resumePendingNow(): Promise<void> {
 		if (this.resumingPending || this.updatingSavedPosts) return;
 		this.resumingPending = true;
 		const failed: string[] = [];
@@ -1023,12 +1083,21 @@ export default class XClipperPlugin extends Plugin {
 			const id = file.name.match(/\((\d+)\)(?: \d+)?\.md$/)?.[1];
 			const url = property ?? (id ? `https://x.com/i/status/${id}` : undefined);
 			if (!url) continue;
-			const thread = Number(frontmatter.thread_count) > 1 || (await this.app.vault.cachedRead(file)).includes(THREAD_SEPARATOR);
+			// Only the notes chosen for an update are read to tell (see withThreads).
+			const thread = Number(frontmatter.thread_count) > 1;
 			const handle = typeof frontmatter.author_handle === "string" && frontmatter.author_handle.trim() ? frontmatter.author_handle.trim() : parsePostUrl(url)?.screenName || undefined;
 			const facts: NoteFacts = { quoted, saved: propertyTime(frontmatter.date_saved) ?? file.stat?.ctime, posted: propertyTime(frontmatter.date_posted), tags: this.noteTags(file), author: handle, properties: frontmatter };
 			notes.push({ file, label: file.basename, url, thread, facts });
 		}
 		return notes.sort((a, b) => a.file.path.localeCompare(b.file.path));
+	}
+
+	// Whether each note holds a thread, also for templates without [thread_count]
+	// (from the separator between its posts).
+	private async withThreads(notes: SavedNote[]): Promise<SavedNote[]> {
+		const result: SavedNote[] = [];
+		for (const note of notes) result.push(note.thread ? note : { ...note, thread: (await this.app.vault.cachedRead(note.file)).includes(THREAD_SEPARATOR) });
+		return result;
 	}
 
 	// "Update saved posts": fetches the saved posts chosen in its dialog (filters)
@@ -1059,8 +1128,10 @@ export default class XClipperPlugin extends Plugin {
 		await this.runSavedPostsUpdate(failed, { images: true, videos: true, covers: true, missing: true });
 	}
 
-	private async runSavedPostsUpdate(notes: SavedNote[], media: UpdateMedia | undefined): Promise<void> {
-		if (this.updatingSavedPosts || !notes.length) return;
+	private async runSavedPostsUpdate(notes: SavedNote[], media: UpdateMedia | undefined): Promise<void> { return this.withNoteIndex(() => this.runSavedPostsUpdateNow(notes, media)); }
+	private async runSavedPostsUpdateNow(chosen: SavedNote[], media: UpdateMedia | undefined): Promise<void> {
+		if (this.updatingSavedPosts || !chosen.length) return;
+		const notes = await this.withThreads(chosen);
 		this.updatingSavedPosts = true;
 		let stopped = false;
 		const panel = new ClipProgressPanel(() => { stopped = true; });
