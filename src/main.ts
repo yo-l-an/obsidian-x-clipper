@@ -565,7 +565,8 @@ export default class XClipperPlugin extends Plugin {
 		}));
 		this.registerEvent(this.app.workspace.on("url-menu", (menu, url) => {
 			const note = this.app.workspace.getActiveFile();
-			if (note && isMediaUrl(url) && this.isPostNote(note)) menu.addItem((item) => item.setTitle(title).setIcon("image-off").onClick(() => { void this.excludeMedia([note], { url }); }));
+			// Not for the link of a media already removed (its mark).
+			if (note && isMediaUrl(url) && this.isPostNote(note) && !this.excludedMedia(note).map(excludedKey).includes(mediaUrlKey(url) ?? "")) menu.addItem((item) => item.setTitle(title).setIcon("image-off").onClick(() => { void this.excludeMedia([note], { url }); }));
 		}));
 		this.registerEvent(this.app.workspace.on("editor-menu", (menu, editor, info) => {
 			const note = info.file;
@@ -622,7 +623,8 @@ export default class XClipperPlugin extends Plugin {
 		for (const match of text.matchAll(/\[((?:[^\]\\]|\\.)*)\]\(<?(https?:\/\/[^)\s>]+)>?\)/g)) {
 			const url = match[2];
 			const key = mediaUrlKey(url);
-			if (!key || !isMediaUrl(url) || seen.has(key)) continue;
+			// A mark of a media already removed ("*Image 2 (excluded from downloads)*") is not offered.
+			if (!key || !isMediaUrl(url) || seen.has(key) || /^\*.*\*$/.test(match[1])) continue;
 			seen.add(key);
 			found.push({ key, label: match[1].replace(/\\(.)/g, "$1") || "Media", detail: "Not downloaded", remove: () => this.excludeMedia([note], { url }) });
 		}
@@ -655,9 +657,11 @@ export default class XClipperPlugin extends Plugin {
 		// In its place, a mark like the one an update writes: "*Image 2 (excluded from downloads)*".
 		const labels = this.settings.labels || DEFAULT_LABELS;
 		const failed = labels.downloadFailed.trim();
-		const mark = (linkText?: string): string => excludedMark(linkText !== undefined
+		// A downloaded file's mark links to the media on X too, found in the post.
+		const source = target.attachment ? await this.attachmentSource(target.attachment, from[0]) : undefined;
+		const mark = (linkText?: string, linkUrl?: string): string => excludedMark(linkText !== undefined
 			? (failed ? linkText.replace(` (${failed})`, "") : linkText).trim() || label
-			: target.attachment ? attachmentLabel(target.attachment.basename, labels) : label, this.settings);
+			: target.attachment ? attachmentLabel(target.attachment.basename, labels) : label, this.settings, linkUrl ?? source);
 		try {
 			for (const note of notes) {
 				await this.app.vault.process(note, (content) => {
@@ -689,6 +693,18 @@ export default class XClipperPlugin extends Plugin {
 			try { await this.app.fileManager.trashFile(file); } catch { /* The notes no longer show it: a leftover file is harmless. */ }
 		}
 		new Notice(`${label} removed${notes.length > 1 ? ` from ${notes.length} notes` : ""}. It won't be downloaded again${notes.length > 1 ? " for these posts" : " for this post"}.`);
+	}
+
+	// The URL on X of a downloaded image or video ("post_<id>_image_2"), from its
+	// post fetched again. Unknown if the post can't be fetched.
+	private async attachmentSource(file: TFile, note: TFile | undefined): Promise<string | undefined> {
+		const match = /^post_(\d+)_(image|video)_(\d+)$/.exec(file.basename);
+		if (!match) return undefined;
+		const screenName = note ? parsePostUrl(this.postUrl(note) ?? "")?.screenName ?? "" : "";
+		try {
+			const post = await this.fetchPost({ screenName, statusId: match[1] }, (apiUrl) => requestUrl({ url: apiUrl, method: "GET", throw: false }));
+			return post.media.find((item) => item.kind === match[2] && String(item.index) === match[3])?.sourceUrl;
+		} catch { return undefined; }
 	}
 
 	private excludedMedia(file: TFile): string[] {

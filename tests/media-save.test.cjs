@@ -829,12 +829,14 @@ test('removing a media from a post: gone from the note, its file trashed, and ne
 	await plugin.excludeMedia([saved], { attachment: first });
 	assert.equal(h.notices.at(-1), "Image 1 removed from 2 notes. It won't be downloaded again for these posts.");
 	await plugin.excludeMedia([saved], { url: 'https://pbs.twimg.com/media/second.jpg?name=orig' });
-	assert(!saved.content.includes(first.path) && !saved.content.includes('media/second'), saved.content);
-	assert(saved.content.includes('*Image 1 (excluded from downloads)*') && saved.content.includes('*Image 2 (excluded from downloads)*'), saved.content);
+	// Each one leaves a mark that links to it on X (the downloaded one's found in the post).
+	assert(!saved.content.includes(first.path), saved.content);
+	assert(saved.content.includes('[*Image 1 (excluded from downloads)*](<https://pbs.twimg.com/media/first?format=jpg&name=orig>)'), saved.content);
+	assert(saved.content.includes('[*Image 2 (excluded from downloads)*](<https://pbs.twimg.com/media/second?format=jpg&name=orig>)'), saved.content);
 	assert(!h.vault.getAbstractFileByPath(first.path), 'its file is trashed');
 	assert.deepEqual(plain(h.frontmatter(saved.content).excluded_media), [`post_${id}_image_1`, 'second']);
 	assert.equal(h.notices.at(-1), "Media removed from 2 notes. It won't be downloaded again for these posts.");
-	assert(!copy.content.includes(first.path) && !copy.content.includes('media/second'), copy.content);
+	assert(!copy.content.includes(first.path) && copy.content.includes('[*Image 1 (excluded from downloads)*](<https://pbs.twimg.com/media/second?name=orig>)'), copy.content);
 	assert.deepEqual(plain(h.frontmatter(copy.content).excluded_media), [`post_${id}_image_1`, 'second']);
 	assert(mine.content.includes(first.path), 'notes outside the posts folder are left alone');
 	h.files.delete(copy.path); copy.parent.children = copy.parent.children.filter(f => f !== copy);
@@ -845,9 +847,12 @@ test('removing a media from a post: gone from the note, its file trashed, and ne
 	assert.equal(h.notices.at(-1), 'Updated 1 of 1 saved post.');
 	assert.deepEqual(fetched, []);
 	assert.deepEqual(plain(h.frontmatter(saved.content).excluded_media), [`post_${id}_image_1`, 'second']);
-	assert(!/post_1001_image|media\/(first|second)/.test(saved.content.replace(/^---[\s\S]*?---/, '')), saved.content);
-	const marks = saved.content.match(/\*Image \d \(excluded from downloads\)\*/g);
-	assert.deepEqual(plain(marks), ['*Image 1 (excluded from downloads)*', '*Image 2 (excluded from downloads)*'], 'the update writes the same marks');
+	assert(!/post_1001_image/.test(saved.content.replace(/^---[\s\S]*?---/, '')), saved.content);
+	const marks = saved.content.match(/\[\*Image \d \(excluded from downloads\)\*\]\(<[^>]+>\)/g);
+	assert.deepEqual(plain(marks), ['[*Image 1 (excluded from downloads)*](<https://pbs.twimg.com/media/first?format=jpg&name=orig>)', '[*Image 2 (excluded from downloads)*](<https://pbs.twimg.com/media/second?format=jpg&name=orig>)'], 'the update writes the same marks');
+	// A mark is not offered for removal again.
+	const offered = plugin.mediaIn(saved.content, saved);
+	assert.deepEqual(plain(offered.map(item => item.label)), []);
 	assert.equal('errors' in h.frontmatter(saved.content), false, 'the failed download is no longer an error');
 	// Taken out of the list: downloaded again by the next update.
 	await h.app.fileManager.processFrontMatter(saved, data => { data.excluded_media = ['second']; });

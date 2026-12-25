@@ -258,13 +258,17 @@ function mediaLink(item: MediaResult, settings: XClipperSettings): string {
 function labeled(label: string, value: string): string {
 	return label.trim() ? `**${escapeMarkdown(label.trim())}:** ${value}` : value;
 }
-// What stands in place of a media the user removed, e.g. "*Image 2 (excluded from downloads)*".
-export function excludedMark(label: string, settings: Pick<XClipperSettings, "labels">): string {
+// What stands in place of a media the user removed, e.g. "*Image 2 (excluded
+// from downloads)*", a link to the media on X when its URL is known.
+export function excludedMark(label: string, settings: Pick<XClipperSettings, "labels">, url?: string): string {
 	const note = (settings.labels || DEFAULT_LABELS).mediaExcluded.trim();
-	return `*${escapeMarkdown(`${label}${note ? ` (${note})` : ""}`)}*`;
+	const text = `*${escapeMarkdown(`${label}${note ? ` (${note})` : ""}`)}*`;
+	let target: string | undefined;
+	try { target = url ? mediaUrl(url) : undefined; } catch { target = undefined; }
+	return target ? `[${text}](<${destination(target)}>)` : text;
 }
 function renderMedia(item: MediaResult, settings: XClipperSettings, size?: MediaSizeOptions): string {
-	if (item.excluded) return excludedMark(`${item.kind === "image" ? (settings.labels || DEFAULT_LABELS).image : (settings.labels || DEFAULT_LABELS).video} ${item.index}`, settings);
+	if (item.excluded) return excludedMark(`${item.kind === "image" ? (settings.labels || DEFAULT_LABELS).image : (settings.labels || DEFAULT_LABELS).video} ${item.index}`, settings, item.sourceUrl);
 	const width = size ? mediaDisplayWidth(item, size) : undefined;
 	if (item.status === "downloaded" && item.localPath) return `![[${item.localPath}${width ? `|${width}` : ""}]]`;
 	if (item.status === "failed") return mediaLink(item, settings);

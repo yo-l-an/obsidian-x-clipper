@@ -65,14 +65,14 @@ export function stillExcluded(entries: readonly string[], postId: string, name: 
 
 // The note's text with the given embeds and links replaced by a mark (from
 // the link's text, for a link).
-export function replaceMediaReferences(content: string, attachmentPath: string | undefined, url: string | undefined, mark: (linkText?: string) => string): string {
+export function replaceMediaReferences(content: string, attachmentPath: string | undefined, url: string | undefined, mark: (linkText?: string, linkUrl?: string) => string): string {
 	const escape = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 	let result = content;
 	if (attachmentPath) result = result.replace(new RegExp(`!?\\[\\[${escape(attachmentPath)}(?:\\|[^\\]]*)?\\]\\]`, "g"), () => mark());
 	const key = url ? mediaUrlKey(url) : undefined;
 	if (key) {
 		result = result.replace(/!?\[((?:[^\]\\]|\\.)*)\]\(<?(https?:\/\/[^)\s>]+)>?\)/g, (match: string, text: string, target: string) =>
-			mediaUrlKey(target) === key ? mark(text.replace(/\\(.)/g, "$1")) : match);
+			mediaUrlKey(target) === key ? mark(text.replace(/\\(.)/g, "$1"), target) : match);
 	}
 	return result;
 }
