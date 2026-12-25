@@ -557,7 +557,7 @@ export default class XClipperPlugin extends Plugin {
 	// embedded image), its link (a download that failed or was skipped), or the
 	// editor line that shows it.
 	private registerMediaMenus(): void {
-		const title = "Remove from post, never download";
+		const title = "Remove from post, don't download";
 		this.registerEvent(this.app.workspace.on("file-menu", (menu, file) => {
 			if (!(file instanceof TFile) || !this.isPostAttachment(file)) return;
 			const notes = this.notesShowing(file);
