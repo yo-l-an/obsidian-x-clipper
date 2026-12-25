@@ -815,13 +815,26 @@ test('removing a media from a post: gone from the note, its file trashed, and ne
 	const first = h.vault.getAbstractFileByPath(`Saved/X/attachments/post_${id}_image_1.jpg`);
 	assert(first && saved.content.includes(`![[${first.path}]]`));
 	assert(saved.content.includes('pbs.twimg.com/media/second'), 'the failed image is a link');
-	// The downloaded image, then the failed one (its link).
+	// Only the plugin's folders get the menus.
+	await plugin.ensureFolderExists('Elsewhere/attachments', []);
+	const other = h.insert(new h.TFile('Elsewhere/attachments/post_1_image_1.jpg', new ArrayBuffer(1)));
+	const mine = h.insert(new h.TFile('Elsewhere/My note.md', `My own note\n\n![[${first.path}]]`));
+	const copy = h.insert(new h.TFile('Saved/X/Another post (2002).md', `---\npost_url: https://x.com/bob/status/2002\n---\nAlso shows it\n\n![[${first.path}]]\n\n[Image 1](<https://pbs.twimg.com/media/second?name=orig>)`));
+	assert.equal(plugin.isPostAttachment(first), true); assert.equal(plugin.isPostAttachment(other), false);
+	assert.equal(plugin.isPostNote(saved), true); assert.equal(plugin.isPostNote(mine), false);
+	assert.deepEqual(plain(plugin.notesShowing(first).map(f => f.path).sort()), [saved.path, copy.path].sort(), 'not the note outside the posts folder');
+	// The downloaded image, then the failed one (its link): from every post's note that shows it.
 	await plugin.excludeMedia([saved], { attachment: first });
+	assert.equal(h.notices.at(-1), "Image 1 removed from 2 notes. It won't be downloaded again for these posts.");
 	await plugin.excludeMedia([saved], { url: 'https://pbs.twimg.com/media/second.jpg?name=orig' });
 	assert(!saved.content.includes(first.path) && !saved.content.includes('media/second'), saved.content);
 	assert(!h.vault.getAbstractFileByPath(first.path), 'its file is trashed');
 	assert.deepEqual(plain(h.frontmatter(saved.content).excluded_media), [`post_${id}_image_1`, 'second']);
-	assert.equal(h.notices.at(-1), "Media removed. It won't be downloaded again for this post.");
+	assert.equal(h.notices.at(-1), "Media removed from 2 notes. It won't be downloaded again for these posts.");
+	assert(!copy.content.includes(first.path) && !copy.content.includes('media/second'), copy.content);
+	assert.deepEqual(plain(h.frontmatter(copy.content).excluded_media), [`post_${id}_image_1`, 'second']);
+	assert(mine.content.includes(first.path), 'notes outside the posts folder are left alone');
+	h.files.delete(copy.path); copy.parent.children = copy.parent.children.filter(f => f !== copy);
 	// Updated: neither is downloaded again, and the list stays.
 	h.failSecond = false; fetched.length = 0;
 	plugin.askToUpdateSavedPosts = async list => ({ notes: list, media: { images: true, videos: true, covers: true } });

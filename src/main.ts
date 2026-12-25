@@ -71,11 +71,6 @@ type Started = { id: string; note: TFile; kept: boolean; folders: TFolder[]; opt
 // A pending note is tried again at most this many times until Obsidian restarts.
 const FRONTMATTER = /^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)/;
 
-// A file X Clipper downloaded for a post ("attachments/post_<id>_…").
-function isPostAttachment(file: TFile): boolean {
-	return /^post_\d+_/.test(file.basename) && /(?:^|\/)attachments$/.test(file.parent?.path ?? "");
-}
-
 // The post and its thread without the media the user removed from the note.
 function withoutExcluded<Part extends { post: PostData }>(post: PostData, thread: Part[], excluded: readonly string[]): { post: PostData; thread: Part[] } {
 	if (!excluded.length) return { post, thread };
@@ -504,7 +499,7 @@ export default class XClipperPlugin extends Plugin {
 	private registerMediaMenus(): void {
 		const title = "Remove from post, never download";
 		this.registerEvent(this.app.workspace.on("file-menu", (menu, file) => {
-			if (!(file instanceof TFile) || !isPostAttachment(file)) return;
+			if (!(file instanceof TFile) || !this.isPostAttachment(file)) return;
 			const notes = this.notesShowing(file);
 			if (notes.length) menu.addItem((item) => item.setTitle(title).setIcon("image-off").onClick(() => { void this.excludeMedia(notes, { attachment: file }); }));
 		}));
@@ -520,6 +515,15 @@ export default class XClipperPlugin extends Plugin {
 		}));
 	}
 
+	// A file X Clipper downloaded for a post, in the attachments folder of the
+	// posts folder or of its "quoted" folder.
+	private isPostAttachment(file: TFile): boolean {
+		const folders = [this.settings, { ...this.settings, postsFolder: quotedFolder(this.settings.postsFolder) }].map(attachmentsFolder);
+		return /^post_\d+_/.test(file.basename) && folders.includes(file.parent?.path ?? "");
+	}
+
+	// A note in the posts folder or its "quoted" folder: other notes of the vault
+	// never get the plugin's media menus.
 	private isPostNote(file: TFile): boolean {
 		if (file.extension !== "md") return false;
 		const folder = this.settings.postsFolder;
@@ -534,22 +538,33 @@ export default class XClipperPlugin extends Plugin {
 			.filter((note): note is TFile => note instanceof TFile && this.isPostNote(note));
 	}
 
+	// The saved posts' notes that link to a media on X (by the ID in its URL).
+	private async notesLinking(key: string): Promise<TFile[]> {
+		const notes: TFile[] = [];
+		for (const note of this.app.vault.getMarkdownFiles()) {
+			if (!this.isPostNote(note)) continue;
+			const content = await this.app.vault.cachedRead(note);
+			if (this.mediaIn(content.replace(FRONTMATTER, ""), note).some((media) => media.key === key)) notes.push(note);
+		}
+		return notes;
+	}
+
 	// The media shown by a piece of the note: its downloaded files, then its links to media on X.
 	private mediaIn(text: string, note: TFile): NoteMedia[] {
 		const found: NoteMedia[] = [];
 		const seen = new Set<string>();
 		for (const match of text.matchAll(/!\[\[([^\]|#^\n]+)/g)) {
 			const file = this.app.metadataCache.getFirstLinkpathDest(match[1].trim(), note.path);
-			if (!(file instanceof TFile) || !isPostAttachment(file) || seen.has(file.path)) continue;
+			if (!(file instanceof TFile) || !this.isPostAttachment(file) || seen.has(file.path)) continue;
 			seen.add(file.path);
-			found.push({ label: attachmentLabel(file.basename), detail: file.name, remove: () => this.excludeMedia([note], { attachment: file }) });
+			found.push({ key: file.basename, label: attachmentLabel(file.basename), detail: file.name, remove: () => this.excludeMedia([note], { attachment: file }) });
 		}
 		for (const match of text.matchAll(/\[((?:[^\]\\]|\\.)*)\]\(<?(https?:\/\/[^)\s>]+)>?\)/g)) {
 			const url = match[2];
 			const key = mediaUrlKey(url);
 			if (!key || !isMediaUrl(url) || seen.has(key)) continue;
 			seen.add(key);
-			found.push({ label: match[1].replace(/\\(.)/g, "$1") || "Media", detail: "Not downloaded", remove: () => this.excludeMedia([note], { url }) });
+			found.push({ key, label: match[1].replace(/\\(.)/g, "$1") || "Media", detail: "Not downloaded", remove: () => this.excludeMedia([note], { url }) });
 		}
 		return found;
 	}
@@ -561,14 +576,15 @@ export default class XClipperPlugin extends Plugin {
 		new ExcludeMediaModal(this.app, media).open();
 	}
 
-	// Removes one of the post's media from its notes, adds it to their
-	// excluded_media property so that it is never downloaded again, and trashes
-	// its file when no other note uses it.
-	async excludeMedia(notes: TFile[], target: { attachment?: TFile; url?: string }): Promise<void> {
+	// Removes one of the post's media from every saved post's note that shows it,
+	// adds it to their excluded_media property so that it is never downloaded
+	// again, and trashes its file.
+	async excludeMedia(from: TFile[], target: { attachment?: TFile; url?: string }): Promise<void> {
 		const path = target.attachment?.path;
 		const key = target.attachment ? target.attachment.basename : target.url ? mediaUrlKey(target.url) : undefined;
 		if (!key) return;
 		const label = target.attachment ? attachmentLabel(target.attachment.basename) : "Media";
+		const notes = [...new Set([...from, ...target.attachment ? this.notesShowing(target.attachment) : await this.notesLinking(key)])];
 		try {
 			for (const note of notes) {
 				await this.app.vault.process(note, (content) => {
@@ -597,12 +613,9 @@ export default class XClipperPlugin extends Plugin {
 		}
 		const file = target.attachment;
 		if (file && this.app.vault.getAbstractFileByPath(file.path) === file) {
-			const used = Object.entries(this.app.metadataCache.resolvedLinks || {}).some(([source, targets]) => !notes.some((note) => note.path === source) && Object.prototype.hasOwnProperty.call(targets, file.path));
-			if (!used) {
-				try { await this.app.fileManager.trashFile(file); } catch { /* The note no longer shows it: a leftover file is harmless. */ }
-			}
+			try { await this.app.fileManager.trashFile(file); } catch { /* The notes no longer show it: a leftover file is harmless. */ }
 		}
-		new Notice(`${label} removed. It won't be downloaded again for this post.`);
+		new Notice(`${label} removed${notes.length > 1 ? ` from ${notes.length} notes` : ""}. It won't be downloaded again${notes.length > 1 ? " for these posts" : " for this post"}.`);
 	}
 
 	private excludedMedia(file: TFile): string[] {

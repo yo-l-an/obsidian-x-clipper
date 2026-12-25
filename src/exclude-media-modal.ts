@@ -1,7 +1,7 @@
 import { Modal } from "obsidian";
 import type { App } from "obsidian";
 
-export interface NoteMedia { label: string; detail: string; remove: () => Promise<void>; }
+export interface NoteMedia { key: string; label: string; detail: string; remove: () => Promise<void>; }
 
 // Lists the note's media (downloaded files and links), each with a button that
 // removes it from the note and keeps it from being downloaded again.
